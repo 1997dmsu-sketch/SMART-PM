@@ -89,7 +89,10 @@ function fail(state, code) {
 }
 function kill(state, code) { fail(state, code); if (state.child && !state.closed) state.child.kill(); }
 function start(state) {
-  const systemRoot = process.env.SystemRoot;
+  // The manual synthetic launcher must not load a helper or temporary module
+  // through an inherited mapped/remote SystemRoot. Other adapters keep their
+  // existing host behavior; this mode shares the local-directory host bound.
+  const systemRoot = state.kind === 'manual-synthetic' ? 'C:\\Windows' : process.env.SystemRoot;
   if (typeof systemRoot !== 'string' || !/^[A-Za-z]:[\\/]/.test(systemRoot)) throw fault('WINDOWS_INPUT_START');
   const child = spawn(path.join(systemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'),
     ['-NoLogo', '-NoProfile', '-NonInteractive', ...(state.kind === 'private' ? [] : ['-STA']), '-File',

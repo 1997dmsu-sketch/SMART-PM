@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { types } from 'node:util';
+import { parseReadonlyInput } from './face-readonly-command.mjs';
 
 // The installed CLI never installs these ports. Real Forms code and synthetic
 // control automation share a fixed helper; neither IPC is human authentication.
@@ -12,7 +13,7 @@ export const WINDOWS_INPUT_CODES = Object.freeze(['WINDOWS_INPUT_INVALID', 'WIND
   'WINDOWS_INPUT_UTF8', 'WINDOWS_INPUT_SIZE', 'WINDOWS_INPUT_EXPECTATIONS', 'WINDOWS_INPUT_JSON',
   'WINDOWS_INPUT_LIFECYCLE', 'WINDOWS_INPUT_IO', 'WINDOWS_INPUT_RUNTIME', 'WINDOWS_INPUT_BOOTSTRAP',
   'WINDOWS_INPUT_TOO_LARGE', 'WINDOWS_INPUT_REVIEW', 'WINDOWS_INPUT_STATE', 'WINDOWS_INPUT_FAILURE', 'WINDOWS_INPUT_INCOMPLETE',
-  'WINDOWS_INPUT_CANCELLED', 'WINDOWS_INPUT_UI', 'WINDOWS_INPUT_SEED']);
+  'WINDOWS_INPUT_CANCELLED', 'WINDOWS_INPUT_UI', 'WINDOWS_INPUT_SEED', 'WINDOWS_INPUT_MANUAL_MISMATCH']);
 const known = new Set(WINDOWS_INPUT_CODES), adapters = new WeakMap(), events = new WeakMap();
 const helper = fileURLToPath(new URL('../../tools/hikvision-readonly-input/Invoke-WindowsReadonlyInput.ps1', import.meta.url));
 const interactiveHelper = fileURLToPath(new URL('../../tools/hikvision-readonly-interactive/Invoke-WindowsReadonlyInteractive.ps1', import.meta.url));
@@ -21,6 +22,8 @@ const actions = new Set(['approve', 'reject', 'unchecked-approve', 'check-unchec
 const byteLength = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), 'byteLength').get;
 const setBytes = Uint8Array.prototype.set;
 const expectationKeys = ['expectedSpkiPin', 'expectedSerialNumber', 'expectedPlanFingerprint', 'expectedCount', 'targetEmployeeNo', 'targetFDID'];
+const seedKeys = ['origin', 'username', 'password', 'certificateBase64', 'expectedModel', 'planTemplateNo',
+  'expectedSpkiPin', 'expectedSerialNumber', 'expectedPlanFingerprint', 'expectedCount', 'targetEmployeeNo', 'targetFDID', 'developmentTls'];
 function fault(code) { return Object.assign(new Error('Windows private input stopped.'), { code: known.has(code) ? code : 'WINDOWS_INPUT_PROTOCOL' }); }
 function fields(value, allowed, required = []) {
   if (!value || typeof value !== 'object' || types.isProxy(value) || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) throw fault('WINDOWS_INPUT_INVALID');
@@ -61,6 +64,12 @@ export function createSyntheticWindowsInteractiveInputAdapter(options) {
   const seed = copy(data.seedBytes, 49152);
   return adapterState(Buffer.alloc(0), Buffer.alloc(0), { kind: 'synthetic-ui', seed, action });
 }
+export function createWindowsManualSyntheticInputAdapter(options) {
+  if (process.platform !== 'win32') throw fault('WINDOWS_INPUT_PLATFORM');
+  const data = fields(options, ['seedBytes'], ['seedBytes']);
+  const seed = copy(data.seedBytes, 49152);
+  return adapterState(Buffer.alloc(0), Buffer.alloc(0), { kind: 'manual-synthetic', seed });
+}
 function adapterState(input, expected, selected) {
   const handle = Object.freeze(Object.create(null));
   adapters.set(handle, { input, expected, ...selected,
@@ -68,7 +77,7 @@ function adapterState(input, expected, selected) {
     captureCalls: 0, reviewCalls: 0, captured: false, reviewed: false, child: null, closed: false, closing: false,
     pending: null, nextId: 0, carry: '', failureCode: null, controller: new AbortController(), processExit: null }); return handle;
 }
-export function windowsPrivateInputIsInteractive(handle) { return stateFor(handle).kind === 'interactive'; }
+export function windowsPrivateInputIsInteractive(handle) { return ['interactive', 'manual-synthetic'].includes(stateFor(handle).kind); }
 export function claimWindowsPrivateInputAdapter(handle) {
   const state = stateFor(handle);
   if (state.claimed || state.closed || state.readUsed) throw fault('WINDOWS_INPUT_USED'); state.claimed = true;
@@ -85,7 +94,12 @@ function start(state) {
   const child = spawn(path.join(systemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'),
     ['-NoLogo', '-NoProfile', '-NonInteractive', ...(state.kind === 'private' ? [] : ['-STA']), '-File',
       state.kind === 'private' ? helper : interactiveHelper], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
-      env: { SystemRoot: systemRoot, windir: systemRoot, ...(process.env.TEMP ? { TEMP: process.env.TEMP, TMP: process.env.TEMP } : {}) } });
+      env: state.kind === 'manual-synthetic' ? {
+        SystemRoot: systemRoot, windir: systemRoot,
+        TEMP: path.join(systemRoot, 'Temp'), TMP: path.join(systemRoot, 'Temp'),
+        PSModulePath: path.join(systemRoot, 'System32/WindowsPowerShell/v1.0/Modules'),
+        Path: path.join(systemRoot, 'System32'),
+      } : { SystemRoot: systemRoot, windir: systemRoot, ...(process.env.TEMP ? { TEMP: process.env.TEMP, TMP: process.env.TEMP } : {}) } });
   state.child = child;
   state.exitPromise = new Promise(resolve => {
     child.once('error', () => fail(state, 'WINDOWS_INPUT_START'));
@@ -116,7 +130,7 @@ function request(state, op, body = {}, closing = false) {
   if (!state.child || state.closed || state.pending || (!closing && state.failureCode)) { fail(state, 'WINDOWS_INPUT_LIFECYCLE'); return Promise.reject(fault(state.failureCode)); }
   const id = ++state.nextId, wire = Buffer.from(JSON.stringify({ id, op, ...body }) + '\n');
   if (id > 4 || wire.length > 131072) { fail(state, 'WINDOWS_INPUT_SIZE'); return Promise.reject(fault(state.failureCode)); }
-  const timeoutMs = closing ? 2000 : state.kind === 'interactive' ? op === 'capture' ? 250000 : 30000 : 4500;
+  const timeoutMs = closing ? 2000 : ['interactive', 'manual-synthetic'].includes(state.kind) ? op === 'capture' ? 250000 : 30000 : 4500;
   return new Promise((resolve, reject) => { const timer = setTimeout(() => kill(state, 'WINDOWS_INPUT_TIMEOUT'), timeoutMs);
     state.pending = { id, resolve, reject, timer }; state.child.stdin.write(wire, error => { wire.fill(0); if (error) kill(state, 'WINDOWS_INPUT_PROCESS'); }); });
 }
@@ -129,6 +143,71 @@ function decoded(source, maximum) {
     new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); return bytes;
   } catch (error) { bytes.fill(0); throw fault(known.has(error?.code) ? error.code : 'WINDOWS_INPUT_UTF8'); }
 }
+// The seed and expectations are flat private records. Preserve duplicate-key
+// rejection here as well as in the helper, before comparing their exact values.
+function flatRecord(bytes) {
+  const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  let offset = 0;
+  const bad = () => { throw fault('WINDOWS_INPUT_MANUAL_MISMATCH'); };
+  const space = () => { while (offset < source.length && /[ \t\r\n]/.test(source[offset])) offset++; };
+  const string = () => {
+    if (source[offset] !== '"') bad();
+    const start = offset++;
+    while (offset < source.length) {
+      const character = source[offset++];
+      if (character === '"') return JSON.parse(source.slice(start, offset));
+      if (character.charCodeAt(0) < 32) bad();
+      if (character === '\\') {
+        const escaped = source[offset++];
+        if (escaped === 'u') {
+          if (!/^[0-9a-fA-F]{4}$/.test(source.slice(offset, offset + 4))) bad();
+          offset += 4;
+        } else if (typeof escaped !== 'string' || !'"\\/bfnrt'.includes(escaped)) bad();
+      }
+    }
+    bad();
+  };
+  space(); if (source[offset++] !== '{') bad(); space();
+  const record = Object.create(null);
+  if (source[offset] !== '}') {
+    while (offset < source.length) {
+      const key = string(); if (Object.hasOwn(record, key)) bad();
+      space(); if (source[offset++] !== ':') bad(); space();
+      if (source[offset] === '"') record[key] = string();
+      else {
+        const number = /^(?:0|[1-9][0-9]*)/.exec(source.slice(offset));
+        if (!number) bad(); offset += number[0].length; record[key] = Number(number[0]);
+      }
+      space(); const separator = source[offset++];
+      if (separator === '}') { space(); if (offset !== source.length) bad(); return record; }
+      if (separator !== ',') bad(); space();
+    }
+    bad();
+  }
+  offset++; space(); if (offset !== source.length) bad(); return record;
+}
+function canonical(value) {
+  return value && typeof value === 'object'
+    ? '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + canonical(value[key])).join(',') + '}'
+    : JSON.stringify(value);
+}
+function verifyManualCapture(state, input, expectations) {
+  let fixedInput;
+  try {
+    const seed = fields(flatRecord(state.seed), seedKeys, seedKeys);
+    if (seedKeys.some(key => typeof seed[key] !== 'string') || !['true', 'false'].includes(seed.developmentTls)
+      || !/^[1-9][0-9]{0,3}$/.test(seed.expectedCount) || Number(seed.expectedCount) > 1000) throw fault('WINDOWS_INPUT_MANUAL_MISMATCH');
+    fixedInput = Buffer.from(JSON.stringify({ operation: 'list', mode: 'offline', config: {
+      mode: 'device', origin: seed.origin, username: seed.username, password: seed.password,
+      certificateBase64: seed.certificateBase64, developmentTls: seed.developmentTls === 'true', planTemplateNo: seed.planTemplateNo,
+    }, options: { expectedModel: seed.expectedModel, planTemplateNo: seed.planTemplateNo,
+      maxRequests: 256, totalTimeoutMs: 120000, requestTimeoutMs: 5000 } }));
+    if (canonical(parseReadonlyInput(input)) !== canonical(parseReadonlyInput(fixedInput))) throw fault('WINDOWS_INPUT_MANUAL_MISMATCH');
+    const expected = fields(flatRecord(expectations), expectationKeys, expectationKeys);
+    if (expectationKeys.some(key => expected[key] !== (key === 'expectedCount' ? Number(seed[key]) : seed[key]))) throw fault('WINDOWS_INPUT_MANUAL_MISMATCH');
+  } catch { throw fault('WINDOWS_INPUT_MANUAL_MISMATCH'); }
+  finally { fixedInput?.fill(0); }
+}
 export async function readWindowsPrivateInput(handle) {
   const state = stateFor(handle); if (!state.claimed || state.readUsed || state.closed || state.failureCode) { fail(state, 'WINDOWS_INPUT_USED'); throw fault(state.failureCode); }
   state.readUsed = true; state.captureCalls++;
@@ -138,14 +217,20 @@ export async function readWindowsPrivateInput(handle) {
     const response = await request(state, 'capture', state.kind === 'private'
       ? { captureId: state.captureId, inputBase64, expectationsBase64, event: state.event }
       : { captureId: state.captureId, mode: state.kind,
-        ...(state.kind === 'synthetic-ui' ? { seedBase64: state.seed.toString('base64'), action: state.action } : {}) });
+        ...(state.kind === 'synthetic-ui' ? { seedBase64: state.seed.toString('base64'), action: state.action }
+          : state.kind === 'manual-synthetic' ? { seedBase64: state.seed.toString('base64') } : {}) });
     exact(response, ['id', 'ok', 'captureId', 'inputBase64', 'expectationsBase64']);
     if (response.captureId !== state.captureId || state.kind === 'private'
       && (response.inputBase64 !== inputBase64 || response.expectationsBase64 !== expectationsBase64)) throw fault('WINDOWS_INPUT_BINDING');
     if (state.kind !== 'private') {
       let captured, expected;
-      try { captured = decoded(response.inputBase64, 32768); expected = decoded(response.expectationsBase64, 8192); }
-      catch (error) { captured?.fill(0); expected?.fill(0); throw error; }
+      try {
+        captured = decoded(response.inputBase64, 32768); expected = decoded(response.expectationsBase64, 8192);
+        if (state.kind === 'manual-synthetic') verifyManualCapture(state, captured, expected);
+      } catch (error) {
+        captured?.fill(0); expected?.fill(0);
+        throw state.kind === 'manual-synthetic' ? fault('WINDOWS_INPUT_MANUAL_MISMATCH') : error;
+      }
       state.input.fill(0); state.expected.fill(0); state.input = captured; state.expected = expected;
     }
     let expectations;

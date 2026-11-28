@@ -279,7 +279,7 @@ public static class SmartPmWindowsReadonlyInteractiveV1
         private byte[] input, expectations;
         private InputSnapshot snapshot;
         private string captureId, syntheticAction, challenge, reference, viewBase64;
-        private bool captured, closed, synthetic;
+        private bool captured, closed, synthetic, manual;
         internal bool Reviewed { get; private set; }
         internal string Failure { get; private set; }
         internal void Remember(Exception error)
@@ -307,6 +307,13 @@ public static class SmartPmWindowsReadonlyInteractiveV1
                 syntheticAction = Text(command, "action");
                 if (Array.IndexOf(SyntheticActions, syntheticAction) < 0) throw new InputFault("WINDOWS_INPUT_PROTOCOL");
             }
+            else if (mode == "manual-synthetic")
+            {
+                Shape(command, new string[] { "id", "op", "captureId", "mode", "seedBase64" }, "WINDOWS_INPUT_PROTOCOL");
+                // Manual mode remains visible and never installs a driver action.
+                synthetic = false;
+                manual = true;
+            }
             else throw new InputFault("WINDOWS_INPUT_PROTOCOL");
             captureId = Text(command, "captureId");
             if (!Nonce(captureId)) throw new InputFault("WINDOWS_INPUT_PROTOCOL");
@@ -314,7 +321,7 @@ public static class SmartPmWindowsReadonlyInteractiveV1
             Dictionary<string, object> seedFields = null;
             try
             {
-                if (synthetic)
+                if (synthetic || manual)
                 {
                     seed = Decode(Text(command, "seedBase64"), MaximumSeedBytes);
                     seedFields = FlatJson.Parse(Utf8.GetString(seed));
@@ -323,7 +330,7 @@ public static class SmartPmWindowsReadonlyInteractiveV1
                     string tls = Text(seedFields, "developmentTls");
                     if (tls != "true" && tls != "false") throw new InputFault("WINDOWS_INPUT_SEED");
                 }
-                using (InputForm form = new InputForm(synthetic, syntheticAction, seedFields))
+                using (InputForm form = new InputForm(synthetic, manual, syntheticAction, seedFields))
                 {
                     try
                     {
@@ -359,7 +366,7 @@ public static class SmartPmWindowsReadonlyInteractiveV1
             {
                 viewFields = View(view, snapshot);
                 string decision;
-                using (ReviewForm form = new ReviewForm(viewFields, reference, synthetic, syntheticAction))
+                using (ReviewForm form = new ReviewForm(viewFields, reference, synthetic, manual, syntheticAction))
                 {
                     RunWindow(form);
                     if (form.Fault != null) throw form.Fault;
@@ -429,6 +436,16 @@ public static class SmartPmWindowsReadonlyInteractiveV1
             control.Dock = DockStyle.Fill; control.Margin = new Padding(3, 3, 3, 4);
             grid.Controls.Add(label, 0, row); grid.Controls.Add(control, 1, row);
         }
+        protected static Label ManualSyntheticNotice()
+        {
+            Label notice = new Label();
+            notice.AutoSize = true;
+            notice.MaximumSize = new Size(510, 0);
+            notice.Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 10F, FontStyle.Bold);
+            notice.ForeColor = Color.DarkRed;
+            notice.Text = "PUBLIC SYNTHETIC CARD ONLY. Use only the supplied fabricated values. Do not enter real credentials or photos.";
+            return notice;
+        }
         protected override void Dispose(bool disposing)
         {
             if (disposing) { Deadline.Stop(); Deadline.Dispose(); ClearControls(this); }
@@ -455,14 +472,17 @@ public static class SmartPmWindowsReadonlyInteractiveV1
         private readonly Button cancel = new Button();
         private InputSnapshot result;
         private readonly string action;
-        internal InputForm(bool synthetic, string syntheticAction, Dictionary<string, object> seed) : base(synthetic)
+        private readonly bool manual;
+        internal InputForm(bool synthetic, bool manual, string syntheticAction, Dictionary<string, object> seed) : base(synthetic)
         {
             action = syntheticAction;
+            this.manual = manual;
             if (seed != null) syntheticOriginal = new Dictionary<string, string>(StringComparer.Ordinal);
-            Text = "Read-only device input";
+            Text = manual ? "SMART-PM MANUAL SYNTHETIC - INPUT" : "Read-only device input";
             ClientSize = new Size(750, 680);
             Panel scroll = new Panel(); scroll.Dock = DockStyle.Fill; scroll.AutoScroll = true;
             TableLayoutPanel grid = Grid();
+            if (manual) Row(grid, "Synthetic test only", ManualSyntheticNotice());
             string[] labels = new string[] { "HTTPS origin", "Username", "Password", "Certificate base64", "Expected model", "Plan template number", "Expected SPKI pin", "Expected serial number", "Expected plan fingerprint", "Expected count (1..1000)", "Target employee number", "Target FDID" };
             for (int index = 0; index < SeedKeys.Length - 1; index++)
             {
@@ -476,7 +496,7 @@ public static class SmartPmWindowsReadonlyInteractiveV1
                 {
                     string raw = SmartPmWindowsReadonlyInteractiveV1.Text(seed, key);
                     syntheticOriginal.Add(key, raw);
-                    box.Text = raw;
+                    if (!manual) box.Text = raw;
                 }
             }
             developmentTls.Name = "developmentTls"; developmentTls.Text = "Enable development TLS";
@@ -485,7 +505,7 @@ public static class SmartPmWindowsReadonlyInteractiveV1
             {
                 string rawTls = SmartPmWindowsReadonlyInteractiveV1.Text(seed, "developmentTls");
                 syntheticOriginal.Add("developmentTls", rawTls);
-                developmentTls.Checked = rawTls == "true";
+                if (!manual) developmentTls.Checked = rawTls == "true";
             }
             Row(grid, "TLS option", developmentTls);
             FlowLayoutPanel buttons = new FlowLayoutPanel(); buttons.AutoSize = true; buttons.Dock = DockStyle.Bottom;
@@ -493,16 +513,37 @@ public static class SmartPmWindowsReadonlyInteractiveV1
             submit.Text = "Submit input"; submit.AutoSize = true;
             cancel.Text = "Cancel"; cancel.AutoSize = true;
             buttons.Controls.Add(cancel); buttons.Controls.Add(submit);
+            if (manual)
+            {
+                Button load = new Button(); load.Name = "loadPublicSyntheticCard";
+                load.Text = "Load public synthetic card"; load.AutoSize = true;
+                load.Click += delegate { LoadPublicSyntheticCard(); };
+                buttons.Controls.Add(load);
+            }
             scroll.Controls.Add(grid); Controls.Add(scroll); Controls.Add(buttons);
             submit.Click += delegate { Submit(); };
             cancel.Click += delegate { CancelCapture(); };
             Deadline.Interval = 240000;
-            Deadline.Tick += delegate { CancelCapture(); };
+            Deadline.Tick += delegate
+            {
+                if (manual) Fail(new InputFault("WINDOWS_INPUT_TIMEOUT"));
+                else CancelCapture();
+            };
             Shown += delegate
             {
                 Deadline.Start();
                 if (synthetic) BeginInvoke(new MethodInvoker(DriveSynthetic));
             };
+        }
+        private void LoadPublicSyntheticCard()
+        {
+            if (Finished || !manual || syntheticOriginal == null) return;
+            try
+            {
+                foreach (KeyValuePair<string, TextBox> field in fields) field.Value.Text = syntheticOriginal[field.Key];
+                developmentTls.Checked = syntheticOriginal["developmentTls"] == "true";
+            }
+            catch (Exception error) { Fail(error); }
         }
         private void Submit()
         {
@@ -516,11 +557,11 @@ public static class SmartPmWindowsReadonlyInteractiveV1
                     // the private input, including password spaces/Unicode.
                     Utf8.GetByteCount(field.Value.Text);
                     if (syntheticOriginal != null && !String.Equals(field.Value.Text, syntheticOriginal[field.Key], StringComparison.Ordinal))
-                        throw new InputFault("WINDOWS_INPUT_SEED");
+                        throw new InputFault(manual ? "WINDOWS_INPUT_MANUAL_MISMATCH" : "WINDOWS_INPUT_SEED");
                     values.Add(field.Key, field.Value.Text);
                 }
                 if (syntheticOriginal != null && !String.Equals(developmentTls.Checked ? "true" : "false", syntheticOriginal["developmentTls"], StringComparison.Ordinal))
-                    throw new InputFault("WINDOWS_INPUT_SEED");
+                    throw new InputFault(manual ? "WINDOWS_INPUT_MANUAL_MISMATCH" : "WINDOWS_INPUT_SEED");
                 result = new InputSnapshot(values, developmentTls.Checked);
                 Finished = true; Deadline.Stop(); Close();
             }
@@ -568,13 +609,14 @@ public static class SmartPmWindowsReadonlyInteractiveV1
         private readonly string action;
         internal string Decision { get; private set; }
         internal int ApprovalSubmissions { get; private set; }
-        internal ReviewForm(Dictionary<string, object> view, string reference, bool synthetic, string syntheticAction) : base(synthetic)
+        internal ReviewForm(Dictionary<string, object> view, string reference, bool synthetic, bool manual, string syntheticAction) : base(synthetic)
         {
             action = syntheticAction;
             Decision = "cancel";
-            Text = "Confirm read-only list";
+            Text = manual ? "SMART-PM MANUAL SYNTHETIC - CONFIRM" : "Confirm read-only list";
             ClientSize = new Size(750, 540);
             TableLayoutPanel grid = Grid(); grid.Dock = DockStyle.Fill;
+            if (manual) Row(grid, "Synthetic test only", ManualSyntheticNotice());
             foreach (string key in ViewKeys)
             {
                 object item = view[key];

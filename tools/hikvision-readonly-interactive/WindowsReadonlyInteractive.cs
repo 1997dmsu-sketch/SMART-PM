@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -229,6 +231,77 @@ public static class SmartPmWindowsReadonlyInteractiveV1
         internal readonly string Code;
         internal InputFault(string code) : base("Windows private input stopped.") { Code = code; }
     }
+    // Only allowlisted public correlation metadata is written in these frames.
+    // They share the private pipe with capture data; the parent must parse the
+    // whitelist and must never log the raw pipe or any input/control value.
+    private sealed class InputTrace
+    {
+        internal readonly string Reference;
+        private readonly string presentation, startedAt;
+        private readonly int processId, sessionId;
+        private readonly Stream output;
+        private readonly Stopwatch clock = Stopwatch.StartNew();
+        private Form form;
+        private TextBox referenceBox;
+        private IntPtr window;
+        private uint windowProcessId, windowThreadId;
+        private int sequence, bytesWritten;
+        internal InputTrace(string reference, bool synthetic)
+        {
+            if (!Regex.IsMatch(reference, "\\A[A-Za-z0-9][A-Za-z0-9_-]{0,63}\\z", RegexOptions.CultureInvariant)) throw new InputFault("WINDOWS_INPUT_TRACE_BINDING");
+            Reference = reference; presentation = synthetic ? "synthetic-test" : "manual";
+            using (Process process = Process.GetCurrentProcess())
+            {
+                processId = process.Id; sessionId = process.SessionId;
+                startedAt = process.StartTime.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
+            }
+            output = Console.OpenStandardOutput();
+        }
+        internal void Attach(Form inputForm, TextBox display)
+        {
+            if (form != null || inputForm == null || display == null) throw new InputFault("WINDOWS_INPUT_TRACE_PROTOCOL");
+            form = inputForm; referenceBox = display; window = inputForm.Handle;
+            windowThreadId = GetWindowThreadProcessId(window, out windowProcessId);
+            if (window == IntPtr.Zero || windowThreadId == 0 || windowProcessId != (uint)processId) throw new InputFault("WINDOWS_INPUT_TRACE_BINDING");
+        }
+        internal void Record(string phase)
+        {
+            if (form == null || sequence >= 32) throw new InputFault(form == null ? "WINDOWS_INPUT_TRACE_PROTOCOL" : "WINDOWS_INPUT_TRACE_LIMIT");
+            if (phase != "input-closed")
+            {
+                uint owner;
+                if (!form.IsHandleCreated || form.Handle != window || GetWindowThreadProcessId(window, out owner) != windowThreadId || owner != windowProcessId)
+                    throw new InputFault("WINDOWS_INPUT_TRACE_BINDING");
+            }
+            long elapsed = clock.ElapsedMilliseconds;
+            if (elapsed < 0 || elapsed > Int32.MaxValue) throw new InputFault("WINDOWS_INPUT_TRACE_LIMIT");
+            bool displayed = String.Equals(form.Text, "SMART-PM MANUAL SYNTHETIC - INPUT [" + Reference + "]", StringComparison.Ordinal)
+                && referenceBox.ReadOnly && String.Equals(referenceBox.Text, Reference, StringComparison.Ordinal);
+            string frame = "{\"type\":\"input-trace\",\"schemaVersion\":1,\"reference\":" + Quote(Reference)
+                + ",\"seq\":" + (sequence + 1).ToString(CultureInfo.InvariantCulture) + ",\"event\":" + Quote(phase)
+                + ",\"utc\":" + Quote(DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture))
+                + ",\"elapsedMs\":" + elapsed.ToString(CultureInfo.InvariantCulture)
+                + ",\"helperPid\":" + processId.ToString(CultureInfo.InvariantCulture) + ",\"helperStartedAtUtc\":" + Quote(startedAt)
+                + ",\"sessionId\":" + sessionId.ToString(CultureInfo.InvariantCulture)
+                + ",\"hwnd\":" + Quote("0x" + window.ToInt64().ToString("x", CultureInfo.InvariantCulture))
+                + ",\"windowPid\":" + windowProcessId.ToString(CultureInfo.InvariantCulture)
+                + ",\"windowThreadId\":" + windowThreadId.ToString(CultureInfo.InvariantCulture)
+                + ",\"visible\":" + (IsWindowVisible(window) ? "true" : "false")
+                + ",\"foreground\":" + (GetForegroundWindow() == window ? "true" : "false")
+                + ",\"presentation\":" + Quote(presentation) + ",\"referenceDisplayed\":" + (displayed ? "true" : "false") + "}\n";
+            byte[] bytes = Utf8.GetBytes(frame);
+            try
+            {
+                if (bytes.Length > 4096 || bytesWritten + bytes.Length > 65536) throw new InputFault("WINDOWS_INPUT_TRACE_LIMIT");
+                output.Write(bytes, 0, bytes.Length); output.Flush();
+                sequence++; bytesWritten += bytes.Length;
+            }
+            finally { Clear(bytes); }
+        }
+        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+        [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool IsWindowVisible(IntPtr window);
+        [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    }
     private sealed class InputSnapshot
     {
         private readonly Dictionary<string, string> values;
@@ -280,6 +353,7 @@ public static class SmartPmWindowsReadonlyInteractiveV1
         private InputSnapshot snapshot;
         private string captureId, syntheticAction, challenge, reference, viewBase64;
         private bool captured, closed, synthetic, manual;
+        private InputTrace trace;
         internal bool Reviewed { get; private set; }
         internal string Failure { get; private set; }
         internal void Remember(Exception error)
@@ -314,6 +388,19 @@ public static class SmartPmWindowsReadonlyInteractiveV1
                 synthetic = false;
                 manual = true;
             }
+            else if (mode == "manual-synthetic-traced" || mode == "synthetic-ui-traced")
+            {
+                bool test = mode == "synthetic-ui-traced";
+                Shape(command, test ? new string[] { "id", "op", "captureId", "mode", "seedBase64", "reference", "action" }
+                    : new string[] { "id", "op", "captureId", "mode", "seedBase64", "reference" }, "WINDOWS_INPUT_PROTOCOL");
+                synthetic = test; manual = true;
+                if (test)
+                {
+                    syntheticAction = Text(command, "action");
+                    if (Array.IndexOf(SyntheticActions, syntheticAction) < 0) throw new InputFault("WINDOWS_INPUT_PROTOCOL");
+                }
+                trace = new InputTrace(Text(command, "reference"), test);
+            }
             else throw new InputFault("WINDOWS_INPUT_PROTOCOL");
             captureId = Text(command, "captureId");
             if (!Nonce(captureId)) throw new InputFault("WINDOWS_INPUT_PROTOCOL");
@@ -330,7 +417,7 @@ public static class SmartPmWindowsReadonlyInteractiveV1
                     string tls = Text(seedFields, "developmentTls");
                     if (tls != "true" && tls != "false") throw new InputFault("WINDOWS_INPUT_SEED");
                 }
-                using (InputForm form = new InputForm(synthetic, manual, syntheticAction, seedFields))
+                using (InputForm form = new InputForm(synthetic, manual, syntheticAction, seedFields, trace))
                 {
                     try
                     {
@@ -359,6 +446,7 @@ public static class SmartPmWindowsReadonlyInteractiveV1
             if (!captured || Reviewed) throw new InputFault("WINDOWS_INPUT_STATE");
             if (!String.Equals(Text(command, "captureId"), captureId, StringComparison.Ordinal)) throw new InputFault("WINDOWS_INPUT_BINDING");
             challenge = Text(command, "challenge"); reference = Text(command, "reference"); viewBase64 = Text(command, "viewBase64");
+            if (trace != null && !String.Equals(reference, trace.Reference, StringComparison.Ordinal)) throw new InputFault("WINDOWS_INPUT_TRACE_BINDING");
             if (!Nonce(challenge) || !Regex.IsMatch(reference, "\\A[A-Za-z0-9][A-Za-z0-9_-]{0,63}\\z", RegexOptions.CultureInvariant)) throw new InputFault("WINDOWS_INPUT_BINDING");
             byte[] view = Decode(viewBase64, 8192);
             Dictionary<string, object> viewFields = null;
@@ -413,11 +501,12 @@ public static class SmartPmWindowsReadonlyInteractiveV1
         }
         protected void Fail(Exception error)
         {
-            if (Fault == null) Fault = error;
+            RememberFault(error);
             Finished = true;
             Deadline.Stop();
             Close();
         }
+        protected void RememberFault(Exception error) { if (Fault == null) Fault = error; }
         protected static TableLayoutPanel Grid()
         {
             TableLayoutPanel grid = new TableLayoutPanel();
@@ -473,16 +562,28 @@ public static class SmartPmWindowsReadonlyInteractiveV1
         private InputSnapshot result;
         private readonly string action;
         private readonly bool manual;
-        internal InputForm(bool synthetic, bool manual, string syntheticAction, Dictionary<string, object> seed) : base(synthetic)
+        private readonly InputTrace trace;
+        private readonly TextBox referenceDisplay;
+        private Button load;
+        private bool traceBroken;
+        internal InputForm(bool synthetic, bool manual, string syntheticAction, Dictionary<string, object> seed, InputTrace trace) : base(synthetic)
         {
             action = syntheticAction;
             this.manual = manual;
+            this.trace = trace;
             if (seed != null) syntheticOriginal = new Dictionary<string, string>(StringComparer.Ordinal);
             Text = manual ? "SMART-PM MANUAL SYNTHETIC - INPUT" : "Read-only device input";
+            if (trace != null) Text += " [" + trace.Reference + "]";
             ClientSize = new Size(750, 680);
             Panel scroll = new Panel(); scroll.Dock = DockStyle.Fill; scroll.AutoScroll = true;
             TableLayoutPanel grid = Grid();
             if (manual) Row(grid, "Synthetic test only", ManualSyntheticNotice());
+            if (trace != null)
+            {
+                referenceDisplay = new TextBox(); referenceDisplay.Name = "publicInputReference";
+                referenceDisplay.ReadOnly = true; referenceDisplay.Text = trace.Reference;
+                Row(grid, "This run reference", referenceDisplay);
+            }
             string[] labels = new string[] { "HTTPS origin", "Username", "Password", "Certificate base64", "Expected model", "Plan template number", "Expected SPKI pin", "Expected serial number", "Expected plan fingerprint", "Expected count (1..1000)", "Target employee number", "Target FDID" };
             for (int index = 0; index < SeedKeys.Length - 1; index++)
             {
@@ -515,7 +616,7 @@ public static class SmartPmWindowsReadonlyInteractiveV1
             buttons.Controls.Add(cancel); buttons.Controls.Add(submit);
             if (manual)
             {
-                Button load = new Button(); load.Name = "loadPublicSyntheticCard";
+                load = new Button(); load.Name = "loadPublicSyntheticCard";
                 load.Text = "Load public synthetic card"; load.AutoSize = true;
                 load.Click += delegate { LoadPublicSyntheticCard(); };
                 buttons.Controls.Add(load);
@@ -526,28 +627,45 @@ public static class SmartPmWindowsReadonlyInteractiveV1
             Deadline.Interval = 240000;
             Deadline.Tick += delegate
             {
-                if (manual) Fail(new InputFault("WINDOWS_INPUT_TIMEOUT"));
+                if (Finished) return;
+                if (manual) { if (Emit("input-timeout")) Fail(new InputFault("WINDOWS_INPUT_TIMEOUT")); else Close(); }
                 else CancelCapture();
             };
             Shown += delegate
             {
+                if (trace != null)
+                {
+                    try { trace.Attach(this, referenceDisplay); }
+                    catch (Exception error) { traceBroken = true; Fail(error); return; }
+                    if (!Emit("input-shown")) { Close(); return; }
+                }
                 Deadline.Start();
                 if (synthetic) BeginInvoke(new MethodInvoker(DriveSynthetic));
             };
         }
+        private bool Emit(string phase)
+        {
+            if (trace == null) return true;
+            if (traceBroken) return false;
+            try { trace.Record(phase); return true; }
+            catch (Exception error) { traceBroken = true; RememberFault(error); Finished = true; Deadline.Stop(); return false; }
+        }
         private void LoadPublicSyntheticCard()
         {
             if (Finished || !manual || syntheticOriginal == null) return;
+            if (!Emit("load-click")) { Close(); return; }
             try
             {
                 foreach (KeyValuePair<string, TextBox> field in fields) field.Value.Text = syntheticOriginal[field.Key];
                 developmentTls.Checked = syntheticOriginal["developmentTls"] == "true";
+                if (!Emit("load-complete")) Close();
             }
-            catch (Exception error) { Fail(error); }
+            catch (Exception error) { if (Emit("input-fault")) Fail(error); else Close(); }
         }
         private void Submit()
         {
             if (Finished) return;
+            if (!Emit("submit-click")) { Close(); return; }
             Dictionary<string, string> values = new Dictionary<string, string>(StringComparer.Ordinal);
             try
             {
@@ -563,13 +681,15 @@ public static class SmartPmWindowsReadonlyInteractiveV1
                 if (syntheticOriginal != null && !String.Equals(developmentTls.Checked ? "true" : "false", syntheticOriginal["developmentTls"], StringComparison.Ordinal))
                     throw new InputFault(manual ? "WINDOWS_INPUT_MANUAL_MISMATCH" : "WINDOWS_INPUT_SEED");
                 result = new InputSnapshot(values, developmentTls.Checked);
+                if (!Emit("submit-accepted")) { ClearSnapshot(); Close(); return; }
                 Finished = true; Deadline.Stop(); Close();
             }
-            catch (Exception error) { values.Clear(); Fail(error); }
+            catch (Exception error) { values.Clear(); if (Emit("submit-rejected")) Fail(error); else Close(); }
         }
         private void CancelCapture()
         {
             if (Finished) return;
+            if (!Emit("input-cancel")) { Close(); return; }
             Finished = true; Deadline.Stop(); Close();
         }
         private void DriveSynthetic()
@@ -578,9 +698,15 @@ public static class SmartPmWindowsReadonlyInteractiveV1
             {
                 if (action == "capture-cancel") cancel.PerformClick();
                 else if (action == "capture-close") Close();
-                else submit.PerformClick();
+                else
+                {
+                    // Only the explicitly hidden synthetic mode drives these
+                    // real controls. Visible manual mode never calls here.
+                    if (trace != null && manual) { load.PerformClick(); if (Finished) return; }
+                    submit.PerformClick();
+                }
             }
-            catch (Exception error) { Fail(error); }
+            catch (Exception error) { if (Emit("input-fault")) Fail(error); else Close(); }
         }
         internal InputSnapshot TakeSnapshot() { InputSnapshot value = result; result = null; return value; }
         internal void ClearSnapshot() { if (result != null) { result.ClearValues(); result = null; } }
@@ -591,8 +717,13 @@ public static class SmartPmWindowsReadonlyInteractiveV1
         }
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            if (!Finished) { Finished = true; Deadline.Stop(); }
+            if (!Finished) { Emit("input-cancel"); Finished = true; Deadline.Stop(); }
             base.OnFormClosing(e);
+        }
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            Emit("input-closed");
+            base.OnFormClosed(e);
         }
         protected override void Dispose(bool disposing)
         {

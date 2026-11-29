@@ -5,7 +5,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { types } from 'node:util';
 import { addAbortListener } from 'node:events';
 import {
-  createWindowsManualSyntheticInputAdapter, createSyntheticWindowsInteractiveInputAdapter,
+  createReferencedWindowsManualSyntheticInputAdapter, createReferencedSyntheticWindowsInteractiveInputAdapter,
   inspectWindowsPrivateInputAdapter, closeWindowsPrivateInput,
 } from '../../admin-web/lib/face-readonly-windows-input.mjs';
 import {
@@ -86,7 +86,7 @@ export async function createPublicManualSyntheticCard() {
     targetEmployeeNo: expected.targetEmployeeNo, targetFDID: expected.targetFDID, developmentTls: String(input.config.developmentTls) });
 }
 function provenance() {
-  return { schemaVersion: 1, sourceBaseline: '1480e1d709a29193a7b1f156e9eac1101d116dcb', artifactCodeVersion: 'manual-synthetic-v1',
+  return { schemaVersion: 1, sourceBaseline: '1480e1d709a29193a7b1f156e9eac1101d116dcb', artifactCodeVersion: 'manual-synthetic-v2-input-events',
     sha256: Object.fromEntries(sourceFiles.map(relative => [relative, createHash('sha256')
       .update(fs.readFileSync(fileURLToPath(new URL(relative, import.meta.url)))).digest('hex')])) };
 }
@@ -162,8 +162,8 @@ export async function runManualSynthetic(handle, options = {}) {
     await openLocalManualDirectory(state.directoryLease); leaseOpened = true;
     const bytes = Buffer.from(JSON.stringify(card));
     try {
-      state.adapter = state.automatic ? createSyntheticWindowsInteractiveInputAdapter({ seedBytes: bytes, action: state.action })
-        : createWindowsManualSyntheticInputAdapter({ seedBytes: bytes });
+      state.adapter = state.automatic ? createReferencedSyntheticWindowsInteractiveInputAdapter({ seedBytes: bytes, reference: state.reference, action: state.action })
+        : createReferencedWindowsManualSyntheticInputAdapter({ seedBytes: bytes, reference: state.reference });
     } finally { bytes.fill(0); }
     const ports = createWindowsPrivateInputPorts({ adapter: state.adapter });
     state.receiver = createWindowsEvidenceReceiver({ baseDirectory: state.baseDirectory, reference: state.reference });
@@ -210,7 +210,7 @@ export async function runManualSynthetic(handle, options = {}) {
     operatorObservation: state.automatic ? 'NOT_APPLICABLE' : 'PENDING', manualPass: false,
     humanConfirmationRequired: !state.automatic, artifactSet: 'INCOMPLETE', runtime, network, input, evidence,
     publicOutput: output, directoryLease: state.directoryLease ? inspectLocalManualDirectory(state.directoryLease) : null,
-    sourceVersion: sourceVersion ?? { sourceBaseline: '1480e1d709a29193a7b1f156e9eac1101d116dcb', artifactCodeVersion: 'manual-synthetic-v1' } };
+    sourceVersion: sourceVersion ?? { sourceBaseline: '1480e1d709a29193a7b1f156e9eac1101d116dcb', artifactCodeVersion: 'manual-synthetic-v2-input-events' } };
   let candidatesWritten = false;
   if (leaseOpened) {
     try {

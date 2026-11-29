@@ -13,7 +13,8 @@ export const WINDOWS_INPUT_CODES = Object.freeze(['WINDOWS_INPUT_INVALID', 'WIND
   'WINDOWS_INPUT_UTF8', 'WINDOWS_INPUT_SIZE', 'WINDOWS_INPUT_EXPECTATIONS', 'WINDOWS_INPUT_JSON',
   'WINDOWS_INPUT_LIFECYCLE', 'WINDOWS_INPUT_IO', 'WINDOWS_INPUT_RUNTIME', 'WINDOWS_INPUT_BOOTSTRAP',
   'WINDOWS_INPUT_TOO_LARGE', 'WINDOWS_INPUT_REVIEW', 'WINDOWS_INPUT_STATE', 'WINDOWS_INPUT_FAILURE', 'WINDOWS_INPUT_INCOMPLETE',
-  'WINDOWS_INPUT_CANCELLED', 'WINDOWS_INPUT_UI', 'WINDOWS_INPUT_SEED', 'WINDOWS_INPUT_MANUAL_MISMATCH']);
+  'WINDOWS_INPUT_CANCELLED', 'WINDOWS_INPUT_UI', 'WINDOWS_INPUT_SEED', 'WINDOWS_INPUT_MANUAL_MISMATCH',
+  'WINDOWS_INPUT_TRACE_PROTOCOL', 'WINDOWS_INPUT_TRACE_BINDING', 'WINDOWS_INPUT_TRACE_LIMIT']);
 const known = new Set(WINDOWS_INPUT_CODES), adapters = new WeakMap(), events = new WeakMap();
 const helper = fileURLToPath(new URL('../../tools/hikvision-readonly-input/Invoke-WindowsReadonlyInput.ps1', import.meta.url));
 const interactiveHelper = fileURLToPath(new URL('../../tools/hikvision-readonly-interactive/Invoke-WindowsReadonlyInteractive.ps1', import.meta.url));
@@ -24,6 +25,8 @@ const setBytes = Uint8Array.prototype.set;
 const expectationKeys = ['expectedSpkiPin', 'expectedSerialNumber', 'expectedPlanFingerprint', 'expectedCount', 'targetEmployeeNo', 'targetFDID'];
 const seedKeys = ['origin', 'username', 'password', 'certificateBase64', 'expectedModel', 'planTemplateNo',
   'expectedSpkiPin', 'expectedSerialNumber', 'expectedPlanFingerprint', 'expectedCount', 'targetEmployeeNo', 'targetFDID', 'developmentTls'];
+const exitSignals = new Set(['SIGABRT', 'SIGALRM', 'SIGBREAK', 'SIGHUP', 'SIGINT', 'SIGKILL', 'SIGTERM', 'SIGQUIT',
+  'SIGPIPE', 'SIGUSR1', 'SIGUSR2', 'SIGWINCH', 'SIGSTOP', 'SIGCONT', 'SIGSEGV', 'SIGILL', 'SIGFPE', 'SIGBUS']);
 function fault(code) { return Object.assign(new Error('Windows private input stopped.'), { code: known.has(code) ? code : 'WINDOWS_INPUT_PROTOCOL' }); }
 function fields(value, allowed, required = []) {
   if (!value || typeof value !== 'object' || types.isProxy(value) || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) throw fault('WINDOWS_INPUT_INVALID');
@@ -70,6 +73,20 @@ export function createWindowsManualSyntheticInputAdapter(options) {
   const seed = copy(data.seedBytes, 49152);
   return adapterState(Buffer.alloc(0), Buffer.alloc(0), { kind: 'manual-synthetic', seed });
 }
+function referencedAdapter(options, synthetic) {
+  if (process.platform !== 'win32') throw fault('WINDOWS_INPUT_PLATFORM');
+  const data = fields(options, synthetic ? ['seedBytes', 'reference', 'action'] : ['seedBytes', 'reference'], ['seedBytes', 'reference']);
+  if (typeof data.reference !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(data.reference)) throw fault('WINDOWS_INPUT_TRACE_BINDING');
+  const action = synthetic ? data.action ?? 'reject' : undefined;
+  if (synthetic && !actions.has(action)) throw fault('WINDOWS_INPUT_INVALID');
+  const seed = copy(data.seedBytes, 49152);
+  const trace = { reference: data.reference, presentation: synthetic ? 'synthetic-test' : 'manual', parentPid: process.pid,
+    helperPid: null, identity: null, events: [], phase: 'NEW', terminalOutcome: null, bytes: 0,
+    helperExit: { observed: false, code: null, signal: null } };
+  return adapterState(Buffer.alloc(0), Buffer.alloc(0), { kind: synthetic ? 'synthetic-ui' : 'manual-synthetic', seed, action, trace });
+}
+export function createReferencedWindowsManualSyntheticInputAdapter(options) { return referencedAdapter(options, false); }
+export function createReferencedSyntheticWindowsInteractiveInputAdapter(options) { return referencedAdapter(options, true); }
 function adapterState(input, expected, selected) {
   const handle = Object.freeze(Object.create(null));
   adapters.set(handle, { input, expected, ...selected,
@@ -89,24 +106,28 @@ function fail(state, code) {
 }
 function kill(state, code) { fail(state, code); if (state.child && !state.closed) state.child.kill(); }
 function start(state) {
-  // The manual synthetic launcher must not load a helper or temporary module
-  // through an inherited mapped/remote SystemRoot. Other adapters keep their
-  // existing host behavior; this mode shares the local-directory host bound.
-  const systemRoot = state.kind === 'manual-synthetic' ? 'C:\\Windows' : process.env.SystemRoot;
+  // Referenced modes and visible manual synthetic input share the fixed local
+  // directory host bound, including synthetic tests. Unreferenced legacy
+  // adapters keep their existing host behavior.
+  const fixedLocalHost = state.kind === 'manual-synthetic' || Boolean(state.trace);
+  const systemRoot = fixedLocalHost ? 'C:\\Windows' : process.env.SystemRoot;
   if (typeof systemRoot !== 'string' || !/^[A-Za-z]:[\\/]/.test(systemRoot)) throw fault('WINDOWS_INPUT_START');
   const child = spawn(path.join(systemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'),
     ['-NoLogo', '-NoProfile', '-NonInteractive', ...(state.kind === 'private' ? [] : ['-STA']), '-File',
       state.kind === 'private' ? helper : interactiveHelper], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
-      env: state.kind === 'manual-synthetic' ? {
+      env: fixedLocalHost ? {
         SystemRoot: systemRoot, windir: systemRoot,
         TEMP: path.join(systemRoot, 'Temp'), TMP: path.join(systemRoot, 'Temp'),
         PSModulePath: path.join(systemRoot, 'System32/WindowsPowerShell/v1.0/Modules'),
         Path: path.join(systemRoot, 'System32'),
       } : { SystemRoot: systemRoot, windir: systemRoot, ...(process.env.TEMP ? { TEMP: process.env.TEMP, TMP: process.env.TEMP } : {}) } });
   state.child = child;
+  if (state.trace) state.trace.helperPid = Number.isSafeInteger(child.pid) ? child.pid : null;
   state.exitPromise = new Promise(resolve => {
     child.once('error', () => fail(state, 'WINDOWS_INPUT_START'));
     child.once('close', (exitCode, signal) => { state.closed = true; state.processExit = exitCode;
+      if (state.trace) state.trace.helperExit = { observed: true, code: Number.isSafeInteger(exitCode) ? exitCode : null,
+        signal: signal === null || exitSignals.has(signal) ? signal : 'UNKNOWN_SIGNAL' };
       if (signal || exitCode !== 0 || !state.closing || state.pending || state.carry !== '') fail(state, 'WINDOWS_INPUT_PROCESS');
       resolve({ exitCode, signal }); });
   });
@@ -116,9 +137,15 @@ function start(state) {
     if ([...bytes].some(byte => byte > 127) || state.carry.length + bytes.length > 131072) { kill(state, 'WINDOWS_INPUT_PROTOCOL'); return; }
     state.carry += bytes.toString('ascii'); let newline;
     while ((newline = state.carry.indexOf('\n')) !== -1) {
-      const line = state.carry.slice(0, newline).replace(/\r$/, ''); state.carry = state.carry.slice(newline + 1);
+      const rawLine = state.carry.slice(0, newline), line = rawLine.replace(/\r$/, ''); state.carry = state.carry.slice(newline + 1);
       const p = state.pending; let response;
-      try { response = fields(JSON.parse(line), ['id', 'ok', 'code', 'captureId', 'inputBase64', 'expectationsBase64', 'challenge', 'reference', 'viewBase64', 'decision']); }
+      try {
+        const parsed = JSON.parse(line);
+        if (state.trace && parsed && Object.hasOwn(parsed, 'type')) {
+          acceptTrace(state, line, rawLine.length + 1); continue;
+        }
+        response = fields(parsed, ['id', 'ok', 'code', 'captureId', 'inputBase64', 'expectationsBase64', 'challenge', 'reference', 'viewBase64', 'decision']);
+      }
       catch { kill(state, 'WINDOWS_INPUT_PROTOCOL'); return; }
       if (!p || response.id !== p.id || typeof response.ok !== 'boolean') { kill(state, 'WINDOWS_INPUT_PROTOCOL'); return; }
       state.pending = null; clearTimeout(p.timer);
@@ -135,7 +162,59 @@ function request(state, op, body = {}, closing = false) {
   if (id > 4 || wire.length > 131072) { fail(state, 'WINDOWS_INPUT_SIZE'); return Promise.reject(fault(state.failureCode)); }
   const timeoutMs = closing ? 2000 : ['interactive', 'manual-synthetic'].includes(state.kind) ? op === 'capture' ? 250000 : 30000 : 4500;
   return new Promise((resolve, reject) => { const timer = setTimeout(() => kill(state, 'WINDOWS_INPUT_TIMEOUT'), timeoutMs);
-    state.pending = { id, resolve, reject, timer }; state.child.stdin.write(wire, error => { wire.fill(0); if (error) kill(state, 'WINDOWS_INPUT_PROCESS'); }); });
+    state.pending = { id, op, resolve, reject, timer }; state.child.stdin.write(wire, error => { wire.fill(0); if (error) kill(state, 'WINDOWS_INPUT_PROCESS'); }); });
+}
+const traceKeys = ['type', 'schemaVersion', 'reference', 'seq', 'event', 'utc', 'elapsedMs', 'helperPid',
+  'helperStartedAtUtc', 'sessionId', 'hwnd', 'windowPid', 'windowThreadId', 'visible', 'foreground', 'presentation', 'referenceDisplayed'];
+const identityKeys = ['helperPid', 'helperStartedAtUtc', 'sessionId', 'hwnd', 'windowPid', 'windowThreadId'];
+function utc(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return false;
+  const date = new Date(value); return Number.isFinite(date.getTime()) && date.toISOString() === value;
+}
+function acceptTrace(state, line, wireLength) {
+  const trace = state.trace;
+  const bad = code => { kill(state, code); throw fault(code); };
+  if (!trace || state.failureCode || state.pending?.id !== 1 || state.pending?.op !== 'capture' || state.captured) bad('WINDOWS_INPUT_TRACE_PROTOCOL');
+  if (wireLength > 4096 || trace.bytes + wireLength > 65536 || trace.events.length >= 32) bad('WINDOWS_INPUT_TRACE_LIMIT');
+  let frame;
+  try { frame = fields(flatRecord(Buffer.from(line, 'ascii'), true), traceKeys, traceKeys); }
+  catch { bad('WINDOWS_INPUT_TRACE_PROTOCOL'); }
+  if (frame.type !== 'input-trace' || frame.schemaVersion !== 1 || !Number.isSafeInteger(frame.seq)
+    || frame.seq !== trace.events.length + 1 || !utc(frame.utc) || !utc(frame.helperStartedAtUtc)
+    || !Number.isSafeInteger(frame.elapsedMs) || frame.elapsedMs < 0 || frame.elapsedMs > 2147483647
+    || trace.events.length && frame.elapsedMs < trace.events.at(-1).elapsedMs
+    || !Number.isSafeInteger(frame.helperPid) || frame.helperPid < 1
+    || !Number.isSafeInteger(frame.sessionId) || frame.sessionId < 0 || frame.sessionId > 2147483647
+    || !Number.isSafeInteger(frame.windowPid) || frame.windowPid < 1
+    || !Number.isSafeInteger(frame.windowThreadId) || frame.windowThreadId < 1 || frame.windowThreadId > 4294967295
+    || typeof frame.hwnd !== 'string' || !/^0x[0-9a-f]{1,16}$/.test(frame.hwnd) || /^0x0+$/.test(frame.hwnd)
+    || typeof frame.visible !== 'boolean' || typeof frame.foreground !== 'boolean' || typeof frame.referenceDisplayed !== 'boolean') bad('WINDOWS_INPUT_TRACE_PROTOCOL');
+  if (frame.reference !== trace.reference || frame.presentation !== trace.presentation || !frame.referenceDisplayed
+    || frame.helperPid !== trace.helperPid || frame.windowPid !== trace.helperPid) bad('WINDOWS_INPUT_TRACE_BINDING');
+  if (trace.identity && identityKeys.some(key => trace.identity[key] !== frame[key])) bad('WINDOWS_INPUT_TRACE_BINDING');
+  const phase = trace.phase; let next, outcome = trace.terminalOutcome;
+  if (frame.event === 'input-shown' && phase === 'NEW') next = 'READY';
+  else if (frame.event === 'load-click' && phase === 'READY') next = 'LOADING';
+  else if (frame.event === 'load-complete' && phase === 'LOADING') next = 'READY';
+  else if (frame.event === 'submit-click' && phase === 'READY') next = 'SUBMITTING';
+  else if (frame.event === 'submit-accepted' && phase === 'SUBMITTING') { next = 'ACCEPTED'; outcome = 'ACCEPTED'; }
+  else if (frame.event === 'submit-rejected' && phase === 'SUBMITTING') { next = 'REJECTED'; outcome = 'REJECTED'; }
+  else if (frame.event === 'input-timeout' && phase === 'READY') { next = 'TERMINATED'; outcome = 'TIMEOUT'; }
+  else if (frame.event === 'input-cancel' && phase === 'READY') { next = 'TERMINATED'; outcome = 'CANCELLED'; }
+  else if (frame.event === 'input-fault' && ['READY', 'LOADING', 'SUBMITTING'].includes(phase)) { next = 'TERMINATED'; outcome = 'FAULT'; }
+  else if (frame.event === 'input-closed' && ['ACCEPTED', 'REJECTED', 'TERMINATED'].includes(phase)) next = 'CLOSED';
+  else bad('WINDOWS_INPUT_TRACE_PROTOCOL');
+  if (!trace.identity) trace.identity = Object.fromEntries(identityKeys.map(key => [key, frame[key]]));
+  trace.events.push(Object.freeze({ seq: frame.seq, event: frame.event, utc: frame.utc, elapsedMs: frame.elapsedMs,
+    visible: frame.visible, foreground: frame.foreground, referenceDisplayed: frame.referenceDisplayed }));
+  trace.phase = next; trace.terminalOutcome = outcome; trace.bytes += wireLength;
+}
+function traceSnapshot(trace) {
+  return Object.freeze({ schemaVersion: 1, reference: trace.reference, presentation: trace.presentation,
+    parentPid: trace.parentPid, helperPid: trace.helperPid, phase: trace.phase, terminalOutcome: trace.terminalOutcome,
+    captureTraceComplete: trace.phase === 'CLOSED', identity: trace.identity ? Object.freeze({ ...trace.identity }) : null,
+    events: Object.freeze(trace.events.map(event => Object.freeze({ ...event }))), helperExit: Object.freeze({ ...trace.helperExit }),
+    rawIpcRecorded: false, humanIdentity: 'NOT_VERIFIED' });
 }
 function exact(response, keys) { if (Object.keys(response).length !== keys.length || keys.some(key => !Object.hasOwn(response, key))) throw fault('WINDOWS_INPUT_PROTOCOL'); }
 function decoded(source, maximum) {
@@ -148,7 +227,7 @@ function decoded(source, maximum) {
 }
 // The seed and expectations are flat private records. Preserve duplicate-key
 // rejection here as well as in the helper, before comparing their exact values.
-function flatRecord(bytes) {
+function flatRecord(bytes, allowBoolean = false) {
   const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
   let offset = 0;
   const bad = () => { throw fault('WINDOWS_INPUT_MANUAL_MISMATCH'); };
@@ -177,6 +256,8 @@ function flatRecord(bytes) {
       const key = string(); if (Object.hasOwn(record, key)) bad();
       space(); if (source[offset++] !== ':') bad(); space();
       if (source[offset] === '"') record[key] = string();
+      else if (allowBoolean && source.slice(offset, offset + 4) === 'true') { record[key] = true; offset += 4; }
+      else if (allowBoolean && source.slice(offset, offset + 5) === 'false') { record[key] = false; offset += 5; }
       else {
         const number = /^(?:0|[1-9][0-9]*)/.exec(source.slice(offset));
         if (!number) bad(); offset += number[0].length; record[key] = Number(number[0]);
@@ -219,17 +300,20 @@ export async function readWindowsPrivateInput(handle) {
     const inputBase64 = state.input.toString('base64'), expectationsBase64 = state.expected.toString('base64');
     const response = await request(state, 'capture', state.kind === 'private'
       ? { captureId: state.captureId, inputBase64, expectationsBase64, event: state.event }
-      : { captureId: state.captureId, mode: state.kind,
+      : { captureId: state.captureId, mode: state.trace ? state.kind === 'manual-synthetic' ? 'manual-synthetic-traced' : 'synthetic-ui-traced' : state.kind,
+        ...(state.trace ? { reference: state.trace.reference } : {}),
         ...(state.kind === 'synthetic-ui' ? { seedBase64: state.seed.toString('base64'), action: state.action }
           : state.kind === 'manual-synthetic' ? { seedBase64: state.seed.toString('base64') } : {}) });
     exact(response, ['id', 'ok', 'captureId', 'inputBase64', 'expectationsBase64']);
+    if (state.failureCode) throw fault(state.failureCode);
+    if (state.trace && (state.trace.phase !== 'CLOSED' || state.trace.terminalOutcome !== 'ACCEPTED')) throw fault('WINDOWS_INPUT_TRACE_PROTOCOL');
     if (response.captureId !== state.captureId || state.kind === 'private'
       && (response.inputBase64 !== inputBase64 || response.expectationsBase64 !== expectationsBase64)) throw fault('WINDOWS_INPUT_BINDING');
     if (state.kind !== 'private') {
       let captured, expected;
       try {
         captured = decoded(response.inputBase64, 32768); expected = decoded(response.expectationsBase64, 8192);
-        if (state.kind === 'manual-synthetic') verifyManualCapture(state, captured, expected);
+        if (state.kind === 'manual-synthetic' || state.trace) verifyManualCapture(state, captured, expected);
       } catch (error) {
         captured?.fill(0); expected?.fill(0);
         throw state.kind === 'manual-synthetic' ? fault('WINDOWS_INPUT_MANUAL_MISMATCH') : error;
@@ -250,6 +334,7 @@ export async function reviewWindowsPrivateInput(handle, binding) {
   try {
     const data = fields(binding, ['viewBytes', 'reference'], ['viewBytes', 'reference']), view = copy(data.viewBytes, 8192);
     if (typeof data.reference !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(data.reference)) throw fault('WINDOWS_INPUT_BINDING');
+    if (state.trace && data.reference !== state.trace.reference) { view.fill(0); throw fault('WINDOWS_INPUT_TRACE_BINDING'); }
     state.challenge = randomBytes(16).toString('hex'); const viewBase64 = view.toString('base64'); view.fill(0);
     const response = await request(state, 'review', { captureId: state.captureId, challenge: state.challenge, reference: data.reference, viewBase64 });
     exact(response, ['id', 'ok', 'captureId', 'challenge', 'reference', 'viewBase64', 'decision']);
@@ -282,5 +367,5 @@ export function windowsPrivateInputFailureSignal(handle) { return stateFor(handl
 export function inspectWindowsPrivateInputAdapter(handle) {
   const s = stateFor(handle);return Object.freeze({ claimed: s.claimed, captured: s.captured, reviewed: s.reviewed,
     captureCalls: s.captureCalls, reviewCalls: s.reviewCalls, closed: s.closed, processExit: s.processExit,
-    ...(s.failureCode ? { failureCode: s.failureCode } : {}) });
+    ...(s.failureCode ? { failureCode: s.failureCode } : {}), ...(s.trace ? { trace: traceSnapshot(s.trace) } : {}) });
 }

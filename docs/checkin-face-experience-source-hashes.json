@@ -919,7 +919,7 @@
                   },
                   {
                       "path":  "tests/checkin-face-cross-module.test.cjs",
-                      "sha256":  "b1e36f157c736ff8f3b66aef0d7e41e81d5dd21d353deaab8546e945684ff0f3",
+                      "sha256":  "5e2c26eb36116f92dc3225e93230c85abf8467dea94f99cedc3406c2e0c9d75b",
                       "purpose":  "D 路跨模块独立回归（SDK fileID 贯穿、WXML 结构、事务回滚、创建/领取交错、deviceKey、beginTaskExecution、依赖解析、照片、普通账号）。",
                       "baselineSha256":  null
                   },
@@ -1045,7 +1045,7 @@
                   },
                   {
                       "path":  "tools/checkin-face-worker/tests/sdk-resolution.test.mjs",
-                      "sha256":  "f0445aa68c25abb982e7752986d55526b0ea9a97209938eb10e2510709e6a203",
+                      "sha256":  "c452cc8881c397458ab56fd19b3724284d5cbaed1f74470c9be39ea05cae7924",
                       "purpose":  "Codex R2: explicit release gates, safe offline packaging, or immutable archive correction; see CODEX-R2-PACKAGE-NOTES-2026-11-24.md.",
                       "baselineSha256":  null
                   },

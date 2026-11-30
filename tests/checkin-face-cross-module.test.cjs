@@ -21,6 +21,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const { tmpdir } = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
 const { spawnSync } = require('node:child_process');
@@ -1052,9 +1053,9 @@ test('S6d 错误 worker / 旧 revision / 重复开始：均不得返回可执行
 });
 
 // ---------------------------------------------------------------------------
-// S7（R07/C）：默认依赖解析归属明确；默认入口失败关闭、注入替身可工作
+// S7（R07/C）：默认依赖解析归属明确；隔离边界缺依赖时失败关闭、注入替身可工作
 // ---------------------------------------------------------------------------
-test('S7 worker 依赖归属与锁文件明确；默认入口无需注入替身即可解析（本机未安装时的失败关闭路径）', async () => {
+test('S7 worker 依赖归属与锁文件明确；隔离边界缺少 SDK 时失败关闭', async (t) => {
   const workerPkgPath = path.join(WORKER_DIR, 'package.json');
   const lockPath = path.join(WORKER_DIR, 'package-lock.json');
   const hasPkg = fs.existsSync(workerPkgPath);
@@ -1077,14 +1078,16 @@ test('S7 worker 依赖归属与锁文件明确；默认入口无需注入替身�
   assert.equal(child.status, 0, child.stderr);
   assert.match(child.stdout, /RESOLVED/);
 
-  // 本机无 node_modules（本任务禁止安装依赖）：默认入口必须失败关闭，不发任何真实请求。
+  // 独立空目录确保缺少 SDK，不依赖本机是否已安装 worker 依赖。
   const rt = await workerRuntimeModule();
+  const sdkModulePath = fs.mkdtempSync(path.join(tmpdir(), 'checkin-face-sdk-missing-'));
+  t.after(() => fs.rmdirSync(sdkModulePath));
   const guard = globalThis.__DSH_D_NETWORK_GUARD__;
   const blockedBefore = guard ? guard.counters.blocked : -1;
   await assert.rejects(
-    () => rt.createCloudClient({ config: { cloudEnv: 'synthetic-env' } }),
-    (error) => error.code === 'CLOUD_INIT_FAILED' || error.code === 'CLOUD_SDK_RESOLVE_FAILED',
-    '无可用依赖时默认入口必须失败关闭（CLOUD_INIT_FAILED / CLOUD_SDK_RESOLVE_FAILED），不得静默继续',
+    () => rt.createCloudClient({ config: { cloudEnv: 'synthetic-env' }, env: {}, sdkModulePath }),
+    (error) => error.code === 'CLOUD_SDK_RESOLVE_FAILED',
+    '隔离边界缺少 SDK 时必须失败关闭（CLOUD_SDK_RESOLVE_FAILED），不得静默继续',
   );
   if (guard) assert.equal(guard.counters.blocked, blockedBefore, '失败关闭路径不得发起网络调用');
 

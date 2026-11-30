@@ -59,10 +59,10 @@ async function withTemp(run) {
   }
 }
 
-test('R07：默认边界不解析 admin-web 下层/偶然 node_modules（旧断点复现并拒绝）', async () => {
+test('R07：隔离边界缺少自身 SDK 时不解析 admin-web 下层/偶然 node_modules', async () => {
   await withTemp(async (dir) => {
     await installFakeSdk(join(dir, 'admin-web')); // 只存在于“下层”目录
-    const client = createCloudClient({ config: { cloudEnv: 'synthetic-env' }, env: {} });
+    const client = createCloudClient({ config: { cloudEnv: 'synthetic-env' }, env: {}, sdkModulePath: dir });
     await assert.rejects(client, (error) => error instanceof WorkerConfigError && error.code === 'CLOUD_SDK_RESOLVE_FAILED');
   });
 });

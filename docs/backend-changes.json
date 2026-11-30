@@ -33,5 +33,10 @@
                                                "originalSha256":  "bd57841811110501d7b0cebebf32db7cfd1e0415f51f6fe2c52de0f5377c96a7",
                                                "sha256":  "13f135f4b8e57f620a3a9ea4f06aee07f6ece609f9f885e538eecfae71e4d930",
                                                "reason":  "2026-11-25 对齐管理端人工绑定：bind/unbind 写入 housesManaged:true；bind 校验 houseId 存在于 rooms（新绑定必须选存在的房号）。"
-                                           }
+                                           },
+    "cloudfunctions/login/config.json": {
+        "originalSha256": "ca3664cc370f406d81b3d260e643ac226b52d2322ca8df6346b6476796bf6fc8",
+        "sha256": "aaaca9a93deaf1a608f958a2c44301ee117baec0a66d7977c619d827892662c6",
+        "reason": "补记既有提交 62b306533648117487d3fa5bcc8999e76f549ee1 的超时调整：login/config.json 在保留空 openapi 权限数组的基础上增加 timeout:10。保留原始来源哈希，不改云函数字节或权限。"
+    }
 }

@@ -13,12 +13,18 @@ const HELPER = path.join(ROOT, 'miniprogram/utils/require-login.js');
 const USER = { _id: 'synthetic-user', authenticated: true, nickname: '合成住户', houses: [] };
 const tap = (id, extra = {}) => ({ currentTarget: { dataset: { id, ...extra } } });
 const copy = (value) => value === undefined ? undefined : structuredClone(value);
+function deferred() {
+  let resolve, reject;
+  const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+}
+const publicPosts = id => [{ _id: id, title: `公开内容 ${id}`, tags: [] }];
 
 function fixture(name, { profile = null, confirm = false, demo = false, loginDuringPrompt = false, omitProfileApi = false,
   profileError = false, authoritativeAuth, omitAuthCapability = false } = {}) {
   let currentProfile = copy(profile);
   const calls = { modals: [], navigation: [], storageReads: [], writes: [], sheets: [],
-    profile: 0, content: 0, houses: [], phoneLogin: [], logout: 0, preview: [] };
+    profile: 0, content: 0, houses: [], phoneLogin: [], logout: 0, preview: [], dataUpdates: [], refreshStops: 0 };
   const storage = new Map([
     ['smart-pm-followed-posts', ['post-one']],
     ['favorites', [{ id: 'house-one', title: '合成收藏' }]],
@@ -58,7 +64,7 @@ function fixture(name, { profile = null, confirm = false, demo = false, loginDur
     setStorageSync(key, value) { calls.writes.push({ key, value: copy(value) }); storage.set(key, copy(value)); },
     showActionSheet: (value) => calls.sheets.push(value),
     previewImage: (value) => calls.preview.push(value),
-    showToast() {}, stopPullDownRefresh() {},
+    showToast() {}, stopPullDownRefresh() { calls.refreshStops++; },
   };
   // This is the actual shared helper, not a permissive fake requireLogin.
   const helperModule = { exports: {} };
@@ -80,6 +86,7 @@ function fixture(name, { profile = null, confirm = false, demo = false, loginDur
     Page(value) { definition = value; }, wx, getApp: () => app,
   }, { filename: file });
   const page = { ...definition, data: copy(definition.data), setData(values) {
+    calls.dataUpdates.push(copy(values));
     for (const [key, value] of Object.entries(values)) {
       const fields = key.split('.');
       let target = this.data;
@@ -225,6 +232,127 @@ test('公开社区内容/房源/搜索/筛选/详情/VR/关于不弹登录提示
   assert.equal(profile.calls.modals[0].title, '宇宙物业智联');
   assert.deepEqual(profile.calls.navigation, [{ kind: 'navigateTo', url: '/pages/rental/index?id=house-one' }]);
   assert.equal(profile.calls.profile, 0, '公开关于和详情不要求个人资料');
+});
+
+test('首页较新请求成功后，旧请求失败不能清空内容或显示错误', async () => {
+  const f = fixture('home');
+  const older = deferred(), newer = deferred();
+  const responses = [older, newer];
+  f.api.listContent = () => responses.shift().promise;
+  const oldRequest = f.page.loadContent();
+  const newRequest = f.page.loadContent();
+  newer.resolve(publicPosts('newer'));
+  await newRequest;
+  const latest = copy(f.page.data);
+  const updateCount = f.calls.dataUpdates.length;
+  older.reject(new Error('synthetic-old-request-failed'));
+  await oldRequest;
+  assert.deepEqual(copy(f.page.data), latest);
+  assert.equal(f.calls.dataUpdates.length, updateCount);
+  assert.equal(f.page.data.error, '');
+  assert.equal(f.page.data.columns.flat()[0].id, 'newer');
+});
+
+test('首页较新请求成功后，旧成功响应不能覆盖较新内容', async () => {
+  const f = fixture('home');
+  const older = deferred(), newer = deferred();
+  const responses = [older, newer];
+  f.api.listContent = () => responses.shift().promise;
+  const oldRequest = f.page.loadContent();
+  const newRequest = f.page.loadContent();
+  newer.resolve(publicPosts('newer'));
+  await newRequest;
+  const latest = copy(f.page.data);
+  const updateCount = f.calls.dataUpdates.length;
+  older.resolve(publicPosts('older'));
+  await oldRequest;
+  assert.deepEqual(copy(f.page.data), latest);
+  assert.equal(f.calls.dataUpdates.length, updateCount);
+  assert.equal(f.page.posts[0].id, 'newer');
+});
+
+test('首页旧请求的成功或失败finally不能提前结束新请求加载或下拉状态', async () => {
+  for (const outcome of ['success', 'failure']) {
+    const f = fixture('home');
+    const older = deferred(), newer = deferred();
+    const responses = [older, newer];
+    f.api.listContent = () => responses.shift().promise;
+    const oldRequest = f.page.onPullDownRefresh();
+    const newRequest = f.page.onPullDownRefresh();
+    const updateCount = f.calls.dataUpdates.length;
+    if (outcome === 'success') older.resolve(publicPosts('older'));
+    else older.reject(new Error('synthetic-old-request-failed'));
+    await oldRequest;
+    assert.equal(f.page.data.loading, true);
+    assert.equal(f.calls.dataUpdates.length, updateCount);
+    assert.equal(f.calls.refreshStops, 0);
+    newer.resolve(publicPosts('newer'));
+    await newRequest;
+    assert.equal(f.page.data.loading, false);
+    assert.equal(f.page.data.columns.flat()[0].id, 'newer');
+    assert.equal(f.calls.refreshStops, 1);
+  }
+});
+
+test('首页新请求开始即作废旧请求正在等待认证状态的筛选', async () => {
+  const f = fixture('home');
+  const older = deferred(), newer = deferred(), filtering = deferred(), enteredFilter = deferred();
+  const responses = [older, newer];
+  f.api.listContent = () => responses.shift().promise;
+  f.api.getProfile = () => { enteredFilter.resolve(); return filtering.promise; };
+  const oldRequest = f.page.loadContent();
+  older.resolve(publicPosts('older'));
+  await enteredFilter.promise;
+  const newRequest = f.page.loadContent();
+  const updateCount = f.calls.dataUpdates.length;
+  filtering.resolve(null);
+  await oldRequest;
+  assert.equal(f.calls.dataUpdates.length, updateCount);
+  assert.equal(f.page.data.loading, true);
+  assert.equal(f.page.data.columns.flat().length, 0);
+  f.api.getProfile = async () => null;
+  newer.resolve(publicPosts('newer'));
+  await newRequest;
+  assert.equal(f.page.data.columns.flat()[0].id, 'newer');
+});
+
+test('首页卸载后，内容成功/失败及下拉完成回调均不能再写UI', async () => {
+  for (const outcome of ['success', 'failure']) {
+    const f = fixture('home');
+    const response = deferred();
+    f.api.listContent = () => response.promise;
+    const request = f.page.onPullDownRefresh();
+    f.page.onUnload();
+    const latest = copy(f.page.data);
+    const updateCount = f.calls.dataUpdates.length;
+    if (outcome === 'success') response.resolve(publicPosts('after-unload'));
+    else response.reject(new Error('synthetic-request-after-unload'));
+    await request;
+    assert.deepEqual(copy(f.page.data), latest);
+    assert.equal(f.calls.dataUpdates.length, updateCount);
+    assert.equal(f.calls.refreshStops, 0);
+    assert.equal(f.page.posts, undefined);
+  }
+});
+
+test('首页卸载后，等待中的筛选及新加载调用均不能再写UI或请求内容', async () => {
+  const f = fixture('home');
+  const filtering = deferred(), enteredFilter = deferred();
+  f.api.getProfile = () => { enteredFilter.resolve(); return filtering.promise; };
+  const request = f.page.onPullDownRefresh();
+  await enteredFilter.promise;
+  f.page.onUnload();
+  const latest = copy(f.page.data);
+  const updateCount = f.calls.dataUpdates.length;
+  const contentCount = f.calls.content;
+  filtering.resolve(null);
+  await request;
+  await f.page.applyFilter();
+  await f.page.loadContent();
+  assert.deepEqual(copy(f.page.data), latest);
+  assert.equal(f.calls.dataUpdates.length, updateCount);
+  assert.equal(f.calls.refreshStops, 0);
+  assert.equal(f.calls.content, contentCount);
 });
 
 test('退出后首页忽略旧个人关注缓存，保留公开内容且不弹窗或删除原缓存', async () => {

@@ -11,18 +11,36 @@ Page({
     community: '宇宙智联智慧物业',
   },
   onLoad() {
+    this._unloaded = false;
     this.setData({ statusBarHeight: getApp().globalData.statusBarHeight || 20, isDemo: api.isDemo() });
     this.loadContent();
+  },
+  onUnload() {
+    this._unloaded = true;
+    this._contentRevision = (this._contentRevision || 0) + 1;
+    this._filterRevision = (this._filterRevision || 0) + 1;
   },
   onShow() {
     if (this.getTabBar && this.getTabBar()) this.getTabBar().setData({ selected: 'home' });
     if (this.posts) return this.applyFilter();
   },
-  onPullDownRefresh() { this.loadContent().finally(() => wx.stopPullDownRefresh()); },
+  onPullDownRefresh() {
+    const request = this.loadContent();
+    const revision = this._contentRevision;
+    return request.finally(() => {
+      if (!this._unloaded && revision === this._contentRevision) wx.stopPullDownRefresh();
+    });
+  },
   async loadContent() {
+    if (this._unloaded) return;
+    const revision = this._contentRevision = (this._contentRevision || 0) + 1;
+    // A new request also supersedes filtering that is still awaiting login state.
+    this._filterRevision = (this._filterRevision || 0) + 1;
+    const isCurrent = () => !this._unloaded && revision === this._contentRevision;
     this.setData({ loading: true, error: '' });
     try {
       const result = await api.listContent('share');
+      if (!isCurrent()) return;
       const list = Array.isArray(result) ? result : (result.data || []);
       this.posts = list.map((item, index) => ({
         id: String(item._id || item.id || `post-${index}`),
@@ -39,13 +57,15 @@ Page({
       }));
       await this.applyFilter();
     } catch (err) {
+      if (!isCurrent()) return;
       this.setData({ error: err.message || '内容加载失败，请稍后重试', columns: [[], []], empty: false });
-    } finally { this.setData({ loading: false }); }
+    } finally { if (isCurrent()) this.setData({ loading: false }); }
   },
   async applyFilter() {
+    if (this._unloaded) return;
     const revision = this._filterRevision = (this._filterRevision || 0) + 1;
     const authenticated = (await hasLogin(api)) && canActNow(api);
-    if (revision !== this._filterRevision) return;
+    if (this._unloaded || revision !== this._filterRevision) return;
     // Public browsing stays open without a modal; signed-out visitors do not
     // read or display the previous user's personalized follow cache.
     const followed = authenticated ? (wx.getStorageSync(FOLLOW_KEY) || []) : [];

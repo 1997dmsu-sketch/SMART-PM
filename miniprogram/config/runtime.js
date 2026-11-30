@@ -4,9 +4,9 @@ module.exports = {
   mode: 'live',
   cloudEnv: 'cloud1-d6gs08jbb8aa7a138',
   allowDeviceOperations: false,
-  // UI-only entry visibility for the check-in / face-enrollment experience build.
-  // This flag is NOT a server-side approval input and never grants device access.
-  checkinFaceTestEntry: true,
-  // Explicit bundled fixture, never a fallback for a failed live API call.
-  testPropertyPreset: 'qishanyuan-test-v1'
+  // Formal-review candidate: hide the experience-only check-in / face entry.
+  // This remains a UI flag and never grants or revokes server-side access.
+  checkinFaceTestEntry: false,
+  // Read live property data; the bundled test fixture is disabled.
+  testPropertyPreset: false
 };

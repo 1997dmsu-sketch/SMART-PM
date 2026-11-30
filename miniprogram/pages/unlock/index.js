@@ -6,6 +6,7 @@ Page({
     statusBarHeight: 20,
     demo: true,
     loading: false,
+    defaultGate: null,
     locks: [],
     records: [],
     error: '',
@@ -22,6 +23,7 @@ Page({
   },
   onLoad(options) {
     this._destroyed = false;
+    this.configureDefaultGate();
     const app = getApp();
     this.setData({
       statusBarHeight: app.globalData.statusBarHeight || 20,
@@ -35,6 +37,7 @@ Page({
   onShow() {
     this._destroyed = false;
     this.clearPrivate();
+    this.configureDefaultGate();
     const tab = this.getTabBar && this.getTabBar();
     if (tab) tab.setData({ selected: 'unlock' });
     const app = getApp();
@@ -43,6 +46,9 @@ Page({
       this.openFamily();
     }
     return this.load();
+  },
+  configureDefaultGate() {
+    this.setData({ defaultGate: typeof api.getDefaultGate === 'function' ? api.getDefaultGate() : null });
   },
   clearPrivate() {
     this._viewVersion = (this._viewVersion || 0) + 1;
@@ -96,6 +102,14 @@ Page({
     if (!await this.requirePrivate('远程开门') || !this.canUsePrivate()) return;
     const loginEpoch = typeof api.getLoginEpoch === 'function' ? api.getLoginEpoch() : null;
     if (!this.canUsePrivate(loginEpoch)) return;
+    if (this.data.defaultGate) {
+      const deviceId = this.data.defaultGate.deviceId;
+      const matches = deviceId ? this.data.locks.filter(lock => lock && lock.deviceId === deviceId && lock.id === deviceId) : [];
+      if (matches.length === 1) return this.requestUnlock(matches[0], loginEpoch);
+      // A visible preference is not a grant. Never fall back to opening another door.
+      wx.showToast({ title: '默认大门暂不可操作，请从下方已授权门锁选择', icon: 'none' });
+      return;
+    }
     if (!this.data.locks.length) {
       wx.showToast({ title: '暂无可操作门锁', icon: 'none' });
       return;

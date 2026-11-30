@@ -11,7 +11,7 @@
     <view class="hero-wrap">
       <button class="unlock-hero" bindtap="primaryUnlock" disabled="{{loading || !!pendingId}}">
         <view class="hero-icon"><image src="/assets/unlock-hero.png" /></view>
-        <view class="hero-copy"><text class="hero-title">一键开门</text><text class="hero-subtitle">{{demo ? '演示模式 · 不操作真实门锁' : '选择已授权门锁，远程开门'}}</text></view>
+        <view class="hero-copy"><text class="hero-title">{{defaultGate ? defaultGate.name : '一键开门'}}</text><text class="hero-subtitle">{{demo ? '演示模式 · 不操作真实门锁' : defaultGate ? '默认已选 · 通行仍需物业授权' : '选择已授权门锁，远程开门'}}</text></view>
         <text class="hero-arrow">›</text>
       </button>
       <view class="hero-base"></view>

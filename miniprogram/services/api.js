@@ -233,6 +233,17 @@ async function listContent(type) {
   if (isDemo()) return clone(type==='house'?demo.houses:demo.feed);
   const r=await call('contentList',{type});return r.data||[];
 }
+function getDefaultGate() {
+  if (config.mode !== 'live') return null;
+  const gate = config.defaultGate;
+  if (!gate || typeof gate !== 'object' || Array.isArray(gate)
+      || typeof gate.name !== 'string' || !gate.name.trim() || gate.name.length > 80
+      || /[\x00-\x1f\x7f]/.test(gate.name)) return null;
+  const deviceId = typeof gate.deviceId === 'string' && gate.deviceId.length <= 256
+    && !/[\x00-\x20\x7f/\\]/.test(gate.deviceId) ? gate.deviceId : '';
+  // Return a fresh presentation value, never a fabricated authorized device.
+  return { name: gate.name, deviceId };
+}
 async function listLocks() {
   if(isDemo())return clone(demo.locks);
   // Use permission-filtered devices, never account-wide listLocks.
@@ -371,4 +382,4 @@ async function listMeters(type){
  if(isDemo())return Promise.resolve(type==='water'?[]:[clone(demo.meter)]);
  return unsupported('旧水电表接口尚未按住户房产过滤，完成权限对接后开放');
 }
-module.exports={isDemo,isAuthenticated,getLoginEpoch,listContent,listHouses,getHouse,listLocks,unlockDevice,listUnlockRecords,listConversations,markRead,getMessages,sendMessage,getProfile,loginWithPhone,loginWithPassword,cancelPasswordLogin,logout,listFamily,addFamily,getProperty,listMeters,getCheckinFaceConfig,applyTestCheckin,uploadTestFace,createFaceTask,getFaceTask,isReviewChannelCode,REVIEW_CHANNEL_CODES};
+module.exports={isDemo,isAuthenticated,getLoginEpoch,getDefaultGate,listContent,listHouses,getHouse,listLocks,unlockDevice,listUnlockRecords,listConversations,markRead,getMessages,sendMessage,getProfile,loginWithPhone,loginWithPassword,cancelPasswordLogin,logout,listFamily,addFamily,getProperty,listMeters,getCheckinFaceConfig,applyTestCheckin,uploadTestFace,createFaceTask,getFaceTask,isReviewChannelCode,REVIEW_CHANNEL_CODES};

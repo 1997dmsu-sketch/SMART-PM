@@ -655,7 +655,7 @@
                   },
                   {
                       "path":  "miniprogram/config/runtime.js",
-                      "sha256":  "eb6fb81ea63154258564efab1b83f1bd71316ed2c833a261b144a84ccbee5473",
+                      "sha256":  "220236d733c59acae4a5ce242413e8e9f5b430c7410efa63c49d0e4231f10b59",
                       "purpose":  "小程序运行时配置（allowDeviceOperations:false 等门禁）；api.js 的本地导入闭包对象，随闭包登记。",
                       "baselineSha256":  null
                   },
@@ -663,13 +663,13 @@
                       "path":  "miniprogram/config/version.js",
                       "purpose":  "2026-11-25账号密码与栖山苑隔离测试基准的实现、页面、部署契约或可执行离线验证。",
                       "baselineSha256":  null,
-                      "sha256":  "ea7d1369e16a97231b6816275e4b3f8212f9f4beb0a99b1da4cd60f4ad61fda5"
+                      "sha256":  "8bdc268c4ebb763f1b7191039337e20c282bf710a14434b551393319131f97bc"
                   },
                   {
                       "path":  "miniprogram/config/version.json",
                       "purpose":  "2026-11-25账号密码与栖山苑隔离测试基准的实现、页面、部署契约或可执行离线验证。",
                       "baselineSha256":  null,
-                      "sha256":  "ff6b2ff58394c7cfef9b54ff8546034ea2ee66b1fa3d2d1d703da9e66e9513e1"
+                      "sha256":  "8a3a6f9f5b3980fd8c6a7572d33ff3d519cab56cede61b4139cf49f27a756826"
                   },
                   {
                       "path":  "miniprogram/data/qishanyuan-test-preset.js",
@@ -819,11 +819,11 @@
                       "path":  "miniprogram/pages/unlock/index.js",
                       "purpose":  "统一业务登录门、8位密码规则及独立离线回归。",
                       "baselineSha256":  null,
-                      "sha256":  "da14cd64e0640f6a96ca124426b73e5075d9201d30013073e24e2204a034b2ae"
+                      "sha256":  "ef7904ffd0ce79ff3ac683611e3ec8989f32d2a90c24316d0d809584d1a2ba84"
                   },
                   {
                       "path":  "miniprogram/services/api.js",
-                      "sha256":  "8cc0c4bd097e76cf72688fb266993b420f12690df7efde71eedbf87dfba3bd9f",
+                      "sha256":  "ef33fbba2b718c4917054e0867f4a491645f8cdbafda7dd19f84722dd47fc9f7",
                       "purpose":  "小程序 API 服务：删除 prepareAccountOpening 及其导出；登录门/密码登录/栖山苑预设/设备开关不变。",
                       "baselineSha256":  null
                   },
@@ -835,7 +835,7 @@
                   },
                   {
                       "path":  "package.json",
-                      "sha256":  "f50816ecfeccbb926fae620af5ea4ff68d15653ebf26171f1f6e492e8739cc60",
+                      "sha256":  "9e4db69fbbb20e36e5b3c0bf0ec68602df56c57b9124ba9f1741a75891cbac61",
                       "purpose":  "根发布检查入口：check:checkin-face = 静态检查 \u0026\u0026 来源校验；新增 check:checkin-face:sources。",
                       "baselineSha256":  null
                   },
@@ -859,7 +859,7 @@
                   },
                   {
                       "path":  "scripts/verify-checkin-face-sources.mjs",
-                      "sha256":  "9b293d26644d70bdd1de6fd5d86424353ef152cb4d88eec799f2860716b49f1a",
+                      "sha256":  "fa45178fcf3e4545c4e4878d01ea18cea8248a28967429d7f6db293c270a14a8",
                       "purpose":  "C1 新文件来源清单机器校验器：路径/哈希/云目录闭合/本地导入闭包/baseline 不伪造/旧来源隔离；接入 check:checkin-face。",
                       "baselineSha256":  null
                   },
@@ -1066,6 +1066,18 @@
                       "purpose":  "账号密码登录云函数配置：无 openapi 权限声明，超时 20s（注册/登录事务在真实云端超过默认 3s）。",
                       "baselineSha256":  null,
                       "sha256":  "3fec999bf07b5b9dd18adcdb532345c9a0ef3c79b19aadff782700c0e7ac4b3e"
+                  },
+                  {
+                      "path": "miniprogram/pages/unlock/index.wxml",
+                      "purpose": "所有账号默认门禁的展示与选中状态；不把展示偏好加入授权门锁列表。",
+                      "baselineSha256": null,
+                      "sha256": "3aceed0f69c773f15ec9dd821ab01102a03459e956c9192a61df082d321fbc30"
+                  },
+                  {
+                      "path": "tests/default-gate.test.cjs",
+                      "purpose": "默认门禁覆盖既有与新账号、展示与通行授权分离、精确授权匹配及原登录/确认门禁的合成回归。",
+                      "baselineSha256": null,
+                      "sha256": "e248b976ed60acac6f46e09a8f01beb4f2d163e5f310e771f17fd9566c99bcf4"
                   }
-              ]
+    ]
 }

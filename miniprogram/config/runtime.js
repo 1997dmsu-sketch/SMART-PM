@@ -8,5 +8,9 @@ module.exports = {
   // This remains a UI flag and never grants or revokes server-side access.
   checkinFaceTestEntry: false,
   // Read live property data; the bundled test fixture is disabled.
-  testPropertyPreset: false
+  testPropertyPreset: false,
+  // Shared presentation preference for existing and future accounts.
+  // Leave deviceId empty until a real cloud device record is independently mapped.
+  // This preference never grants access or adds an entry to the authorized list.
+  defaultGate: { name: '栖山苑大门', deviceId: '' }
 };

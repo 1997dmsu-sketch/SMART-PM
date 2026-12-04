@@ -1,0 +1,65 @@
+{
+  "schema": "smartpm-gateway-isolation-repair-progress-v1",
+  "date": "2026-12-04",
+  "timezone": "Asia/Shanghai",
+  "status": "OFFLINE_CANDIDATE_VERIFIED_NOT_DEPLOYED",
+  "productionAcceptance": "NO_GO",
+  "sourceCommit": "942f82af5e634b5cf5af4a86f08bd400c39873e0",
+  "repairs": {
+    "rootfs": "Create exact fresh typed backing tree and bind v2 staged filesystem identities; preserve cleanup independence",
+    "logging": "Metadata-only provisional soft budgets and distinct wrapper exit 24; preserve existing cleanup, hard file limit and no automatic restart",
+    "builder": "Exact three baseline hashes; fresh private output only; coherent supervisor reference; preserve prepare bytes"
+  },
+  "windowsOfflineTests": {
+    "testsRun": 65,
+    "passed": 50,
+    "skipped": 15,
+    "failed": 0,
+    "exitCode": 0
+  },
+  "linuxOfflineTests": {
+    "testsRun": 65,
+    "passed": 65,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "exitCode": 0,
+    "platform": "linux",
+    "python": "3.12.3",
+    "stderrBytes": 10187,
+    "stderrSha256": "c00aa263139a39aaf9a35d476c1e7c1c4ed8297d53b28263b7dc859a149722dc"
+  },
+  "limitations": {
+    "linuxFilesystemTestsAreNotGatewayStartup": true,
+    "newGatewayStartup": "NOT_ATTEMPTED",
+    "currentDeviceOnline": "NOT_REVERIFIED",
+    "physicalDoorRelease": "NOT_TESTED",
+    "physicalRelock": "NOT_TESTED",
+    "sustainedLoggingAndVendorRotation": "UNKNOWN",
+    "triggeringHistoricalWriteAndSignalSender": "UNKNOWN",
+    "exactVendorCombinationCompatibility": "UNKNOWN",
+    "longTermCommercialEntitlement": "UNKNOWN"
+  },
+  "singleTestAuthorization": {
+    "ordinaryOpenMaximum": 1,
+    "onsiteObserverAvailable": true,
+    "logicalCommandsSent": 0,
+    "automaticRetry": false,
+    "unknownResultConsumesAttempt": true,
+    "uniqueDoorChannel": "UNVERIFIED",
+    "productionEnabled": false,
+    "personnelOrFaceOperationsAuthorized": false
+  },
+  "preservation": {
+    "existingControlPinsRegistriesOrExpiryModified": false,
+    "existingLogsTruncatedOrDeleted": false,
+    "originalAccessWindowExtended": false,
+    "originalExpiry": "2026-12-05T00:17:20+08:00"
+  },
+  "nextRequiredWork": [
+    "Separately scoped fresh isolation recovery and same-range entry handoff with independent bounded cleanup; do not overwrite retained cycle",
+    "User-native activation and pairing for fresh state; do not extract prior credentials",
+    "Fresh exact device identity, online and unique channel verification",
+    "One durable send intent then one ordinary open; record API outcome, onsite release and relock independently"
+  ]
+}

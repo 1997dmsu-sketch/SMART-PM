@@ -1,5 +1,5 @@
 const api = require('../../services/api');
-const { hasLogin, requireLogin, canActNow } = require('../../utils/require-login');
+const { hasLogin, requireLogin, canActNow, beginLoginReturn, finishLoginReturn, clearLoginReturn } = require('../../utils/require-login');
 const { getNavigationLayout } = require('../../utils/layout');
 const release = require('../../config/version');
 const runtime = require('../../config/runtime');
@@ -26,47 +26,86 @@ Page({
     showFavorites: false, favorites: [],
   },
   onLoad() {
+    this._visible = true;
+    this._loginAttempt = 0;
+    this._profileVersion = 0;
     this.setData({ ...getNavigationLayout(), demo: api.isDemo(), checkinFaceEntry: runtime.checkinFaceTestEntry === true });
   },
   onResize() { this.setData(getNavigationLayout()); },
   onShow() {
+    this._visible = true;
     this.setData(getNavigationLayout());
     if (this.getTabBar && this.getTabBar()) this.getTabBar().setData({ selected: 'profile' });
     return this.loadProfile();
   },
+  onHide() { this.hideLoginSurface(); },
+  onUnload() { this.hideLoginSurface(); },
+  hideLoginSurface() {
+    this._visible = false;
+    this._loginAttempt = (this._loginAttempt || 0) + 1;
+    this._profileVersion = (this._profileVersion || 0) + 1;
+    this.setData({ loggingIn: false, loading: false });
+    if (!this._openingAccountLogin) clearLoginReturn();
+    this._openingAccountLogin = false;
+  },
   async onPullDownRefresh() { await this.loadProfile(); wx.stopPullDownRefresh(); },
   async loadProfile() {
-    if (this.data.loading) return;
+    if (this.data.loading || this._visible === false) return;
+    const version = this._profileVersion = (this._profileVersion || 0) + 1;
+    const epoch = typeof api.getLoginEpoch === 'function' ? api.getLoginEpoch() : null;
+    const current = () => this._visible !== false && version === this._profileVersion
+      && (typeof api.getLoginEpoch !== 'function' || api.getLoginEpoch() === epoch);
     this.setData({ loading: true, error: '' });
     try {
       const data = await api.getProfile();
+      if (!current()) return;
       // Validate the exact snapshot to be displayed with the shared login
       // rules, while retaining the API's current authentication capability.
       const source = { getProfile: async () => data, isDemo: () => typeof api.isDemo === 'function' && api.isDemo() === true };
       if (typeof api.isAuthenticated === 'function') source.isAuthenticated = () => api.isAuthenticated();
       const authenticated = (await hasLogin(source)) && canActNow(api);
+      if (!current()) return;
       this.setData({ profile: authenticated ? { ...EMPTY_PROFILE, ...data, avatar: data.avatar || EMPTY_PROFILE.avatar } : EMPTY_PROFILE,
         authenticated, ...(!authenticated ? { showFavorites: false, favorites: [] } : {}) });
-    } catch (err) { this.setData({ profile: EMPTY_PROFILE, authenticated: false, showFavorites: false, favorites: [], error: (err && err.message) || '资料加载失败，请重试' }); }
-    finally { this.setData({ loading: false }); }
+    } catch (err) { if (current()) this.setData({ profile: EMPTY_PROFILE, authenticated: false, showFavorites: false, favorites: [], error: (err && err.message) || '资料加载失败，请重试' }); }
+    finally { if (this._visible !== false && version === this._profileVersion) this.setData({ loading: false }); }
   },
   async login(event) {
-    if (this.data.loggingIn) return;
+    if (this.data.loggingIn || this._visible === false) return;
     if (this.data.demo) { wx.showToast({ title: '演示模式无需真实授权', icon: 'none' }); return; }
     const code = event.detail && event.detail.code;
-    if (!code) { wx.showToast({ title: '未获取手机号授权', icon: 'none' }); return; }
+    if (!code) { clearLoginReturn(); wx.showToast({ title: '未获取手机号授权', icon: 'none' }); return; }
+    const attempt = this._loginAttempt = (this._loginAttempt || 0) + 1;
+    const capability = beginLoginReturn(api);
+    const current = () => this._visible !== false && attempt === this._loginAttempt;
     this.setData({ loggingIn: true });
-    try { await api.loginWithPhone(code); await this.loadProfile(); }
-    catch (err) { wx.showToast({ title: err.message || '登录失败，请重试', icon: 'none' }); }
-    finally { this.setData({ loggingIn: false }); }
+    try {
+      await api.loginWithPhone(code);
+      if (!current()) return;
+      const epoch = typeof api.getLoginEpoch === 'function' ? api.getLoginEpoch() : null;
+      if (!canActNow(api, epoch)) { clearLoginReturn(); throw new Error('登录未完成，请重试'); }
+      // Supersede an earlier guest-profile read instead of displaying its late result.
+      this._profileVersion = (this._profileVersion || 0) + 1;
+      this.setData({ loading: false });
+      await this.loadProfile();
+      if (!current() || !canActNow(api, epoch) || this.data.authenticated !== true) return;
+      finishLoginReturn(api, capability);
+    }
+    catch (err) { if (current()) { clearLoginReturn(); wx.showToast({ title: err.message || '登录失败，请重试', icon: 'none' }); } }
+    finally { if (current()) this.setData({ loggingIn: false }); }
   },
   openAccountLogin() {
     if (this.data.loggingIn || this.data.authenticated || this.data.demo) return;
-    wx.navigateTo({ url: '/pages/account-login/index' });
+    this._openingAccountLogin = true;
+    try {
+      wx.navigateTo({ url: '/pages/account-login/index', fail: () => {
+        this._openingAccountLogin = false; clearLoginReturn();
+      } });
+    } catch (_) { this._openingAccountLogin = false; clearLoginReturn(); }
   },
   async unavailable(title) {
     if (!(await requireLogin(api, title)) || !canActNow(api)) return;
-    wx.showModal({ title, content: '该服务尚未完成接口对接，当前不会提交或修改真实数据。', showCancel: false, confirmColor: '#ff2450' });
+    wx.showModal({ title, content: '该服务暂时无法使用，请联系物业。', showCancel: false, confirmColor: '#ff2450' });
   },
   editProfile() { return this.unavailable('编辑资料'); },
   openService(event) { return this.unavailable(event.currentTarget.dataset.name || '物业服务'); },
@@ -110,7 +149,13 @@ Page({
       if (result.tapIndex !== 0) return;
       wx.showModal({ title: '退出登录', content: '确定退出当前账号？', confirmColor: '#ff2450', success: async answer => {
         if (!answer.confirm) return;
-        try { await api.logout(); await this.loadProfile(); }
+        try {
+          clearLoginReturn();
+          this._loginAttempt = (this._loginAttempt || 0) + 1;
+          this._profileVersion = (this._profileVersion || 0) + 1;
+          this.setData({ loggingIn: false, loading: false });
+          await api.logout(); await this.loadProfile();
+        }
         catch (err) { wx.showToast({ title: err.message || '退出失败', icon: 'none' }); }
       } });
     } });

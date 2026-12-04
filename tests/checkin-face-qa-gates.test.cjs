@@ -104,7 +104,7 @@ function buildStaticTree(label) {
 }
 
 function buildSourcesTree(label) {
-  // 清单收口后为 107 条（覆盖全树新/改文件）：负控必须用全树副本，再按磁盘复算基线。
+  // 负控使用当前完整登记树的副本；正式共享树断言仍核验冻结清单，不自动刷新。
   const dir = tmpdir(`c1-${label}`);
   copyFullTree(ROOT, dir);
   rebaseManifest(dir);
@@ -404,6 +404,40 @@ test('C1：遗漏云函数目录内文件 → 闭合缺口失败', () => {
   assert.equal(result.status, 1);
   assert.match(result.stderr, /cloudfunctions\/checkinFaceTest\/lib\/config\.js/);
   assert.match(result.stderr, /闭合缺口/);
+});
+
+test('C1：家庭云函数执行源遗漏登记 → 精确拒绝闭合缺口', () => {
+  const dir = buildSourcesTree('family-source-closure');
+  const manifest = readManifest(dir);
+  const target = 'cloudfunctions/familyService/lib/ocr.js';
+  assert.ok(manifest.files.some(entry => entry.path === target));
+  manifest.files = manifest.files.filter(entry => entry.path !== target);
+  writeManifest(dir, manifest);
+  const result = runNode([path.join(dir, 'scripts/verify-checkin-face-sources.mjs')], dir);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /cloudfunctions\/familyService\/lib\/ocr\.js/);
+  assert.match(result.stderr, /闭合缺口/);
+});
+
+test('C1：家庭服务源码变化而登记未变 → 精确拒绝哈希漂移', () => {
+  const dir = buildSourcesTree('family-source-drift');
+  fs.appendFileSync(path.join(dir, 'cloudfunctions/familyService/lib/service.js'), '\n// Synthetic family source drift.\n');
+  const result = runNode([path.join(dir, 'scripts/verify-checkin-face-sources.mjs')], dir);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /cloudfunctions\/familyService\/lib\/service\.js: 磁盘哈希/);
+});
+
+test('C1：地图本地导入遗漏登记 → 精确拒绝导入闭包缺口', () => {
+  const dir = buildSourcesTree('community-map-closure');
+  const manifest = readManifest(dir);
+  const target = 'miniprogram/utils/community-map.js';
+  assert.ok(manifest.files.some(entry => entry.path === target));
+  manifest.files = manifest.files.filter(entry => entry.path !== target);
+  writeManifest(dir, manifest);
+  const result = runNode([path.join(dir, 'scripts/verify-checkin-face-sources.mjs')], dir);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /本地导入闭包未登记/);
+  assert.match(result.stderr, /miniprogram\/utils\/community-map\.js/);
 });
 
 test('C1：伪造 baselineSha256 → 拒绝（不伪造 originalSha256）', () => {

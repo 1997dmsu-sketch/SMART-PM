@@ -1,0 +1,164 @@
+{
+  "schema": "smartpm-gateway-progress-handoff-v1",
+  "date": "2026-12-04",
+  "timezone": "Asia/Shanghai",
+  "status": "TARGET_REGISTERED_ONLINE_AT_OBSERVATIONS_NO_GO_ROOTFS_GUARD_UNRESOLVED",
+  "productionAcceptance": "NO_GO",
+  "target": {
+    "displayName": "栖山苑大门",
+    "registrationId": "QSYGate01",
+    "protocol": "ISUP5.0",
+    "gatewayReportedModel": "DS-K1T671BM",
+    "gatewayReportedVersion": "V3.3.180 build 260509",
+    "gatewayDevIndexIsNotCloudBaseDeviceId": true
+  },
+  "softwareContext": {
+    "gatewayVersion": "Device Gateway Linux64 V1.8.1.3Build20260713",
+    "contextSource": "Prior deployment records; not a new vendor compatibility statement",
+    "exactCombinationVendorCompatibility": "UNKNOWN",
+    "longTermCommercialEntitlement": "UNKNOWN"
+  },
+  "confirmedObservations": {
+    "nativeAuthenticatedUi": "One managed record: 栖山苑大门 / ISUP5.0 / QSYGate01 / 在线",
+    "query": {
+      "method": "POST",
+      "path": "/ISAPI/ContentMgmt/DeviceMgmt/deviceList?format=json",
+      "authentication": "HTTP Digest",
+      "filter": {
+        "key": "QSYGate01",
+        "devType": "AccessControl",
+        "protocolType": ["ehomeV5"]
+      }
+    },
+    "samples": [
+      {
+        "time": "2026-12-04T09:33:47+08:00",
+        "httpStatus": 200,
+        "totalMatches": 1,
+        "exactIdNameAndProtocolMatched": true,
+        "devStatus": "online",
+        "evidenceFile": "TARGET-ONLINE-SAMPLE-1796348027.json",
+        "sha256": "929e167de1582ed4c5b4f9ce18458cdc1c37a1a999a4237a17c039391eafb4fd"
+      },
+      {
+        "time": "2026-12-04T09:34:37+08:00",
+        "httpStatus": 200,
+        "totalMatches": 1,
+        "exactIdNameAndProtocolMatched": true,
+        "devStatus": "online",
+        "evidenceFile": "TARGET-ONLINE-SAMPLE-1796348077.json",
+        "sha256": "e97b4437baddefde6322c4fe87f5bf0c32f15261890edb8edc5054ae55b2cbc6"
+      }
+    ],
+    "sameGatewayDevIndexAcrossSamples": true,
+    "sampleSeparationSeconds": 50,
+    "transportMetadata": {
+      "time": "2026-12-04T09:35:30+08:00",
+      "registrationSocketActive": true,
+      "activeRegistrationWorkers": 1,
+      "establishedConnectionsFromExpectedSource": 1,
+      "registryPinsAndLiveIsolationVerified": true,
+      "independentOriginalRegistrationExpiryArmed": true,
+      "diagnosticWrapperExitCode": 0,
+      "nativeGatewayExitCode": "NOT_MEASURED",
+      "formalGuardPassed": false,
+      "evidenceFile": "ONLINE-TRANSPORT-METADATA-1796348130.jsonl",
+      "sha256": "b6661872321b6dfceacd7e31de0274dbc452e51871cb5ac4a643015ecf1555c7",
+      "sourceConnectionDoesNotProveDeviceIdentityByItself": true
+    }
+  },
+  "historyAndLimitations": {
+    "initialStartupFailuresRetained": true,
+    "earlierZeroMatchQueryRetained": true,
+    "nativeLoginRecoveredByFreshDocumentAndNormalLogin": true,
+    "adminEncryptionRequirementsNotRelaxed": true,
+    "pairingKeyEnteredByUserNotCopiedIntoRepository": true,
+    "formalRuntimeRootfsGuard": "DEDICATED_ROOTFS_TREE_CHANGED",
+    "formalGuardRootCauseProven": false,
+    "formalGuardModifiedOrBypassed": false,
+    "onlineObservationDoesNotMakeFormalGuardPass": true,
+    "continuousStabilityOrReconnectProven": false,
+    "doorApiSuccessOrPhysicalLockReleaseProven": false,
+    "personnelCardFaceProvisioningOrOnsiteFacePassageProven": false,
+    "leaseEligibilityToDoorAccessEndToEndProven": false,
+    "ttlockRoom901BindingVerifiedInThisRound": false
+  },
+  "temporaryWindow": {
+    "originalStart": "2026-12-04T00:17:20+08:00",
+    "originalExpiry": "2026-12-05T00:17:20+08:00",
+    "extendedOrRestarted": false,
+    "full24HoursFromActualEnablementClaimed": false,
+    "actualFinalClosure": "NOT_YET_DUE_AT_OBSERVATION"
+  },
+  "applicationCodeInThisCandidate": [
+    "Resident pages, family workflow, access card display and platform records",
+    "Login return handling and stale-session response rejection",
+    "Provider route selection and controlled Hikvision command adapter",
+    "Separate doorCommand cloud function, single-use worker and durable send journal",
+    "Existing offline and synthetic regression tests"
+  ],
+  "integrationBoundary": {
+    "allowDeviceOperations": false,
+    "newCloudFunctionsDeployedThisRound": false,
+    "realDoorCommandWorkerStartedThisRound": false,
+    "gatewayToCloudBaseDeviceBindingVerified": false,
+    "gatewayRemoteDoorProviderImplementedAndVerified": false,
+    "legacyDirectIsapiWorkerIsNotAnIsupGatewayProvider": true,
+    "historicalVpnPrerequisiteIsNotRequiredForTheObservedOutboundIsupRegistrationPath": true,
+    "fieldPinnedIsolationHelpersAndDeploymentReceiptsRemainLocalOperationalArtifacts": true
+  },
+  "nextWork": [
+    "Resolve the formal runtime rootfs layout guard with exact typed checks and coherent helper pins before acceptance; do not waive it because the device is online",
+    "Verify original-expiry cleanup when due without extending this temporary window",
+    "Confirm vendor compatibility and commercial entitlement for the exact combination",
+    "Design and review a Device Gateway provider and explicit mapping to the authoritative CloudBase device and permission records",
+    "Keep door commands, personnel/card/face operations and production enablement outside the current verification scope"
+  ],
+  "excludedFromRepository": [
+    "Passwords, pairing keys, SSH keys, vaults, cookies and authentication headers",
+    "Third-party Gateway packages and frontend bundles",
+    "Native SDK logs, raw requests, screenshots and machine-specific deployment configuration"
+  ],
+  "validation": {
+    "firstFullSuite": {
+      "exitCode": 1,
+      "tests": 677,
+      "passed": 676,
+      "failed": 1,
+      "failure": "Journal directory identity check lost precision for large Windows inode values"
+    },
+    "journalIdentityRepair": {
+      "exactBigIntMetadataRequired": true,
+      "numberConversionOnlyAfterRecordSizeBoundCheck": true,
+      "directoryFsyncAndNoReplaySemanticsRetained": true,
+      "regressionsIncludeDistinctIdentifiersAbove2Pow53": true
+    },
+    "focusedJournalWorkerAndIntegration": {
+      "exitCode": 0,
+      "tests": 64,
+      "passed": 64
+    },
+    "finalFullSuite": {
+      "command": "npm test",
+      "exitCode": 0,
+      "tests": 679,
+      "passed": 679,
+      "failed": 0,
+      "cancelled": 0,
+      "skipped": 0
+    },
+    "miniprogramCheckExitCode": 0,
+    "checkinFaceStaticAndSourceHashCheckExitCode": 0,
+    "gitDiffCheckExitCode": 0,
+    "backendDependencyCheck": {
+      "command": "npm run verify:backend",
+      "exitCode": 1,
+      "status": "NOT_PASSED_MISSING_LOCAL_SDK",
+      "missingDependency": "wx-server-sdk",
+      "dependenciesInstalledOrMockedToClaimPass": false
+    },
+    "networkGuardPreloadedForApplicationChecks": true,
+    "offlineTestsDoNotConstituteDeviceOrLinuxCrashDurabilityAcceptance": true,
+    "deviceOperationsPerformedDuringCommitPreparation": false
+  }
+}

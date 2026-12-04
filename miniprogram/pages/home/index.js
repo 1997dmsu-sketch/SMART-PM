@@ -1,18 +1,21 @@
 const api = require('../../services/api');
 const { hasLogin, requireLogin, canActNow } = require('../../utils/require-login');
+const { getNavigationLayout } = require('../../utils/layout');
+const { community, openCommunityMap } = require('../../utils/community-map');
 const FOLLOW_KEY = 'smart-pm-followed-posts';
 function imageOf(item) {
   return item.cover || item.image || item.coverImage || (item.images && item.images[0]) || '';
 }
 Page({
   data: {
-    statusBarHeight: 20, activeTab: 'discover', searching: false, keyword: '',
+    statusBarHeight: 20, navHeight: 44, navSideWidth: 104, contentColumns: 2,
+    activeTab: 'discover', searching: false, keyword: '',
     loading: true, error: '', columns: [[], []], isDemo: false, empty: false,
-    community: '宇宙智联智慧物业',
+    community: community.name,
   },
   onLoad() {
     this._unloaded = false;
-    this.setData({ statusBarHeight: getApp().globalData.statusBarHeight || 20, isDemo: api.isDemo() });
+    this.setData({ ...getNavigationLayout(), isDemo: api.isDemo() });
     this.loadContent();
   },
   onUnload() {
@@ -21,7 +24,12 @@ Page({
     this._filterRevision = (this._filterRevision || 0) + 1;
   },
   onShow() {
+    this.setData(getNavigationLayout());
     if (this.getTabBar && this.getTabBar()) this.getTabBar().setData({ selected: 'home' });
+    if (this.posts) return this.applyFilter();
+  },
+  onResize() {
+    this.setData(getNavigationLayout());
     if (this.posts) return this.applyFilter();
   },
   onPullDownRefresh() {
@@ -73,7 +81,8 @@ Page({
     const posts = (this.posts || []).map(item => ({ ...item, followed: followed.includes(item.id), displayLikes: item.likes + (followed.includes(item.id) ? 1 : 0) }))
       .filter(item => this.data.activeTab !== 'follow' || item.followed)
       .filter(item => !keyword || `${item.title} ${item.author} ${item.tags.join(' ')}`.toLowerCase().includes(keyword));
-    this.setData({ columns: [posts.filter((_, i) => i % 2 === 0), posts.filter((_, i) => i % 2 === 1)], empty: !posts.length });
+    const count = this.data.contentColumns || 2;
+    this.setData({ columns: Array.from({ length: count }, (_, column) => posts.filter((_, i) => i % count === column)), empty: !posts.length });
   },
   async switchTab(event) {
     const tab = event.currentTarget.dataset.tab;
@@ -106,5 +115,5 @@ Page({
     const post = this.data.selectedPost;
     if (post && post.cover) wx.previewImage({ current: post.cover, urls: [post.cover] });
   },
-  showCommunity() { wx.showModal({ title: this.data.community, content: '社区生活、租房和物业服务，都在这里。', showCancel: false }); },
+  showCommunity() { openCommunityMap(wx); },
 });

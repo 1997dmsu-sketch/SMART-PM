@@ -5,7 +5,11 @@ const isDemo = () => config.mode === 'demo';
 let profile = null;
 let authGeneration = 0;
 let activeLogin = null;
+const familyApplications = new Map();
 const pendingUnlocks = new Set();
+let unlockRequestSequence = 0;
+const DOOR_COMMAND_STATES = ['QUEUED', 'CLAIMED', 'EXECUTING', 'COMMAND_ACCEPTED', 'DEVICE_REJECTED',
+  'UNKNOWN_NO_RETRY', 'REPLAY_REJECTED', 'INVALID_COMMAND', 'INVALIDATED', 'EXPIRED'];
 let demoConversations = clone(demo.conversations);
 function unsupported(message) { return Promise.reject(new Error(message)); }
 function loginRequired() {
@@ -244,37 +248,84 @@ function getDefaultGate() {
   // Return a fresh presentation value, never a fabricated authorized device.
   return { name: gate.name, deviceId };
 }
-async function listLocks() {
-  if(isDemo())return clone(demo.locks);
+async function getAccessOverview() {
+  if(isDemo())return {locks:clone(demo.locks),residences:[],residencesUnavailable:false};
   // Use permission-filtered devices, never account-wide listLocks.
   const stamp=requireAuthenticated();
   const r=await privateCall('getDevices');
   assertSameLogin(stamp);
-  return (r.data.devices||[]).map(d=>Object.assign({},d,{id:d.deviceId,address:d.location,status:d.status}));
+  const data=r.data;
+  if(!data || !Array.isArray(data.devices))throw new Error('门锁数据格式异常，请重试');
+  return {
+    locks:data.devices.filter(d=>d&&typeof d==='object'&&typeof d.deviceId==='string'&&d.deviceId).map(d=>Object.assign({},d,{id:d.deviceId,address:d.location,status:d.status})),
+    residences:Array.isArray(data.residences)?clone(data.residences):[],
+    residencesUnavailable:data.residencesUnavailable===true
+  };
+}
+async function listLocks() { return (await getAccessOverview()).locks; }
+function doorCommandData(data, expectedId) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)
+      || typeof data.commandId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(data.commandId)
+      || (expectedId !== undefined && data.commandId !== expectedId)
+      || DOOR_COMMAND_STATES.indexOf(data.status) === -1) {
+    throw new Error('开门结果暂未确认，请勿重复操作');
+  }
+  const result = { commandId: data.commandId, status: data.status,
+    physicalStateVerified: false, retryAllowed: false };
+  if (Number.isSafeInteger(data.expiresAt) && data.expiresAt > 0) result.expiresAt = data.expiresAt;
+  return result;
+}
+async function getDoorCommandStatus(commandId, expectedLoginEpoch) {
+  const stamp = requireAuthenticated();
+  if (expectedLoginEpoch !== undefined && stamp.generation !== expectedLoginEpoch) throw loginRequired();
+  if (typeof commandId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(commandId)) throw new Error('无效开门请求');
+  const result = await privateCall('doorCommand', { action: 'getStatus', commandId });
+  assertSameLogin(stamp);
+  return doorCommandData(result.data, commandId);
 }
 async function unlockDevice(device) {
   if(isDemo())throw new Error('当前为设计演示，不会操作真实门锁');
-  if(!config.allowDeviceOperations)throw new Error('真实开门尚未启用，请完成设备联调后开启');
-  requireAuthenticated();
+  if(!config.allowDeviceOperations)throw new Error('暂时无法开门，请联系物业。');
+  const stamp = requireAuthenticated();
   const id=device&&device.deviceId;
   if(!id||String(id).startsWith('demo-'))throw new Error('无效门锁');
   if(pendingUnlocks.has(id))throw new Error('正在开门，请勿重复操作');
   pendingUnlocks.add(id);
-  try {return await privateCall('unlock',{deviceId:id,method:'remote'});} finally {pendingUnlocks.delete(id);}
+  try {
+    if (device.platform === 'hikvision') {
+      const requestId = `req_${Date.now().toString(36)}_${(++unlockRequestSequence).toString(36)}_${Math.random().toString(36).slice(2,12)}`;
+      const result = await privateCall('doorCommand', { action: 'request', deviceId: id, requestId });
+      assertSameLogin(stamp);
+      return { code: 0, data: doorCommandData(result.data), msg: '开门请求已提交，正在等待设备响应。' };
+    }
+    return await privateCall('unlock',{deviceId:id,method:'remote'});
+  } finally {pendingUnlocks.delete(id);}
 }
 async function listUnlockRecords() {
   if(isDemo())return clone(demo.records);
   const stamp=requireAuthenticated();
   const r=await privateCall('unlockRecords',{limit:20});
   assertSameLogin(stamp);
-  return (r.data.records||[]).map(x=>({id:x.id,name:x.doorName,time:x.time,status:x.success?'成功':'失败'}));
+  if(!r.data || !Array.isArray(r.data.records))throw new Error('平台开门记录格式异常，请重试');
+  return r.data.records.filter(x=>x&&x.source==='miniprogram'&&x.method==='remote').map(x=>{
+    const labels = { queued:'请求已排队', claimed:'正在处理', executing:'正在处理',
+      command_accepted:'指令成功', device_rejected:'设备拒绝', unknown_no_retry:'结果未确认',
+      result_unknown:'结果未确认', replay_rejected:'请求已停止', invalid_command:'请求已停止',
+      invalidated:'请求已停止', expired:'请求已过期', request_failed:'指令失败' };
+    const unresolved = ['queued','claimed','executing','unknown_no_retry','result_unknown'].includes(x.status);
+    const rejected = ['device_rejected','replay_rejected','invalid_command','invalidated','expired','request_failed'].includes(x.status);
+    const success=unresolved?null:x.status==='command_accepted'?true:rejected?false:typeof x.success==='boolean'?x.success:null;
+    return {id:x.id,name:x.doorName,time:x.time,source:x.source,method:x.method,success,
+      status:Object.hasOwn(labels,x.status)?labels[x.status]:(success===null?'结果未确认':success?'指令成功':'指令失败')};
+  });
 }
 async function listConversations() {
   if(isDemo())return clone(demoConversations);
   const stamp=requireAuthenticated();
   const r=await privateCall('messageList',{action:'conversations'});
   assertSameLogin(stamp);
-  return (r.data||[]).map(c=>({id:c._id,name:c.peerName,avatar:c.peerAvatar,lastMessage:c.lastMsg,time:c.lastTimeText,unread:c.unread}));
+  if(!Array.isArray(r.data))throw new Error('消息数据格式异常，请重试');
+  return r.data.filter(c=>c&&typeof c==='object'&&typeof c._id==='string'&&c._id).map(c=>({id:c._id,name:typeof c.peerName==='string'?c.peerName:'物业会话',avatar:typeof c.peerAvatar==='string'?c.peerAvatar:'',lastMessage:typeof c.lastMsg==='string'?c.lastMsg:'',time:typeof c.lastTimeText==='string'?c.lastTimeText:'',unread:Number.isSafeInteger(c.unread)&&c.unread>0?c.unread:0}));
 }
 async function markRead(conversationId) {
   if(isDemo()){demoConversations.forEach(c=>{if(!conversationId||c.id===conversationId)c.unread=0;});return;}
@@ -299,6 +350,7 @@ async function loginWithPhone(code) {
   if(isDemo())throw new Error('演示模式无需授权手机号');
   if(!code)throw new Error('未获得手机号授权');
   const generation = ++authGeneration;
+  familyApplications.clear();
   activeLogin = { generation, kind: 'phone' };
   try {
     const r = await call('phoneLogin', { code });
@@ -351,6 +403,7 @@ async function loginWithPassword(input) {
   if (!/^[a-z0-9][a-z0-9._-]{3,31}$/.test(username)) throw new Error('账号需为4–32位字母、数字或._-');
   if (password.length < 8 || password.length > 128 || passwordBytes(password) > 256) throw new Error('密码需为8–128个字符，且不超过256字节');
   const generation = ++authGeneration;
+  familyApplications.clear();
   activeLogin = { generation, kind: 'password' };
   try {
     const r = await call('accountLogin', { action: 'login', username, password });
@@ -370,16 +423,100 @@ async function loginWithPassword(input) {
 function cancelPasswordLogin() {
   if (activeLogin && activeLogin.kind === 'password') {
     authGeneration += 1;
+    familyApplications.clear();
     activeLogin = null;
   }
 }
-function logout(){authGeneration+=1;activeLogin=null;profile=null;}
-async function listFamily(){requireAuthenticated();return isDemo()?Promise.resolve(clone(demo.family)):unsupported('旧后端尚未提供家庭成员查询接口');}
-async function addFamily(){requireAuthenticated();return unsupported('家庭成员添加接口尚未接入，未保存成员');}
+function logout(){authGeneration+=1;activeLogin=null;profile=null;familyApplications.clear();}
+async function callFamily(data){
+  const stamp=requireAuthenticated();
+  try{return await privateCall('familyService',data);}
+  catch(error){
+    // A late rejection from a previous account must not log out the new account.
+    if(error&&error.code==='AUTH_REQUIRED'&&stamp.generation===authGeneration)logout();
+    throw error;
+  }
+}
+async function getFamilyOverview(){
+  requireAuthenticated();
+  if(isDemo())return {rooms:[],members:clone(demo.family),reviewConfigured:false,uploadConfigured:false};
+  const result=await callFamily({action:'list'});
+  if(!result.data||!Array.isArray(result.data.members)||!Array.isArray(result.data.rooms))throw new Error('家庭成员数据格式异常，请重试');
+  return result.data;
+}
+async function listFamily(){return (await getFamilyOverview()).members;}
+function familyInput(input,fields){
+  if(!input||typeof input!=='object'||Array.isArray(input))throw new Error('家庭成员资料格式无效');
+  const clean={};
+  for(const key of Reflect.ownKeys(input)){
+    const descriptor=Object.getOwnPropertyDescriptor(input,key);
+    if(typeof key!=='string'||fields.indexOf(key)===-1||!descriptor.enumerable||!Object.prototype.hasOwnProperty.call(descriptor,'value'))throw new Error('家庭成员资料包含不支持的字段');
+    clean[key]=descriptor.value;
+  }
+  return clean;
+}
+async function prepareFamilyUpload(input){
+  const stamp=requireAuthenticated();
+  if(isDemo())throw new Error('演示模式不会添加家庭成员，未接入真实资料');
+  const payload=familyInput(input,['houseId']);
+  if(typeof payload.houseId!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(payload.houseId)||payload.houseId==='public')throw new Error('请先选择本人已授权房屋');
+  const result=await callFamily({action:'prepare',houseId:payload.houseId});
+  assertSameLogin(stamp);
+  const application=result.data;
+  const match=application&&typeof application.frontCloudPath==='string'
+    &&/^family-id\/([a-f0-9]{64})\/([a-f0-9]{32})\/front\.jpg$/.exec(application.frontCloudPath);
+  if(!match||application.applicationId!==match[2]
+    ||application.backCloudPath!==`family-id/${match[1]}/${match[2]}/back.jpg`
+    ||typeof application.storageNamespace!=='string'||!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(application.storageNamespace)
+    ||!Number.isSafeInteger(application.expiresAt)||application.expiresAt<=Date.now())throw new Error('家庭成员上传配置无效，请重新申请');
+  const prepared={applicationId:application.applicationId,expiresAt:application.expiresAt,
+    storageNamespace:application.storageNamespace,frontCloudPath:application.frontCloudPath,backCloudPath:application.backCloudPath};
+  for(const [id,previous]of familyApplications)if(previous.expiresAt<=Date.now())familyApplications.delete(id);
+  familyApplications.set(prepared.applicationId,Object.assign({},prepared,{stamp,houseId:payload.houseId,cloudEnv:config.cloudEnv,frontFileID:'',backFileID:''}));
+  return Object.assign({},prepared);
+}
+function familyApplication(applicationId,stamp){
+  assertSameLogin(stamp);
+  const prepared=typeof applicationId==='string'&&familyApplications.get(applicationId);
+  if(!prepared||prepared.stamp.generation!==stamp.generation||prepared.cloudEnv!==config.cloudEnv)throw new Error('请使用本次登录下发的成员上传申请');
+  if(prepared.expiresAt<=Date.now()){
+    familyApplications.delete(applicationId);
+    const error=new Error('上传申请已过期，请重新选择证件');error.code='APPLICATION_EXPIRED';throw error;
+  }
+  return prepared;
+}
+async function uploadFamilyDocument(input){
+  const stamp=requireAuthenticated();
+  if(isDemo())throw new Error('演示模式不会上传身份证');
+  const payload=familyInput(input,['applicationId','side','filePath','cloudPath']);
+  const prepared=familyApplication(payload.applicationId,stamp);
+  if(!['front','back'].includes(payload.side)||typeof payload.filePath!=='string'||!payload.filePath
+    ||payload.filePath.length>4096||/[\x00-\x1f\x7f]/.test(payload.filePath)
+    ||payload.cloudPath!==prepared[`${payload.side}CloudPath`])throw new Error('请使用服务端下发的身份证正反面上传路径');
+  if(!wx.cloud||typeof wx.cloud.uploadFile!=='function')throw new Error('当前环境不支持身份证上传');
+  const result=await wx.cloud.uploadFile({cloudPath:payload.cloudPath,filePath:payload.filePath,config:{env:config.cloudEnv}});
+  assertSameLogin(stamp);
+  familyApplication(payload.applicationId,stamp);
+  const fileID=result&&(result.fileID||result.fileId);
+  if(fileID!==`cloud://${prepared.storageNamespace}/${payload.cloudPath}`)throw new Error('身份证文件标识与本次申请不一致，请重新上传');
+  prepared[`${payload.side}FileID`]=fileID;
+  return fileID;
+}
+async function submitFamily(input){
+  const stamp=requireAuthenticated();
+  if(isDemo())throw new Error('演示模式不会添加家庭成员，未接入真实资料');
+  const payload=familyInput(input,['applicationId','name','relationship','idNumber','frontFileID','backFileID','consent']);
+  if(payload.consent!==true)throw new Error('请先确认家庭成员身份证资料用途');
+  const prepared=familyApplication(payload.applicationId,stamp);
+  if(!prepared.frontFileID||!prepared.backFileID||payload.frontFileID!==prepared.frontFileID||payload.backFileID!==prepared.backFileID)throw new Error('请上传本次申请对应的身份证正反面');
+  const result=await callFamily(Object.assign({action:'submit'},payload));
+  return result.data;
+}
+async function addFamily(input){return submitFamily(input);}
 async function getProperty(){requireAuthenticated();return isDemo()?Promise.resolve(clone(demo.property)):unsupported('旧后端尚未提供住户房产详情接口');}
 async function listMeters(type){
  requireAuthenticated();
  if(isDemo())return Promise.resolve(type==='water'?[]:[clone(demo.meter)]);
  return unsupported('旧水电表接口尚未按住户房产过滤，完成权限对接后开放');
 }
-module.exports={isDemo,isAuthenticated,getLoginEpoch,getDefaultGate,listContent,listHouses,getHouse,listLocks,unlockDevice,listUnlockRecords,listConversations,markRead,getMessages,sendMessage,getProfile,loginWithPhone,loginWithPassword,cancelPasswordLogin,logout,listFamily,addFamily,getProperty,listMeters,getCheckinFaceConfig,applyTestCheckin,uploadTestFace,createFaceTask,getFaceTask,isReviewChannelCode,REVIEW_CHANNEL_CODES};
+module.exports={isDemo,isAuthenticated,getLoginEpoch,getDefaultGate,listContent,listHouses,getHouse,getAccessOverview,listLocks,unlockDevice,getDoorCommandStatus,listUnlockRecords,listConversations,markRead,getMessages,sendMessage,getProfile,loginWithPhone,loginWithPassword,cancelPasswordLogin,logout,getFamilyOverview,listFamily,prepareFamilyUpload,uploadFamilyDocument,submitFamily,addFamily,getProperty,listMeters,getCheckinFaceConfig,applyTestCheckin,uploadTestFace,createFaceTask,getFaceTask,isReviewChannelCode,REVIEW_CHANNEL_CODES};

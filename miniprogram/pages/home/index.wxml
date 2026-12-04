@@ -1,6 +1,6 @@
 <view class="home-page">
   <view class="home-header" style="padding-top: {{statusBarHeight}}px;">
-    <view class="top-row">
+    <view class="top-row" style="height:{{navHeight}}px;padding-right:{{navSideWidth}}px;">
       <view wx:if="{{!searching}}" class="community-chip" bindtap="showCommunity"><view class="pin"></view><text>{{community}}</text><text class="chevron">▾</text></view>
       <input wx:else class="search-input" value="{{keyword}}" placeholder="搜索社区生活" focus="{{searching}}" bindinput="onSearch" confirm-type="search" />
       <view class="search-button" bindtap="toggleSearch" aria-label="{{searching ? '关闭搜索' : '搜索'}}"><text wx:if="{{searching}}" class="search-close">取消</text><view wx:else class="search-icon"></view></view>

@@ -77,6 +77,7 @@ function fixture({ runtime = {}, locks = [] } = {}) {
   }, { wx });
   const api = {
     ...realApi,
+    async getAccessOverview() { count('listLocks'); return { locks: copy(state.locks), residences: [], residencesUnavailable: false }; },
     async listLocks() { count('listLocks'); return copy(state.locks); },
     async listUnlockRecords() { count('listUnlockRecords'); return []; },
     async listFamily() { count('listFamily'); return []; },
@@ -91,6 +92,7 @@ function fixture({ runtime = {}, locks = [] } = {}) {
   load('miniprogram/pages/unlock/index.js', {
     '../../services/api': api,
     '../../utils/require-login': loginGate,
+    '../../utils/access-cards': load('miniprogram/utils/access-cards.js'),
   }, { wx, Page(value) { definition = value; }, getApp: () => app });
   const page = {
     ...definition, data: copy(definition.data),
@@ -102,7 +104,7 @@ function fixture({ runtime = {}, locks = [] } = {}) {
     if (method === 'phone') return realApi.loginWithPhone('synthetic-phone-code');
     return realApi.loginWithPassword({ username: 'synthetic.user', password: 'Synthetic-password-7856' });
   }
-  const confirmations = () => calls.modals.filter(modal => modal.title === '确认远程开门');
+  const confirmations = () => calls.modals.filter(modal => modal.title === '确认开门');
   return { config, state, calls, realApi, api, page, login, confirmations };
 }
 
@@ -208,7 +210,7 @@ test('a unique exact authorized ID still requires confirmation; cancel is zero a
   await f.login(); await f.page.onLoad({});
   await f.page.primaryUnlock();
   assert.equal(f.confirmations().length, 1);
-  assert.match(f.confirmations()[0].content, /合成设备名称无需与偏好相同/);
+  assert.match(f.confirmations()[0].content, /栖山苑大门/);
   assert.equal(f.calls.private.unlockDevice || 0, 0);
   await f.confirmations()[0].success({ confirm: false });
   assert.equal(f.calls.private.unlockDevice || 0, 0);
@@ -257,7 +259,7 @@ test('explicit selection of another authorized row retains the existing confirma
   await f.page.onUnlock({ currentTarget: { dataset: { id: selected.id } } });
   assert.equal(f.calls.private.unlockDevice || 0, 0);
   assert.equal(f.confirmations().length, 1);
-  assert.match(f.confirmations()[0].content, /合成其他已授权门/);
+  assert.match(f.confirmations()[0].content, /确认打开“门锁”/);
   await f.confirmations()[0].success({ confirm: true });
   assert.deepEqual(f.calls.unlockArguments, [selected]);
 });
@@ -272,7 +274,7 @@ test('real API still reads getDevices without inserting the preference and keeps
   f.state.devices = [];
   assert.deepEqual(await f.realApi.listLocks(), []);
   const beforeUnlock = f.calls.cloud.length;
-  await assert.rejects(f.realApi.unlockDevice(door()), /尚未启用/);
+  await assert.rejects(f.realApi.unlockDevice(door()), /暂时无法开门/);
   assert.equal(f.calls.cloud.length, beforeUnlock);
   assert.equal(f.config.allowDeviceOperations, false);
   f.realApi.logout();

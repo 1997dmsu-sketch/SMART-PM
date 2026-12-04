@@ -41,13 +41,32 @@ test('live device list calls permission-filtered getDevices and maps location',a
  const rows=await api.listLocks();assert.equal(calls[0].name,'getDevices');assert.equal(rows[0].id,'D1');assert.equal(rows[0].address,'A栋');
 });
 test('unlock requires opt-in and login, sends only deviceId, suppresses duplicates',async()=>{
- config.mode='live';config.cloudEnv='test-env';await assert.rejects(api.unlockDevice({deviceId:'D1'}),/尚未启用/);config.allowDeviceOperations=true;await assert.rejects(api.unlockDevice({deviceId:'D1'}),/登录/);
+ config.mode='live';config.cloudEnv='test-env';await assert.rejects(api.unlockDevice({deviceId:'D1'}),/暂时无法开门/);config.allowDeviceOperations=true;await assert.rejects(api.unlockDevice({deviceId:'D1'}),/登录/);
  wx.cloud.callFunction=async()=>({result:{code:0,userInfo:{_id:'synthetic-user',role:'user',houses:[],points:0,name:'测试'}}});await api.loginWithPhone('code');let finish;
  wx.cloud.callFunction=r=>{calls.push(r);return new Promise(resolve=>finish=resolve);};
  const first=api.unlockDevice({deviceId:'D1',lockId:'untrusted'});await assert.rejects(api.unlockDevice({deviceId:'D1'}),/重复/);assert.deepEqual(calls[0].data,{deviceId:'D1',method:'remote'});finish({result:{code:0}});await first;
 });
-test('missing family/property and unscoped meter operations are explicit',async()=>{
- config.mode='live';config.cloudEnv='test-env';await establishLogin();await assert.rejects(api.listFamily(),/未提供/);await assert.rejects(api.getProperty(),/未提供/);await assert.rejects(api.listMeters('water'),/过滤/);assert.equal(calls.length,0);
+test('live family list uses the connected familyService and preserves its members',async()=>{
+ config.mode='live';config.cloudEnv='test-env';await establishLogin();
+ const members=[{id:'synthetic-member',name:'合成成员',idNumberMasked:'110***********001X',authorized:false}];
+ wx.cloud.callFunction=async request=>{calls.push(request);return {result:{code:0,data:{rooms:[],members,reviewConfigured:false,uploadConfigured:false}}};};
+ assert.deepEqual(await api.listFamily(),members);assert.deepEqual(calls,[{name:'familyService',data:{action:'list'},config:{env:'test-env'}}]);
+});
+test('live family list reports connection and permission failures without demo fallback',async()=>{
+ config.mode='live';config.cloudEnv='test-env';await establishLogin();
+ wx.cloud.callFunction=async request=>{calls.push(request);throw Error('synthetic transport failure');};
+ await assert.rejects(api.listFamily(),/\[familyService\] 服务连接失败/);
+ wx.cloud.callFunction=async request=>{calls.push(request);return {result:{code:'ROOM_FORBIDDEN',msg:'无权读取家庭成员'}};};
+ await assert.rejects(api.listFamily(),error=>error.code==='ROOM_FORBIDDEN'&&error.message==='无权读取家庭成员');
+ assert.equal(calls.length,2);assert.ok(calls.every(request=>request.name==='familyService'&&request.data.action==='list'));
+});
+test('live family list rejects malformed backend data',async()=>{
+ config.mode='live';config.cloudEnv='test-env';await establishLogin();
+ wx.cloud.callFunction=async request=>{calls.push(request);return {result:{code:0,data:{members:[]}}};};
+ await assert.rejects(api.listFamily(),/家庭成员数据格式异常/);assert.equal(calls.length,1);
+});
+test('missing property and unscoped meter operations stay explicit without cloud calls',async()=>{
+ config.mode='live';config.cloudEnv='test-env';await establishLogin();await assert.rejects(api.getProperty(),/未提供/);await assert.rejects(api.listMeters('water'),/过滤/);assert.equal(calls.length,0);
 });
 test('rental favorite appears in profile favorites and toggles off',async()=>{
  const rental=page('rental');rental.houseId='demo-house-1';await rental.load();await rental.toggleFavorite();const profile=page('profile');await profile.openMenu({currentTarget:{dataset:{id:'favorite'}}});assert.equal(profile.data.favorites[0].id,'demo-house-1');await rental.toggleFavorite();assert.equal(storage.get('favorites').length,0);

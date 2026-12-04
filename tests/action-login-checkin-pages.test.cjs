@@ -112,7 +112,9 @@ test('guest直接打开测试入住：先提示登录，无配置读取并清除
   await flush();
   assert.equal(f.calls.config, 0); assert.equal(f.calls.apply, 0);
   assert.equal(f.dialogs.length, 1);
-  assert.deepEqual(f.navigation, [{ url: '/pages/profile/index' }]);
+  assert.equal(f.navigation.length, 1);
+  assert.equal(f.navigation[0].url, '/pages/profile/index');
+  assert.equal(typeof f.navigation[0].fail, 'function');
   assertGuestCleared(f.page, 'checkin');
 });
 
@@ -132,7 +134,9 @@ test('guest人脸深链不读取getApp申请快照、不查任务、不建立轮
   await f.page.onLoad({ applicationId: 'private-route-app' });
   assert.equal(f.calls.appSnapshot, 0); assert.equal(f.calls.task, 0);
   assert.equal(f.calls.config, 0); assert.equal(f.calls.interval, 0);
-  assert.deepEqual(f.navigation, [{ url: '/pages/profile/index' }]);
+  assert.equal(f.navigation.length, 1);
+  assert.equal(f.navigation[0].url, '/pages/profile/index');
+  assert.equal(typeof f.navigation[0].fail, 'function');
   assertGuestCleared(f.page, 'face');
 });
 

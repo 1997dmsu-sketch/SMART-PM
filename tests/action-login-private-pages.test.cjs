@@ -21,7 +21,7 @@ function fixture(name, overrides = {}, { afterGate } = {}) {
     sendMessage: async () => { count('sendMessage'); return { data: { _id: 'message-2', content: 'synthetic sent message' } }; },
     getProperty: async () => { count('getProperty'); return { id: 'property-1', address: 'synthetic-private-address' }; },
     listMeters: async () => { count('listMeters'); return [{ id: 'meter-1', usage: 1 }]; },
-    listLocks: async () => { count('listLocks'); return [{ id: 'lock-1', name: 'synthetic lock', address: 'synthetic-private-address' }]; },
+    listLocks: async () => { count('listLocks'); return [{ id: 'lock-1', deviceId: 'lock-1', name: 'synthetic lock', address: 'synthetic-private-address' }]; },
     listUnlockRecords: async () => { count('listUnlockRecords'); return [{ id: 'record-1', status: '成功' }]; },
     listFamily: async () => { count('listFamily'); return [{ id: 'member-1' }]; },
     unlockDevice: async () => { count('unlockDevice'); return { message: 'synthetic-only' }; },
@@ -68,6 +68,7 @@ function fixture(name, overrides = {}, { afterGate } = {}) {
     '../../services/api': api,
     '../../utils/require-login': gate,
     '../../utils/layout': { getNavigationLayout: () => ({ statusBarHeight: 20, navHeight: 44 }) },
+    '../../utils/access-cards': load(path.join(ROOT, 'miniprogram/utils/access-cards.js')),
   }, { Page: value => { definition = value; }, getApp: () => app, getCurrentPages: () => [{}, {}] });
   const page = { ...definition, data: structuredClone(definition.data), setData(values) { Object.assign(this.data, values); }, getTabBar: () => ({ setData() {} }) };
   return { page, api, state, calls, app, count };
@@ -187,17 +188,19 @@ test('旧聊天请求晚返回不复活注销后私密数据，也不再标记�
 
 test('开门确认期间注销会重新门禁而零设备调用，合法假执行器正例调用一次', async () => {
   const f = fixture('unlock'); f.state.authenticated = true;
-  const lock = { id: 'lock-1', name: 'synthetic lock' };
+  const lock = { id: 'lock-1', deviceId: 'lock-1', name: 'synthetic lock' };
+  await f.page.load();
   await f.page.requestUnlock(lock);
-  const first = f.calls.modals.find(m => m.title === '确认远程开门');
+  const first = f.calls.modals.find(m => m.title === '确认开门');
   assert.ok(first);
   f.state.authenticated = false;
   await first.success({ confirm: true });
   assert.equal(f.calls.private.unlockDevice || 0, 0);
   assert.deepEqual(f.page.data.locks, []);
   f.state.authenticated = true;
+  await f.page.load();
   await f.page.requestUnlock(lock);
-  const second = f.calls.modals.filter(m => m.title === '确认远程开门')[1];
+  const second = f.calls.modals.filter(m => m.title === '确认开门')[1];
   await second.success({ confirm: true });
   assert.equal(f.calls.private.unlockDevice, 1, '仅合成假API，证明拒绝计数器也连着可执行正例');
   await f.page.openFamily();
@@ -208,8 +211,9 @@ test('开门确认期间注销会重新门禁而零设备调用，合法假执�
 test('开门确认不能跨账号或同账号的退出重登代次', async () => {
   for (const changeUser of [false, true]) {
     const f = fixture('unlock'); f.state.authenticated = true;
-    await f.page.requestUnlock({ id: 'lock-1', name: 'synthetic lock' });
-    const confirmation = f.calls.modals.find(m => m.title === '确认远程开门');
+    await f.page.load();
+    await f.page.requestUnlock({ id: 'lock-1', deviceId: 'lock-1', name: 'synthetic lock' });
+    const confirmation = f.calls.modals.find(m => m.title === '确认开门');
     assert.ok(confirmation);
     f.state.epoch += 2;
     if (changeUser) f.state.userId = 'synthetic-other-user';

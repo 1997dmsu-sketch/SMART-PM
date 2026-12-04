@@ -193,6 +193,17 @@ const CLIENT_FILES = [
   ...sourceFiles('miniprogram', ['.js', '.json', '.wxml', '.wxss']),
   ...sourceFiles('cloudfunctions/checkinFaceTest', ['.js', '.json']),
 ];
+
+// This exact reviewed input masks an identity number, not a credential. Remove
+// only its boolean UI attribute before password scanning, leaving any other
+// assignment on the same line visible. Attribute/binding changes fail closed
+// and device-secret checks above still inspect the original source line.
+const FAMILY_IDENTITY_INPUT = '<input class="field-input" type="text" password="{{true}}" maxlength="18" placeholder="仅用于本次资料核对" value="{{idNumber}}" bindinput="idInput" disabled="{{submitting}}" />';
+function withoutReviewedIdentityMask(line, rel) {
+  if (rel !== 'miniprogram/pages/family/index.wxml') return line;
+  return line.replace(FAMILY_IDENTITY_INPUT, FAMILY_IDENTITY_INPUT.replace(' password="{{true}}"', ''));
+}
+
 for (const file of CLIENT_FILES) {
   checkLines(file, DEVICE_SECRET_CHECKS);
   const rel = relative(ROOT, file).replaceAll('\\', '/');
@@ -212,7 +223,10 @@ for (const file of CLIENT_FILES) {
       || (/password:\s*''/.test(line) && !/password\s*:\s*(?!'')\S/.test(line));
     return false;
   };
-  checkLines(file, [[(line) => /\bpassword\s*[:=]/i.test(line) && !tenantInput(line),
+  checkLines(file, [[(line) => {
+    const credentialLine = withoutReviewedIdentityMask(line, rel);
+    return /\bpassword\s*[:=]/i.test(credentialLine) && !tenantInput(credentialLine);
+  },
     '设备密码/硬编码密码不得进入客户端；仅允许已审查的租客密码输入及清空操作']]);
 }
 

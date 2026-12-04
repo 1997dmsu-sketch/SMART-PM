@@ -23,6 +23,7 @@ const publicPosts = id => [{ _id: id, title: `公开内容 ${id}`, tags: [] }];
 function fixture(name, { profile = null, confirm = false, demo = false, loginDuringPrompt = false, omitProfileApi = false,
   profileError = false, authoritativeAuth, omitAuthCapability = false } = {}) {
   let currentProfile = copy(profile);
+  let loginEpoch = 1;
   const calls = { modals: [], navigation: [], storageReads: [], writes: [], sheets: [],
     profile: 0, content: 0, houses: [], phoneLogin: [], logout: 0, preview: [], dataUpdates: [], refreshStops: 0 };
   const storage = new Map([
@@ -38,8 +39,8 @@ function fixture(name, { profile = null, confirm = false, demo = false, loginDur
     { _id: 'rental-post', title: '公开房源文章', houseId: 'house-one', tags: [] }]; },
     listHouses: async (query) => { calls.houses.push(copy(query)); return { houses: [{ _id: 'house-one', title: '公开房源',
       price: null, area: null, community: '合成小区', rooms: '单间', tags: [] }], total: 1 }; },
-    loginWithPhone: async (code) => { calls.phoneLogin.push(code); currentProfile = copy(USER); },
-    logout: async () => { calls.logout++; currentProfile = null; },
+    loginWithPhone: async (code) => { calls.phoneLogin.push(code); loginEpoch++; currentProfile = copy(USER); },
+    logout: async () => { calls.logout++; loginEpoch++; currentProfile = null; },
   };
   if (omitProfileApi) delete api.getProfile;
   api.isAuthenticated = () => {
@@ -49,11 +50,12 @@ function fixture(name, { profile = null, confirm = false, demo = false, loginDur
         && !/[\x00-\x20\x7f/\\]/.test(currentProfile._id))));
   };
   if (omitAuthCapability) delete api.isAuthenticated;
+  api.getLoginEpoch = () => typeof api.isAuthenticated === 'function' && api.isAuthenticated() ? loginEpoch : null;
   const wx = {
     showModal(options) {
       calls.modals.push({ title: options.title, content: options.content, showCancel: options.showCancel });
       if (options.title === '请先登录') {
-        if (loginDuringPrompt) currentProfile = copy(USER);
+        if (loginDuringPrompt) { loginEpoch++; currentProfile = copy(USER); }
         if (options.success) options.success({ confirm, cancel: !confirm });
         if (options.complete) options.complete();
       }
@@ -79,6 +81,7 @@ function fixture(name, { profile = null, confirm = false, demo = false, loginDur
       if (id === '../../services/api') return api;
       if (id === '../../utils/require-login') return helperModule.exports;
       if (id === '../../utils/layout') return { getNavigationLayout: () => ({ statusBarHeight: 20, navHeight: 44, navSideWidth: 104 }) };
+      if (id === '../../utils/community-map') return require('../miniprogram/utils/community-map');
       if (id === '../../config/version') return { version: 'synthetic-review', channel: 'synthetic' };
       if (id === '../../config/runtime') return { checkinFaceTestEntry: true };
       throw new Error('Unexpected page dependency: ' + id);
@@ -94,7 +97,8 @@ function fixture(name, { profile = null, confirm = false, demo = false, loginDur
       target[fields.at(-1)] = value;
     }
   } };
-  return { page, api, calls, storage, app, setProfile(value) { currentProfile = copy(value); } };
+  if (name === 'profile') page.onLoad();
+  return { page, api, calls, storage, app, setProfile(value) { loginEpoch++; currentProfile = copy(value); } };
 }
 
 function assertGuestStopped(f, { loginNavigation = false } = {}) {
@@ -175,7 +179,7 @@ test('已登录个人动作保留原业务：房产/家庭/门禁/测试入住�
   const service = fixture('profile', { profile: USER });
   await service.page.openService(tap('pending', { name: '我的工单' }));
   assert.equal(service.calls.modals[0].title, '我的工单');
-  assert.match(service.calls.modals[0].content, /尚未完成接口对接/);
+  assert.equal(service.calls.modals[0].content, '该服务暂时无法使用，请联系物业。');
   const settings = fixture('profile', { profile: USER });
   await settings.page.settings();
   assert.equal(settings.calls.sheets.length, 1);

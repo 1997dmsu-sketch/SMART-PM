@@ -1,0 +1,17 @@
+{
+  "relayKey": "synthetic-independent-relay",
+  "cloud": { "envId": "synthetic-environment", "functionName": "doorCommand" },
+  "binding": {
+    "deviceId": "synthetic-gate-device",
+    "relayKey": "synthetic-independent-relay",
+    "doorNo": 1,
+    "expectedModel": "SYNTHETIC-HK-MODEL",
+    "bindingRevision": "synthetic-r1"
+  },
+  "device": {
+    "origin": "https://synthetic.invalid",
+    "certificatePath": "synthetic-public-certificate.pem",
+    "developmentTls": false
+  },
+  "journalDirectory": "synthetic-journal"
+}

@@ -1,5 +1,6 @@
 const api = require('../../services/api');
 const { getNavigationLayout } = require('../../utils/layout');
+const { beginLoginReturn, finishLoginReturn, clearLoginReturn, canActNow } = require('../../utils/require-login');
 
 Page({
   data: {
@@ -20,6 +21,7 @@ Page({
     this._visible = false;
     this._attempt = (this._attempt || 0) + 1;
     api.cancelPasswordLogin();
+    clearLoginReturn();
     this.setData({ password: '', submitting: false });
   },
   onUsernameInput(event) {
@@ -29,17 +31,22 @@ Page({
     if (!this.data.submitting) this.setData({ password: String(event.detail.value || '') });
   },
   async submit() {
-    if (this.data.submitting) return;
+    if (this.data.submitting || this._visible === false) return;
     const attempt = this._attempt = (this._attempt || 0) + 1;
     const username = this.data.username;
     let password = this.data.password;
+    const capability = beginLoginReturn(api);
     // 网络等待期间也不在页面数据/输入框中保留密码。
     this.setData({ password: '', submitting: true, error: '' });
     try {
       await api.loginWithPassword({ username, password });
-      if (this._visible && attempt === this._attempt) wx.switchTab({ url: '/pages/profile/index' });
+      if (this._visible && attempt === this._attempt) {
+        const epoch = typeof api.getLoginEpoch === 'function' ? api.getLoginEpoch() : null;
+        if (!canActNow(api, epoch)) { clearLoginReturn(); throw new Error('登录未完成，请重试'); }
+        if (!finishLoginReturn(api, capability)) wx.switchTab({ url: '/pages/profile/index' });
+      }
     } catch (error) {
-      if (this._visible && attempt === this._attempt) this.setData({ error: error.message || '登录失败，请重试' });
+      if (this._visible && attempt === this._attempt) { clearLoginReturn(); this.setData({ error: error.message || '登录失败，请重试' }); }
     } finally {
       password = '';
       if (this._visible && attempt === this._attempt) this.setData({ password: '', submitting: false });

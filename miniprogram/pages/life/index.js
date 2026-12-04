@@ -1,5 +1,7 @@
 const api = require('../../services/api');
 const { requireLogin, canActNow } = require('../../utils/require-login');
+const { getNavigationLayout } = require('../../utils/layout');
+const { community, openCommunityMap } = require('../../utils/community-map');
 const SERVICES = [
   ['house','在线看房','house'], ['mall','智联商城','mall'], ['clean','家政保洁','clean'],
   ['neighbor','邻里互助','neighbor'], ['parcel','快递代收','parcel'], ['repair','便民维修','repair'], ['community','社区圈子','community'],
@@ -11,7 +13,8 @@ const PRICE_OPTIONS = [
 ];
 Page({
   data: {
-    statusBarHeight:20, community:'宇宙智联智慧物业', services:SERVICES, activeService:'house',
+    statusBarHeight:20, navHeight:44, navSideWidth:104, contentColumns:2,
+    community:community.name, services:SERVICES, activeService:'house',
     searching:false, keyword:'', loading:true, error:'', columns:[[],[]], empty:false,
     isDemo:false, isTestPreset:false, total:0, filterOpen:false, filterKind:'all', filters:{ community:'', price:'all', roomType:'', rentType:'all' },
     draft:{ community:'',price:'all',roomType:'',rentType:'all' },
@@ -21,10 +24,18 @@ Page({
     labels:{ area:'区域',price:'租金',room:'户型' },
   },
   onLoad() {
-    this.setData({ statusBarHeight:getApp().globalData.statusBarHeight || 20,isDemo:api.isDemo() });
+    this.setData({ ...getNavigationLayout(),isDemo:api.isDemo() });
     this.loadHouses();
   },
-  onShow() { if (this.getTabBar && this.getTabBar()) this.getTabBar().setData({ selected:'life' }); },
+  onShow() {
+    this.setData(getNavigationLayout());
+    if (this.houses) this.applySearch();
+    if (this.getTabBar && this.getTabBar()) this.getTabBar().setData({ selected:'life' });
+  },
+  onResize() {
+    this.setData(getNavigationLayout());
+    if (this.houses) this.applySearch();
+  },
   onPullDownRefresh() { this.loadHouses().finally(() => wx.stopPullDownRefresh()); },
   async loadHouses() {
     const requestId = (this.requestId || 0) + 1;
@@ -64,19 +75,20 @@ Page({
       }));
       const areas = [...new Set([...this.data.areas,...this.houses.map(item=>item.community).filter(Boolean)])];
       const isTestPreset = result.isTestPreset === true || list.some(item => item.isTestPreset === true);
-      this.setData({ total:result.total || list.length,areas,isTestPreset,community:isTestPreset ? '栖山苑' : '宇宙智联智慧物业' });
+      this.setData({ total:result.total || list.length,areas,isTestPreset,community:community.name });
       this.applySearch();
     } catch(err) {
       if (requestId === this.requestId) {
         this.houses = [];
-        this.setData({ error:err.message || '房源加载失败，请稍后重试',columns:[[],[]],empty:false,total:0,isTestPreset:false,community:'宇宙智联智慧物业' });
+        this.setData({ error:err.message || '房源加载失败，请稍后重试',columns:[[],[]],empty:false,total:0,isTestPreset:false,community:community.name });
       }
     } finally { if (requestId === this.requestId) this.setData({ loading:false }); }
   },
   applySearch() {
     const keyword = this.data.keyword.trim().toLowerCase();
     const houses = (this.houses || []).filter(item => !keyword || `${item.title} ${item.address} ${item.community}`.toLowerCase().includes(keyword));
-    this.setData({ columns:[houses.filter((_,i)=>i%2===0),houses.filter((_,i)=>i%2===1)],empty:!houses.length });
+    const count = this.data.contentColumns || 2;
+    this.setData({ columns:Array.from({ length:count },(_,column)=>houses.filter((_,i)=>i%count===column)),empty:!houses.length });
   },
   toggleSearch() { this.setData({ searching:!this.data.searching }); if (!this.data.searching) { this.setData({ keyword:'' });this.applySearch(); } },
   onSearch(event) { this.setData({ keyword:event.detail.value }); this.applySearch(); },
@@ -106,5 +118,5 @@ Page({
     this.loadHouses();
   },
   openHouse(event) { wx.navigateTo({ url:`/pages/rental/index?id=${encodeURIComponent(event.currentTarget.dataset.id)}` }); },
-  showCommunity() { this.setData({ filterOpen:true,filterKind:'area',draft:{ ...this.data.filters } }); },
+  showCommunity() { openCommunityMap(wx); },
 });

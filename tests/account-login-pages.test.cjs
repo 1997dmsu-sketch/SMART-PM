@@ -10,17 +10,38 @@ const FILE = path.join(ROOT, 'miniprogram/pages/account-login/index.js');
 function pageFixture(overrides = {}) {
   let definition;
   const events = [];
+  let authenticated = false;
+  let epoch = 0;
+  const login = overrides.loginWithPassword || (async input => { events.push(['login', input]); return {}; });
   const api = {
-    loginWithPassword: async input => { events.push(['login', input]); return {}; },
     cancelPasswordLogin: () => events.push(['cancel']),
     ...overrides,
+    isDemo: () => false,
+    isAuthenticated: () => authenticated,
+    getLoginEpoch: () => authenticated ? epoch : null,
+    getProfile: async () => authenticated ? { _id: 'synthetic-password-user', authenticated: true } : null,
+    async loginWithPassword(input) {
+      const result = await login(input);
+      authenticated = true; epoch++;
+      return result;
+    },
   };
   const forbidden = () => { events.push(['forbidden-storage']); throw new Error('storage is forbidden'); };
+  const wx = { switchTab: input => events.push(['tab', input.url]), navigateBack: () => {},
+    setStorageSync: forbidden, setStorage: forbidden, setClipboardData: forbidden };
+  const currentPages = () => [{ route: 'pages/account-login/index', options: {} }];
+  const gateModule = { exports: {} };
+  const gateFile = path.join(ROOT, 'miniprogram/utils/require-login.js');
+  vm.runInNewContext(fs.readFileSync(gateFile, 'utf8'), { module: gateModule, wx, getCurrentPages: currentPages }, { filename: gateFile });
   vm.runInNewContext(fs.readFileSync(FILE, 'utf8'), {
-    require: id => id === '../../services/api' ? api : { getNavigationLayout: () => ({ statusBarHeight: 20, navHeight: 44, navSideWidth: 104 }) },
+    require: id => {
+      if (id === '../../services/api') return api;
+      if (id === '../../utils/require-login') return gateModule.exports;
+      if (id === '../../utils/layout') return { getNavigationLayout: () => ({ statusBarHeight: 20, navHeight: 44, navSideWidth: 104 }) };
+      throw new Error('Unexpected password-page dependency: ' + id);
+    },
     Page: config => { definition = config; },
-    wx: { switchTab: input => events.push(['tab', input.url]), navigateBack: () => {},
-      setStorageSync: forbidden, setStorage: forbidden, setClipboardData: forbidden },
+    wx, getCurrentPages: currentPages,
     console: { log: forbidden, error: forbidden, warn: forbidden },
   }, { filename: FILE });
   const page = { ...definition, data: structuredClone(definition.data), setData(values) { Object.assign(this.data, values); } };

@@ -40,11 +40,11 @@ test('live device list calls permission-filtered getDevices and maps location',a
  config.mode='live';config.cloudEnv='test-env';await establishLogin();wx.cloud.callFunction=async r=>{calls.push(r);return{result:{code:0,data:{devices:[{deviceId:'D1',name:'门',location:'A栋'}]}}};};
  const rows=await api.listLocks();assert.equal(calls[0].name,'getDevices');assert.equal(rows[0].id,'D1');assert.equal(rows[0].address,'A栋');
 });
-test('unlock requires opt-in and login, sends only deviceId, suppresses duplicates',async()=>{
+test('unlock requires opt-in and login, sends only deviceId and an idempotency key, suppresses duplicates',async()=>{
  config.mode='live';config.cloudEnv='test-env';await assert.rejects(api.unlockDevice({deviceId:'D1'}),/暂时无法开门/);config.allowDeviceOperations=true;await assert.rejects(api.unlockDevice({deviceId:'D1'}),/登录/);
  wx.cloud.callFunction=async()=>({result:{code:0,userInfo:{_id:'synthetic-user',role:'user',houses:[],points:0,name:'测试'}}});await api.loginWithPhone('code');let finish;
  wx.cloud.callFunction=r=>{calls.push(r);return new Promise(resolve=>finish=resolve);};
- const first=api.unlockDevice({deviceId:'D1',lockId:'untrusted'});await assert.rejects(api.unlockDevice({deviceId:'D1'}),/重复/);assert.deepEqual(calls[0].data,{deviceId:'D1',method:'remote'});finish({result:{code:0}});await first;
+ const first=api.unlockDevice({deviceId:'D1',lockId:'untrusted'});await assert.rejects(api.unlockDevice({deviceId:'D1'}),/重复/);assert.deepEqual(Object.keys(calls[0].data).sort(),['deviceId','requestId']);assert.equal(calls[0].data.deviceId,'D1');assert.match(calls[0].data.requestId,/^[A-Za-z0-9_-]{1,128}$/);finish({result:{code:0}});await first;
 });
 test('live family list uses the connected familyService and preserves its members',async()=>{
  config.mode='live';config.cloudEnv='test-env';await establishLogin();

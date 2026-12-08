@@ -9,6 +9,8 @@ Page({
     loading: false,
     defaultGate: null,
     locks: [],
+    passwordDoors: [],
+    faceGates: [],
     accessCards: buildAccessCards({}),
     ownHouseIds: [],
     records: [],
@@ -60,7 +62,7 @@ Page({
   clearPrivate() {
     this.cancelDoorCommandWatch();
     this._viewVersion = (this._viewVersion || 0) + 1;
-    this.setData({ locks: [], records: [], family: [], residences: [], ownHouseIds: [],
+    this.setData({ locks: [], passwordDoors: [], faceGates: [], records: [], family: [], residences: [], ownHouseIds: [],
       accessCards: buildAccessCards({ defaultGate: this.data.defaultGate }), address: '', community: '栖山苑', residenceSummary: '我的房间',
       loading: false, familyLoading: false, familyError: '', error: '', recordsError: '', pendingId: '', confirming: false, showAllRecords: false });
     this.closeFamily();
@@ -102,10 +104,15 @@ Page({
           !overviewResidences.some(actual => actual && actual.houseId === room.houseId)));
         const accessCards = buildAccessCards({ locks, residences, ownHouseIds: ownProfile.ownHouseIds,
           defaultGate: this.data.defaultGate });
-        this.setData({ locks, residences, ownHouseIds: ownProfile.ownHouseIds, accessCards,
+        const valid = lock => lock && resolveAuthorizedLock(locks, lock.deviceId) === lock;
+        const passwordDoors = locks.filter(lock => valid(lock) && lock.platform === 'ttlock'
+          && lock.houseId !== 'public' && lock.canManagePassword === true);
+        const faceGates = locks.filter(lock => valid(lock) && lock.platform === 'hikvision'
+          && lock.houseId === 'public' && lock.canEnrollFace === true);
+        this.setData({ locks, passwordDoors, faceGates, residences, ownHouseIds: ownProfile.ownHouseIds, accessCards,
           address: accessCards[0].address, residenceSummary: getResidenceSummary(residences) });
       }).catch(() => {
-        if (version === (this._viewVersion || 0) && !this._destroyed) this.setData({ locks: [], residences: [], ownHouseIds: [],
+        if (version === (this._viewVersion || 0) && !this._destroyed) this.setData({ locks: [], passwordDoors: [], faceGates: [], residences: [], ownHouseIds: [],
           accessCards: buildAccessCards({ defaultGate: this.data.defaultGate }), residenceSummary: '我的房间',
           error: '门锁暂时无法加载，请重试' });
       }),
@@ -150,6 +157,24 @@ Page({
     } else lock = resolveAuthorizedLock(this.data.locks, dataset.id);
     if (lock) return this.requestUnlock(lock, loginEpoch);
     wx.showToast({ title: '无权限', icon: 'none' });
+  },
+  async manageLockPassword(event) {
+    if (!await this.requirePrivate('管理房门开锁密码') || !this.canUsePrivate()) return;
+    const id = event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.id;
+    const lock = resolveAuthorizedLock(this.data.locks, id);
+    if (!lock || lock.platform !== 'ttlock' || lock.houseId === 'public' || lock.canManagePassword !== true) {
+      wx.showToast({ title: '无可用的房门密码管理资格', icon: 'none' }); return;
+    }
+    wx.navigateTo({ url: `/pages/lock-password/index?id=${encodeURIComponent(id)}` });
+  },
+  async enrollResidentFace(event) {
+    if (!await this.requirePrivate('登记本人门禁人脸') || !this.canUsePrivate()) return;
+    const id = event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.id;
+    const lock = resolveAuthorizedLock(this.data.locks, id);
+    if (!lock || lock.platform !== 'hikvision' || lock.houseId !== 'public' || lock.canEnrollFace !== true) {
+      wx.showToast({ title: '无可用的大门人脸登记资格', icon: 'none' }); return;
+    }
+    wx.navigateTo({ url: `/pages/resident-face/index?id=${encodeURIComponent(id)}` });
   },
   cancelDoorCommandWatch() {
     const watch = this._doorCommandWatch;

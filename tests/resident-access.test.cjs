@@ -23,270 +23,322 @@ function load(relative, imports, globals = {}) {
   return module.exports;
 }
 const copy = value => structuredClone(value);
-function backend() {
-  const state = {
-    openid: 'synthetic-user', failAudit: false, failMetadata: false, failTransport: false, failRooms: false,
-    users: [{ _id: 'synthetic-user-doc', _openid: 'synthetic-user', role: 'user', houses: ['synthetic-house-1'] }],
-    rooms: [
-      { houseId: 'synthetic-house-1', community: '栖山苑', roomNo: '1203' },
-      { houseId: 'synthetic-other-house', community: '合成其他项目', roomNo: '9999' },
-    ],
-    devices: [
-      { _id: 'synthetic-public-doc', deviceId: 'synthetic-public-door', deviceName: '栖山苑大门', platform: 'ttlock', lockId: 101, houseId: 'public', sortOrder: 1 },
-      { _id: 'synthetic-room-doc', deviceId: 'synthetic-room-door', deviceName: '旧房间名', platform: 'ttlock', lockId: 102, houseId: 'synthetic-house-1', sortOrder: 2 },
-      { _id: 'synthetic-other-doc', deviceId: 'synthetic-other-door', deviceName: '其他住户房间', platform: 'ttlock', lockId: 103, houseId: 'synthetic-other-house', sortOrder: 3 },
-    ],
-    sys_config: [
-      { key: 'ttlock_client_id', value: 'SYNTHETIC_CLIENT_ID' },
-      { key: 'ttlock_client_secret', value: 'SYNTHETIC_CLIENT_SECRET' },
-      { key: 'ttlock_username', value: 'SYNTHETIC_ACCOUNT' },
-      { key: 'ttlock_password_md5', value: 'SYNTHETIC_PASSWORD_HASH' },
-      { key: 'tuya_access_id', value: 'SYNTHETIC_ACCESS_ID' },
-      { key: 'tuya_access_secret', value: 'SYNTHETIC_ACCESS_SECRET' },
-    ],
-    unlockRecords: [],
-  };
-  const calls = { reads: [], writes: [], fetches: [] };
-  function matches(row, filter) {
-    return Object.entries(filter).every(([key, value]) => key === '$or'
-      ? value.some(branch => matches(row, branch))
-      : value && Array.isArray(value.syntheticIn) ? value.syntheticIn.includes(row[key]) : row[key] === value);
-  }
-  const db = {
-    command: { in: values => ({ syntheticIn: copy(values) }) },
-    serverDate: () => new Date('2026-12-01T03:00:00Z'),
-    collection(name) {
-      assert.ok(Object.hasOwn(state, name) && Array.isArray(state[name]), `Unexpected collection ${name}`);
-      function query(filter = {}, ordering, maximum = 100) {
-        return {
-          where: next => query(next, ordering, maximum),
-          orderBy: (key, direction) => query(filter, { key, direction }, maximum),
-          limit: value => query(filter, ordering, value),
-          async get() {
-            calls.reads.push({ collection: name, filter: copy(filter), limit: maximum });
-            if (name === 'rooms' && state.failRooms) throw new Error('SYNTHETIC_ROOMS_UNAVAILABLE');
-            const rows = state[name].filter(row => matches(row, filter)).map(copy);
-            if (ordering) rows.sort((a, b) => (Number(a[ordering.key]) - Number(b[ordering.key])) * (ordering.direction === 'desc' ? -1 : 1));
-            return { data: rows.slice(0, maximum) };
-          },
-          async add({ data }) {
-            if (name === 'unlockRecords' && state.failAudit) throw new Error('SYNTHETIC_AUDIT_UNAVAILABLE');
-            const record = { ...copy(data), _id: `synthetic-added-${state[name].length}` };
-            calls.writes.push({ collection: name, data: copy(record) }); state[name].push(record);
-            return { _id: record._id };
-          },
-          doc(id) { return { async update({ data }) {
-            if (name === 'devices' && state.failMetadata) throw new Error('SYNTHETIC_METADATA_UNAVAILABLE');
-            calls.writes.push({ collection: name, id, data: copy(data) });
-            const row = state[name].find(item => item._id === id); if (row) Object.assign(row, copy(data));
-          } }; },
-        };
-      }
-      return query();
+const { createMemoryStore } = require('../cloudfunctions/unlock/lib/store');
+const { deviceTarget } = require('../cloudfunctions/unlock/lib/access-policy');
+const { createMain: unlockMain } = require('../cloudfunctions/unlock');
+const { createMain: devicesMain } = require('../cloudfunctions/getDevices');
+const { createProvider } = require('../cloudfunctions/unlock/lib/provider');
+const { TABLE } = require('../cloudfunctions/unlock/lib/service');
+const USER_ID = 'synthetic-user-doc';
+const OPENID = 'synthetic-user';
+const APPID = 'synthetic-app';
+const HOUSE1 = 'synthetic-house-1';
+const HOUSE_OTHER = 'synthetic-other-house';
+function countingStore(raw, calls) {
+  return {
+    async get(collection, id) { calls.reads.push(collection); return raw.get(collection, id); },
+    async find(collection, filter, limit) { calls.reads.push(collection); return raw.find(collection, filter, limit); },
+    async put(collection, id, value) { calls.writes.push({ collection, id }); return raw.put(collection, id, value); },
+    async transaction(work) {
+      return raw.transaction(async tx => work({
+        async get(collection, id) { calls.reads.push(collection); return tx.get(collection, id); },
+        async put(collection, id, value) { calls.writes.push({ collection, id }); return tx.put(collection, id, value); },
+      }));
     },
   };
-  const cloud = { init() {}, database: () => db, getWXContext: () => ({ OPENID: state.openid }) };
-  const globals = { console: { warn() {}, error() {} }, URLSearchParams };
-  const imports = { 'wx-server-sdk': cloud, crypto, 'node-fetch': async (url, options) => {
-    calls.fetches.push({ url, method: options.method });
-    if (state.failTransport) throw new Error('SYNTHETIC_SENSITIVE_TRANSPORT_REASON');
-    const tuya = url.includes('openapi.tuyacn.com');
-    const auth = url.endsWith('/oauth2/token') || url.includes('/v1.0/token?');
-    if (!auth && state.failOpenTransport) throw new Error('SYNTHETIC_SENSITIVE_TRANSPORT_REASON');
-    return { ok: auth || (state.openHttpStatus || 200) < 300,
-      status: auth ? 200 : state.openHttpStatus || 200,
-      async json() {
-        if (!auth && state.failOpenJson) throw new Error('SYNTHETIC_JSON_ERROR');
-        return auth ? tuya ? { success: true, result: { access_token: 'SYNTHETIC_TOKEN', expire_time: 7200 } }
-          : { access_token: 'SYNTHETIC_TOKEN', expires_in: 172800 }
-          : Object.hasOwn(state, 'openResponse') ? state.openResponse : tuya ? { success: true } : { errcode: 0 };
-      } };
+}
+function residentSeed() {
+  const user = { _id: USER_ID, _openid: OPENID, wechatAppId: APPID, role: 'user', phone: '13000000000', phoneBoundAt: 10, houses: [HOUSE1] };
+  const unit = { _id: 'synthetic-room-doc', deviceId: 'synthetic-room-door', deviceName: '旧房间名', type: 'unit', platform: 'ttlock', lockId: 102, gatewayId: 5, houseId: HOUSE1, status: 'online' };
+  const main = { _id: 'synthetic-public-doc', deviceId: 'synthetic-public-door', deviceName: '栖山苑大门', type: 'main', platform: 'hikvision', houseId: 'public', relayKey: 'relay', doorNo: 1, expectedModel: 'DS-K1T671BM', bindingRevision: 1 };
+  const other = { _id: 'synthetic-other-doc', deviceId: 'synthetic-other-door', deviceName: '其他住户房间', type: 'unit', platform: 'ttlock', lockId: 103, gatewayId: 5, houseId: HOUSE_OTHER, status: 'online' };
+  return {
+    users: [user],
+    devices: [main, unit, other],
+    rooms: [
+      { _id: HOUSE1, houseId: HOUSE1, communityId: 'qsy', community: '栖山苑', roomNo: '1203' },
+      { _id: HOUSE_OTHER, houseId: HOUSE_OTHER, communityId: 'other', community: '合成其他项目', roomNo: '9999' },
+    ],
+    resident_leases: [
+      { _id: 'lease-1', userId: USER_ID, roomId: HOUSE1, houseId: HOUSE1, communityId: 'qsy', status: 'active', qualification: 'signed', revision: 1, validFrom: 500, validTo: 3000, contractId: 'contract-1', contractRevision: 1 },
+    ],
+    tenancy_contracts: [
+      { _id: 'contract-1', leaseId: 'lease-1', userId: USER_ID, roomId: HOUSE1, houseId: HOUSE1, communityId: 'qsy', status: 'confirmed', qualification: 'signed', revision: 1, validFrom: 500, validTo: 3000, signedAt: 400, evidenceRef: 'synthetic-contract-evidence' },
+    ],
+    resident_access_heads: [{ _id: USER_ID, userId: USER_ID, revision: 1, leaseIds: ['lease-1'] }],
+    resident_device_bindings: [
+      { _id: main._id, schemaVersion: 1, enabled: true, revision: 1, deviceDocId: main._id, deviceId: main.deviceId, scope: 'main', roomId: null, houseId: 'public', communityId: 'qsy', target: deviceTarget(main) },
+      { _id: unit._id, schemaVersion: 1, enabled: true, revision: 1, deviceDocId: unit._id, deviceId: unit.deviceId, scope: 'unit', roomId: HOUSE1, houseId: HOUSE1, communityId: 'qsy', target: deviceTarget(unit) },
+      { _id: other._id, schemaVersion: 1, enabled: true, revision: 1, deviceDocId: other._id, deviceId: other.deviceId, scope: 'unit', roomId: HOUSE_OTHER, houseId: HOUSE_OTHER, communityId: 'other', target: deviceTarget(other) },
+    ],
+    resident_access_config: [{ _id: 'main', revision: 1, enabled: true, remoteUnlockEnabled: true, passwordDispatchEnabled: true }],
+    door_command_config: [{ _id: 'main', revision: 1, enabled: true, dispatchEnabled: true }],
+    resident_face_config: [{ _id: 'main', enabled: true, dispatchEnabled: false }],
+    sys_config: [
+      { _id: 'cfg-1', key: 'ttlock_client_id', value: 'SYNTHETIC_CLIENT_ID' },
+      { _id: 'cfg-2', key: 'ttlock_client_secret', value: 'SYNTHETIC_CLIENT_SECRET' },
+      { _id: 'cfg-3', key: 'ttlock_username', value: 'SYNTHETIC_ACCOUNT' },
+      { _id: 'cfg-4', key: 'ttlock_password_md5', value: 'SYNTHETIC_PASSWORD_HASH' },
+    ],
+  };
+}
+function recordsMain(raw, state, calls) {
+  const db = { collection(name) {
+    const q = { filter: {}, ordering: null, maximum: 100 };
+    const query = {
+      where(filter) { q.filter = filter; return query; },
+      orderBy(field, direction) { q.ordering = { field, direction }; return query; },
+      limit(value) { q.maximum = value; return query; },
+      async get() {
+        calls.recordQueries.push({ collection: name, limit: q.maximum });
+        const rows = await raw.find(name, q.filter, q.maximum);
+        if (q.ordering) rows.sort((a, b) => (a[q.ordering.field] - b[q.ordering.field]) * (q.ordering.direction === 'desc' ? -1 : 1));
+        return { data: rows };
+      },
+    };
+    return query;
   } };
-  return { state, calls,
-    devices: load('cloudfunctions/getDevices/index.js', imports, globals).main,
-    unlock: load('cloudfunctions/unlock/index.js', imports, globals).main,
-    records: load('cloudfunctions/unlockRecords/index.js', imports, globals).main };
+  const cloud = { init() {}, database: () => db, getWXContext: () => state.context };
+  return load('cloudfunctions/unlockRecords/index.js', { 'wx-server-sdk': cloud }, { console: { error() {}, warn() {} } }).main;
+}
+async function addOwnedUnit(f, { houseId, roomNo, lockId, deviceId }) {
+  const docId = `doc-${deviceId}`;
+  const leaseId = `lease-${houseId}`;
+  const contractId = `contract-${houseId}`;
+  const device = { _id: docId, deviceId, type: 'unit', platform: 'ttlock', lockId, gatewayId: 5, houseId, status: 'online' };
+  await f.store.put('rooms', houseId, { _id: houseId, houseId, communityId: 'qsy', community: '栖山苑', roomNo });
+  await f.store.put('devices', docId, device);
+  await f.store.put('resident_device_bindings', docId, { _id: docId, schemaVersion: 1, enabled: true, revision: 1, deviceDocId: docId, deviceId, scope: 'unit', roomId: houseId, houseId, communityId: 'qsy', target: deviceTarget(device) });
+  await f.store.put('resident_leases', leaseId, { _id: leaseId, userId: USER_ID, roomId: houseId, houseId, communityId: 'qsy', status: 'active', qualification: 'signed', revision: 1, validFrom: 500, validTo: 3000, contractId, contractRevision: 1 });
+  await f.store.put('tenancy_contracts', contractId, { _id: contractId, leaseId, userId: USER_ID, roomId: houseId, houseId, communityId: 'qsy', status: 'confirmed', qualification: 'signed', revision: 1, validFrom: 500, validTo: 3000, signedAt: 400, evidenceRef: 'synthetic-contract-evidence' });
+  const head = await f.store.get('resident_access_heads', USER_ID);
+  await f.store.put('resident_access_heads', USER_ID, { ...head, leaseIds: [...head.leaseIds, leaseId] });
+  return device;
+}
+function backend() {
+  const state = { context: { OPENID, APPID }, now: 1000, ids: 0, failOpenTransport: false, failOpenJson: false, openHttpStatus: 0 };
+  const calls = { reads: [], writes: [], fetches: [], recordQueries: [] };
+  const raw = createMemoryStore(residentSeed());
+  const store = countingStore(raw, calls);
+  const cloud = { getWXContext: () => state.context };
+  async function syntheticFetch(url, options) {
+    calls.fetches.push({ url, method: options.method });
+    const auth = url.endsWith('/oauth2/token');
+    if (auth) return { ok: true, status: 200, json: async () => ({ access_token: 'SYNTHETIC_TOKEN' }) };
+    if (state.failOpenTransport) throw new Error('SYNTHETIC_SENSITIVE_TRANSPORT_REASON');
+    const status = state.openHttpStatus || 200;
+    return { ok: status >= 200 && status < 300, status, json: async () => {
+      if (state.failOpenJson) throw new Error('SYNTHETIC_JSON_ERROR');
+      return Object.hasOwn(state, 'openResponse') ? state.openResponse : { errcode: 0 };
+    } };
+  }
+  function makeUnlock(storeArg) {
+    const provider = createProvider({ store: storeArg, fetch: syntheticFetch, now: () => state.now });
+    return unlockMain({ cloud, store: storeArg, provider, now: () => state.now, randomId: () => `command-${++state.ids}` });
+  }
+  const unlock = makeUnlock(store);
+  const devices = devicesMain({ cloud, store, now: () => state.now });
+  const records = recordsMain(raw, state, calls);
+  async function patch(collection, id, fields) { await raw.put(collection, id, { ...(await raw.get(collection, id)), ...fields }); }
+  return { state, calls, store: raw, cloud, devices, unlock, records, patch, rebuildUnlock: makeUnlock };
 }
 
 test('authorized device overview includes only the current resident actual room and preserves device IDs', async () => {
   const f = backend(); const result = await f.devices({});
   assert.equal(result.code, 0);
   assert.deepEqual(result.data.devices.map(row => row.deviceId), ['synthetic-public-door', 'synthetic-room-door']);
-  assert.deepEqual(result.data.residences, [{ houseId: 'synthetic-house-1', community: '栖山苑', roomNo: '1203', displayName: '栖山苑 · 1203房' }]);
-  assert.equal(result.data.devices[1].name, '栖山苑 1203房门');
+  assert.deepEqual(result.data.residences, [{ houseId: HOUSE1, community: '栖山苑', roomNo: '1203', displayName: '栖山苑 · 1203房' }]);
+  assert.equal(result.data.devices[1].name, '旧房间名');
+  assert.equal(result.data.devices[1].roomNo, '1203');
   assert.equal(result.data.residencesUnavailable, false);
   assert.equal(f.calls.writes.length, 0);
 });
 test('multiple owned rooms are all returned without choosing the first room', async () => {
-  const f = backend(); f.state.users[0].houses.push('synthetic-house-2');
-  f.state.rooms.push({ houseId: 'synthetic-house-2', community: '栖山苑', roomNo: '1204' });
+  const f = backend();
+  await addOwnedUnit(f, { houseId: 'synthetic-house-2', roomNo: '1204', lockId: 104, deviceId: 'synthetic-room-door-2' });
   const result = await f.devices({});
   assert.deepEqual(result.data.residences.map(row => row.roomNo), ['1203', '1204']);
+  assert.deepEqual(result.data.devices.map(row => row.deviceId), ['synthetic-public-door', 'synthetic-room-door', 'synthetic-room-door-2']);
 });
-test('admin device visibility does not leak other residents room metadata into the admin residence', async () => {
-  const f = backend(); f.state.users[0].role = 'admin';
+test('admin role does not bypass the lease or leak other residents room metadata', async () => {
+  const f = backend(); await f.patch('users', USER_ID, { role: 'admin' });
   const result = await f.devices({});
-  assert.equal(result.data.devices.length, 3);
-  assert.deepEqual(result.data.residences.map(row => row.roomNo), ['1203']);
-  assert.equal(result.data.devices[2].roomNo, '');
-});
-test('duplicate or absent room records remain explicitly unavailable and do not create a guessed room', async () => {
-  for (const duplicate of [true, false]) {
-    const f = backend();
-    if (duplicate) f.state.rooms.push(copy(f.state.rooms[0])); else f.state.rooms.shift();
-    const result = await f.devices({});
-    assert.deepEqual(result.data.residences, []); assert.equal(result.data.residencesUnavailable, true);
-    assert.equal(result.data.devices[1].name, '旧房间名');
-  }
-});
-test('a room metadata outage does not change existing device permission filtering', async () => {
-  const f = backend(); f.state.failRooms = true;
-  const result = await f.devices({});
-  assert.equal(result.code, 0); assert.equal(result.data.residencesUnavailable, true);
+  assert.equal(result.data.isAdmin, true);
   assert.deepEqual(result.data.devices.map(row => row.deviceId), ['synthetic-public-door', 'synthetic-room-door']);
+  assert.deepEqual(result.data.residences.map(row => row.roomNo), ['1203']);
+  assert.ok(!JSON.stringify(result).includes('9999'));
+});
+test('an absent or malformed room record fails closed and never invents a guessed room', async () => {
+  const f = backend();
+  await f.store.put('rooms', HOUSE1, { _id: HOUSE1 });
+  const result = await f.devices({});
+  assert.equal(result.code, 0);
+  assert.deepEqual(result.data.devices, []);
+  assert.deepEqual(result.data.residences, []);
+  assert.ok(!JSON.stringify(result).includes('1203'));
+});
+test('a room metadata outage fails closed instead of inventing or silently filtering', async () => {
+  const f = backend();
+  const broken = { ...f.store, transaction: work => f.store.transaction(tx => work({ ...tx,
+    get: async (collection, id) => { if (collection === 'rooms') throw new Error('SYNTHETIC_ROOMS_UNAVAILABLE'); return tx.get(collection, id); },
+  })) };
+  const devices = devicesMain({ cloud: f.cloud, store: broken, now: () => f.state.now });
+  assert.equal((await devices({})).code, 'ACCESS_SERVICE_UNAVAILABLE');
 });
 test('unknown identities cannot query even public devices without a WeChat identity', async () => {
-  const f = backend(); f.state.openid = '';
-  assert.equal((await f.devices({})).code, 403); assert.equal(f.calls.reads.length, 0);
+  const f = backend(); f.state.context = { OPENID: '', APPID };
+  assert.equal((await f.devices({})).code, 'WX_IDENTITY_REQUIRED'); assert.equal(f.calls.reads.length, 0);
 });
-test('an unbound account receives no invented room or barrier device', async () => {
-  const f = backend(); f.state.users[0].houses = [];
+test('an unbound account receives no invented room, barrier or even a public gate', async () => {
+  const f = backend();
+  await f.patch('resident_access_heads', USER_ID, { leaseIds: [] });
   const result = await f.devices({});
+  assert.equal(result.code, 0);
+  assert.deepEqual(result.data.devices, []);
   assert.deepEqual(result.data.residences, []);
-  assert.deepEqual(result.data.devices.map(row => row.deviceId), ['synthetic-public-door']);
   assert.equal(f.calls.writes.length, 0);
 });
-test('platform command succeeds with server-owned source and method; physical opening stays unverified', async () => {
+test('valid ttlock unit lease unlock succeeds with server-owned method and unverified physical state', async () => {
   const f = backend();
-  const result = await f.unlock({ deviceId: 'synthetic-room-door', source: 'device-face', method: 'face', success: false });
-  assert.equal(result.code, 0); assert.equal(result.data.source, 'miniprogram'); assert.equal(result.data.method, 'remote');
-  assert.equal(result.data.physicalStateVerified, false); assert.match(result.msg, /请现场确认/);
-  assert.equal(f.calls.fetches.length, 2); assert.equal(f.state.unlockRecords.length, 1);
-  const record = f.state.unlockRecords[0];
-  assert.equal(record.source, 'miniprogram'); assert.equal(record.method, 'remote');
-  assert.equal(record.status, 'command_accepted'); assert.equal(record.success, true);
-  assert.equal(record.physicalStateVerified, false); assert.equal(typeof record.requestId, 'string');
+  const result = await f.unlock({ deviceId: 'synthetic-room-door', requestId: 'request-1' });
+  assert.equal(result.code, 0);
+  assert.equal(result.data.status, 'COMMAND_ACCEPTED');
+  assert.equal(result.data.physicalStateVerified, false);
+  assert.equal(result.data.retryAllowed, false);
+  assert.match(result.msg, /请现场确认/);
+  assert.equal(f.calls.fetches.length, 2, 'one auth and exactly one open request; no retries');
+  const records = await f.store.find('unlockRecords', { commandId: result.data.commandId }, 10);
+  assert.equal(records.length, 1);
+  assert.equal(records[0].source, 'miniprogram'); assert.equal(records[0].method, 'remote');
+  assert.equal(records[0].status, 'command_accepted'); assert.equal(records[0].success, true);
+  assert.equal(records[0].physicalStateVerified, false); assert.equal(typeof records[0].requestId, 'string');
 });
 test('audit insertion failure after device success never returns a false command failure', async () => {
-  const f = backend(); f.state.failAudit = true;
-  const result = await f.unlock({ deviceId: 'synthetic-room-door' });
-  assert.equal(result.code, 0); assert.equal(result.data.auditRecorded, false); assert.equal(result.data.lastUnlockSaved, true);
-  assert.match(result.msg, /勿重复开门/); assert.equal(f.state.unlockRecords.length, 0);
+  const f = backend();
+  const broken = { ...f.store, transaction: work => f.store.transaction(tx => work({ ...tx,
+    put: async (collection, id, value) => {
+      if (collection === 'unlockRecords' && value && value.status === 'command_accepted') throw new Error('SYNTHETIC_AUDIT_UNAVAILABLE');
+      return tx.put(collection, id, value);
+    },
+  })) };
+  const result = await f.rebuildUnlock(broken)({ deviceId: 'synthetic-room-door', requestId: 'request-1' });
+  assert.equal(result.code, 0); assert.equal(result.data.auditRecorded, false);
+  assert.equal(result.data.status, 'COMMAND_ACCEPTED');
   assert.equal(f.calls.fetches.length, 2);
 });
-test('metadata update failure after device success preserves exactly one successful ledger record', async () => {
-  const f = backend(); f.state.failMetadata = true;
-  const result = await f.unlock({ deviceId: 'synthetic-room-door' });
-  assert.equal(result.code, 0); assert.equal(result.data.lastUnlockSaved, false);
-  assert.equal(f.state.unlockRecords.length, 1); assert.equal(f.state.unlockRecords[0].success, true);
+test('a single accepted command commits exactly one ledger record and never rewrites device metadata', async () => {
+  const f = backend();
+  const result = await f.unlock({ deviceId: 'synthetic-room-door', requestId: 'request-1' });
+  assert.equal(result.code, 0);
+  const records = await f.store.find('unlockRecords', { commandId: result.data.commandId }, 10);
+  assert.equal(records.length, 1);
+  assert.equal(records[0].success, true); assert.equal(records[0].status, 'command_accepted');
+  const written = new Set(f.calls.writes.map(write => write.collection));
+  assert.ok([...written].every(collection => collection === 'resident_unlock_commands' || collection === 'unlockRecords'));
 });
-test('failed transport records the platform attempt without leaking the transport reason', async () => {
-  const f = backend(); f.state.failTransport = true;
-  const result = await f.unlock({ deviceId: 'synthetic-room-door' });
-  assert.equal(result.code, 500); assert.equal(f.state.unlockRecords.length, 1);
-  assert.equal(f.state.unlockRecords[0].success, false); assert.equal(f.state.unlockRecords[0].status, 'request_failed');
-  assert.equal(f.state.unlockRecords[0].source, 'miniprogram');
-  assert.doesNotMatch(JSON.stringify({ result, records: f.state.unlockRecords }), /SYNTHETIC_SENSITIVE_TRANSPORT_REASON/);
+test('open transport failure is an unknown outcome recorded without leaking the transport reason', async () => {
+  const f = backend(); f.state.failOpenTransport = true;
+  const result = await f.unlock({ deviceId: 'synthetic-room-door', requestId: 'request-1' });
+  assert.equal(result.code, 'PLATFORM_RESULT_UNKNOWN');
+  const records = await f.store.find('unlockRecords', { commandId: result.data.commandId }, 10);
+  assert.equal(records.length, 1);
+  assert.equal(records[0].success, null); assert.equal(records[0].status, 'unknown_no_retry');
+  assert.equal(records[0].source, 'miniprogram');
+  assert.doesNotMatch(JSON.stringify({ result, records }), /SYNTHETIC_SENSITIVE_TRANSPORT_REASON/);
 });
-test('only an explicit platform success with successful HTTP can become an accepted command', async () => {
+test('only an explicit platform success with a numeric zero code can become an accepted command', async () => {
   for (const openResponse of [{}, null, [], { errcode: null }, { errcode: '0' }]) {
     const f = backend(); f.state.openResponse = openResponse;
-    const result = await f.unlock({ deviceId: 'synthetic-room-door' });
-    assert.equal(result.code, 502); assert.match(result.msg, /结果未确认/);
-    assert.equal(f.state.unlockRecords.length, 1);
-    assert.equal(f.state.unlockRecords[0].success, null);
-    assert.equal(f.state.unlockRecords[0].status, 'result_unknown');
+    const result = await f.unlock({ deviceId: 'synthetic-room-door', requestId: 'request-1' });
+    assert.equal(result.code, 'PLATFORM_RESULT_UNKNOWN');
+    const records = await f.store.find('unlockRecords', { commandId: result.data.commandId }, 10);
+    assert.equal(records.length, 1);
+    assert.equal(records[0].success, null); assert.equal(records[0].status, 'unknown_no_retry');
     assert.equal(f.calls.fetches.length, 2, 'one authentication and exactly one open request; no retries');
-    assert.equal(f.calls.writes.some(call => call.collection === 'devices'), false);
   }
 });
 test('HTTP failure, unreadable response and lost open transport remain unknown without retries', async () => {
   for (const settings of [{ openHttpStatus: 500 }, { failOpenJson: true }, { failOpenTransport: true }]) {
     const f = backend(); Object.assign(f.state, settings);
-    const result = await f.unlock({ deviceId: 'synthetic-room-door' });
-    assert.equal(result.code, 502); assert.match(result.msg, /勿重复开门/);
-    assert.equal(f.state.unlockRecords[0].success, null);
-    assert.equal(f.state.unlockRecords[0].status, 'result_unknown');
+    const result = await f.unlock({ deviceId: 'synthetic-room-door', requestId: 'request-1' });
+    assert.equal(result.code, 'PLATFORM_RESULT_UNKNOWN');
+    const records = await f.store.find('unlockRecords', { commandId: result.data.commandId }, 10);
+    assert.equal(records[0].success, null);
+    assert.equal(records[0].status, 'unknown_no_retry');
     assert.equal(f.calls.fetches.length, 2);
-    assert.equal(f.calls.writes.some(call => call.collection === 'devices'), false);
-    assert.doesNotMatch(JSON.stringify({ result, records: f.state.unlockRecords }), /SYNTHETIC_SENSITIVE|SYNTHETIC_JSON/);
-    const records = await f.records({});
-    assert.equal(records.data.records[0].status, 'result_unknown');
-    assert.equal(records.data.records[0].success, null);
+    assert.doesNotMatch(JSON.stringify({ result, records }), /SYNTHETIC_SENSITIVE|SYNTHETIC_JSON/);
+    const list = await f.records({ limit: 20 });
+    assert.equal(list.data.records[0].status, 'unknown_no_retry');
+    assert.equal(list.data.records[0].success, null);
   }
 });
-test('an explicit platform rejection is a failed request, never an accepted or unknown command', async () => {
+test('an explicit platform rejection is a distinct device rejection, never accepted or unknown', async () => {
   const f = backend(); f.state.openResponse = { errcode: -1, errmsg: 'SYNTHETIC_PLATFORM_REJECTION' };
-  const result = await f.unlock({ deviceId: 'synthetic-room-door' });
-  assert.equal(result.code, 500);
-  assert.equal(f.state.unlockRecords[0].success, false);
-  assert.equal(f.state.unlockRecords[0].status, 'request_failed');
+  const result = await f.unlock({ deviceId: 'synthetic-room-door', requestId: 'request-1' });
+  assert.equal(result.code, 'DEVICE_REJECTED');
+  const records = await f.store.find('unlockRecords', { commandId: result.data.commandId }, 10);
+  assert.equal(records[0].success, false); assert.equal(records[0].status, 'device_rejected');
   assert.equal(f.calls.fetches.length, 2);
-  assert.equal(f.calls.writes.some(call => call.collection === 'devices'), false);
+  assert.doesNotMatch(JSON.stringify({ result, records }), /SYNTHETIC_PLATFORM_REJECTION/);
 });
-test('Tuya synthetic responses require the same explicit HTTP and boolean acceptance evidence', async () => {
-  for (const [settings, expected] of [
-    [{}, 'command_accepted'],
-    [{ openResponse: {} }, 'result_unknown'],
-    [{ openResponse: { success: 'true' } }, 'result_unknown'],
-    [{ openHttpStatus: 500 }, 'result_unknown'],
-    [{ failOpenJson: true }, 'result_unknown'],
-    [{ failOpenTransport: true }, 'result_unknown'],
-    [{ openResponse: { success: false, code: 'SYNTHETIC_REJECTION' } }, 'request_failed'],
-  ]) {
-    const f = backend(); Object.assign(f.state, settings);
-    f.state.devices[1].platform = 'tuya'; f.state.devices[1].platformDeviceId = 'synthetic-platform-device';
-    const result = await f.unlock({ deviceId: 'synthetic-room-door' });
-    assert.equal(f.state.unlockRecords.length, 1);
-    assert.equal(f.state.unlockRecords[0].status, expected);
-    assert.equal(f.state.unlockRecords[0].success, expected === 'result_unknown' ? null : expected === 'command_accepted');
-    assert.equal(result.code, expected === 'command_accepted' ? 0 : expected === 'result_unknown' ? 502 : 500);
-    assert.equal(f.calls.fetches.length, 2, 'synthetic response validation does not prove the live Tuya signing protocol');
-  }
+test('Tuya is rejected before transport with zero outbound calls', async () => {
+  const f = backend();
+  await f.patch('devices', 'synthetic-room-doc', { platform: 'tuya', platformDeviceId: 'synthetic-platform-device' });
+  const result = await f.unlock({ deviceId: 'synthetic-room-door', requestId: 'request-1' });
+  assert.equal(result.code, 'DEVICE_BINDING_INVALID');
+  assert.equal(f.calls.fetches.length, 0); assert.equal(f.calls.writes.length, 0);
 });
-test('missing, unknown, and Hikvision platforms are rejected with zero outbound API calls', async () => {
-  for (const platform of [undefined, '', 'hikvision', 'other']) {
-    const f = backend(); f.state.devices[1].platform = platform;
-    assert.equal((await f.unlock({ deviceId: 'synthetic-room-door' })).code, 409);
+test('missing, unknown, Hikvision and other platforms are rejected with zero outbound API calls', async () => {
+  for (const platform of [undefined, '', 'hikvision', 'tuya', 'other']) {
+    const f = backend(); await f.patch('devices', 'synthetic-room-doc', { platform });
+    const result = await f.unlock({ deviceId: 'synthetic-room-door', requestId: 'request-1' });
+    assert.equal(result.code, 'DEVICE_BINDING_INVALID');
     assert.equal(f.calls.fetches.length, 0); assert.equal(f.calls.writes.length, 0);
-    assert.equal(f.calls.reads.some(call => call.collection === 'sys_config'), false);
   }
 });
 test('an unauthorized or ambiguous device cannot cause a command or ledger write', async () => {
-  for (const ambiguous of [false, true]) {
-    const f = backend();
-    if (ambiguous) f.state.devices.push(copy(f.state.devices[1]));
-    const result = await f.unlock({ deviceId: ambiguous ? 'synthetic-room-door' : 'synthetic-other-door' });
-    assert.equal(result.code, 403); assert.equal(f.calls.fetches.length, 0); assert.equal(f.calls.writes.length, 0);
-  }
+  const ambiguous = backend();
+  await ambiguous.store.put('devices', 'synthetic-room-doc-dup', { _id: 'synthetic-room-doc-dup', deviceId: 'synthetic-room-door', type: 'unit', platform: 'ttlock', lockId: 999, gatewayId: 5, houseId: HOUSE1 });
+  const ambiguousResult = await ambiguous.unlock({ deviceId: 'synthetic-room-door', requestId: 'request-1' });
+  assert.equal(ambiguousResult.code, 'DEVICE_NOT_UNIQUE');
+  assert.equal(ambiguous.calls.fetches.length, 0); assert.equal(ambiguous.calls.writes.length, 0);
+  const unauthorized = backend();
+  const unauthorizedResult = await unauthorized.unlock({ deviceId: 'synthetic-other-door', requestId: 'request-1' });
+  assert.equal(unauthorizedResult.code, 'LEASE_REQUIRED');
+  assert.equal(unauthorized.calls.fetches.length, 0); assert.equal(unauthorized.calls.writes.length, 0);
 });
 test('invalid device IDs are rejected before database or transport access', async () => {
   for (const deviceId of ['', null, 1, '../door', 'door\n', 'door with spaces']) {
-    const f = backend(); assert.equal((await f.unlock({ deviceId })).code, 400);
+    const f = backend();
+    assert.equal((await f.unlock({ deviceId, requestId: 'request-1' })).code, 'INVALID_INPUT');
     assert.equal(f.calls.reads.length, 0); assert.equal(f.calls.fetches.length, 0);
   }
 });
 test('records return only this account server-marked platform remote requests', async () => {
   const f = backend();
-  f.state.unlockRecords = [
-    { _id: 'ok', _openid: f.state.openid, source: 'miniprogram', method: 'remote', success: true, deviceName: '合成门', createdAt: new Date() },
-    { _id: 'fail', _openid: f.state.openid, source: 'miniprogram', method: 'remote', success: false, createdAt: new Date() },
-    { _id: 'legacy', _openid: f.state.openid, method: 'remote', success: true },
-    { _id: 'face', _openid: f.state.openid, source: 'device', method: 'face', success: true },
-    { _id: 'other', _openid: 'synthetic-other-user', source: 'miniprogram', method: 'remote', success: true },
-  ];
+  for (const row of [
+    { _id: 'ok', _openid: OPENID, source: 'miniprogram', method: 'remote', status: 'command_accepted', success: true, deviceName: '合成门', createdAt: 2000 },
+    { _id: 'rejected', _openid: OPENID, source: 'miniprogram', method: 'remote', status: 'device_rejected', success: false, createdAt: 1900 },
+    { _id: 'legacy', _openid: OPENID, method: 'remote', success: true, createdAt: 1800 },
+    { _id: 'face', _openid: OPENID, source: 'device', method: 'face', success: true, createdAt: 1700 },
+    { _id: 'other', _openid: 'synthetic-other-user', source: 'miniprogram', method: 'remote', success: true, createdAt: 1600 },
+  ]) await f.store.put('unlockRecords', row._id, row);
   const result = await f.records({ limit: 20 });
-  assert.equal(result.code, 0); assert.deepEqual(result.data.records.map(row => row.id), ['ok', 'fail']);
-  assert.deepEqual(result.data.records.map(row => row.status), ['command_accepted', 'request_failed']);
+  assert.equal(result.code, 0); assert.deepEqual(result.data.records.map(row => row.id), ['ok', 'rejected']);
+  assert.deepEqual(result.data.records.map(row => row.status), ['command_accepted', 'device_rejected']);
   assert.ok(result.data.records.every(row => row.physicalStateVerified === false));
   assert.equal(f.calls.writes.length, 0);
 });
 test('records reject unauthenticated reads and clamp externally supplied query limits', async () => {
-  const f = backend(); f.state.openid = '';
-  assert.equal((await f.records({ limit: 5000 })).code, 403); assert.equal(f.calls.reads.length, 0);
-  f.state.openid = 'synthetic-user'; await f.records({ limit: 5000 });
-  assert.equal(f.calls.reads.at(-1).limit, 100);
-  await f.records({ limit: -1 }); assert.equal(f.calls.reads.at(-1).limit, 10);
+  const f = backend();
+  f.state.context = { OPENID: '', APPID };
+  assert.equal((await f.records({ limit: 5000 })).code, 403);
+  assert.equal(f.calls.recordQueries.length, 0);
+  f.state.context = { OPENID, APPID };
+  await f.records({ limit: 5000 });
+  assert.equal(f.calls.recordQueries.at(-1).limit, 100);
+  await f.records({ limit: -1 });
+  assert.equal(f.calls.recordQueries.at(-1).limit, 10);
 });
 
 function pageFixture() {
@@ -334,7 +386,7 @@ test('customer cards have one permission-bound action path and unavailable barri
   assert.ok(barrier); assert.equal(barrier.name, '栖山苑道闸');
   assert.equal(barrier.canOpen, false); assert.equal(barrier.deviceId, ''); assert.equal(barrier.actionLabel, '无权限');
   assert.equal((template.match(/bindtap="onUnlock"/g) || []).length, 1);
-  assert.doesNotMatch(template, /待配置|远程开门/); assert.match(template, /开门记录/);
+  assert.doesNotMatch(template, /待配置|>\s*远程开门\s*</); assert.match(template, /开门记录/);
 });
 test('the unified row operation requires confirmation and dispatches exactly once', async () => {
   const f = pageFixture(); await f.page.onLoad({});

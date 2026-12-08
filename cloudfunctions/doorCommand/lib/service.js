@@ -1,6 +1,7 @@
 'use strict';
 const { randomUUID } = require('node:crypto');
 const { fail, id, input, wxIdentity, relayIdentity, validRelay, safeDoorCode, sha256 } = require('./context');
+const { authorizeAccess } = require('./access-policy');
 const COLLECTIONS = Object.freeze({ commands: 'door_commands', relays: 'door_relays', config: 'door_command_config', devices: 'devices', users: 'users', audit: 'unlockRecords' });
 const OUTCOMES = Object.freeze(['COMMAND_ACCEPTED', 'DEVICE_REJECTED', 'UNKNOWN_NO_RETRY', 'REPLAY_REJECTED', 'INVALID_COMMAND']);
 const ACTIVE = new Set(['QUEUED', 'CLAIMED', 'EXECUTING']);
@@ -29,7 +30,7 @@ function config(value) {
 }
 function allowed(user, openid, device) {
   return Boolean(user && id(user._id) && user._openid === openid && user.disabled !== true && user.enabled !== false
-    && (user.role === 'admin' || device.houseId === 'public' || (Array.isArray(user.houses) && user.houses.includes(device.houseId))));
+    && device && device.disabled !== true && device.enabled !== false);
 }
 function jobView(command) { return Object.freeze(Object.fromEntries(JOB_FIELDS.map(key => [key, command[key]]))); }
 function safe(command) {
@@ -61,12 +62,15 @@ function createDoorService({ store, now = Date.now, randomId = randomUUID } = {}
     if (rows.length !== 1 || !id(rows[0]._id)) fail(code);
     return rows[0];
   }
-  async function observe(deviceId, openid) {
+  async function observe(deviceId, openid, appId) {
     const device = await unique(COLLECTIONS.devices, { deviceId }, 'DEVICE_NOT_UNIQUE');
     const user = await unique(COLLECTIONS.users, { _openid: openid }, 'USER_NOT_UNIQUE');
     binding(device);
-    if (!allowed(user, openid, device)) fail('PERMISSION_DENIED');
-    return { device, user };
+    if (!id(appId) || user.wechatAppId !== appId || !allowed(user, openid, device)) fail('PERMISSION_DENIED');
+    let accessGrant;
+    try { accessGrant = await authorizeAccess({ store, user, device, now: time() }); }
+    catch { fail('PERMISSION_DENIED'); }
+    return { device, user, accessGrant };
   }
   async function audit(tx, command) {
     const statuses = { QUEUED: 'queued', CLAIMED: 'claimed', EXECUTING: 'executing', COMMAND_ACCEPTED: 'command_accepted', DEVICE_REJECTED: 'device_rejected',
@@ -94,7 +98,13 @@ function createDoorService({ store, now = Date.now, randomId = randomUUID } = {}
     if (observed.device._id !== command.deviceDocId || observed.user._id !== command.userDocId
       || !sameBinding(binding(device), command)) fail('BINDING_CHANGED');
     const user = await tx.get(COLLECTIONS.users, command.userDocId);
-    if (!allowed(user, command.openid, device)) fail('PERMISSION_DENIED');
+    if (!id(command.appId) || user?.wechatAppId !== command.appId || !allowed(user, command.openid, device)) fail('PERMISSION_DENIED');
+    // No grandfathered public/admin/legacy-house grant: queued commands must
+    // bind the same current lease, contract, room and target at every phase.
+    if (!command.accessGrant) fail('PERMISSION_DENIED');
+    try { await authorizeAccess({ store: tx, user, device, now: time(), expected: command.accessGrant }); }
+    catch { fail('PERMISSION_DENIED'); }
+    if (time() < command.accessGrant.validFrom || time() >= command.accessGrant.validTo) fail('PERMISSION_DENIED');
     const registry = await tx.get(COLLECTIONS.relays, command.relayKey);
     if (event) relayIdentity(event, registry);
     if (!validRelay(registry, command.relayKey) || registry.credentialRevision !== command.relayCredentialRevision
@@ -103,7 +113,7 @@ function createDoorService({ store, now = Date.now, randomId = randomUUID } = {}
   }
   async function request(event, identity) {
     const cfg = config(await store.get(COLLECTIONS.config, 'main'));
-    const observed = await observe(event.deviceId, identity.openid);
+    const observed = await observe(event.deviceId, identity.openid, identity.appId);
     const target = binding(observed.device);
     const relay = await store.get(COLLECTIONS.relays, target.relayKey);
     if (!validRelay(relay, target.relayKey) || !relay.deviceIds.includes(target.deviceId)) fail('RELAY_UNAVAILABLE');
@@ -118,9 +128,10 @@ function createDoorService({ store, now = Date.now, randomId = randomUUID } = {}
         if (!previous) fail('COMMAND_STATE_INVALID');
         return safe(await expire(tx, previous, timestamp));
       }
-      const command = { kind: 'command', commandId, ...target, action: 'ordinary-open', expiresAt: timestamp + cfg.ttlMs,
+      const command = { kind: 'command', commandId, ...target, action: 'ordinary-open',
+        accessGrant: observed.accessGrant, expiresAt: Math.min(timestamp + cfg.ttlMs, observed.accessGrant.validTo),
         deviceName: displayName(observed.device),
-        openid: identity.openid, userDocId: observed.user._id, deviceDocId: observed.device._id, relayCredentialRevision: relay.credentialRevision,
+        openid: identity.openid, appId: identity.appId, userDocId: observed.user._id, deviceDocId: observed.device._id, relayCredentialRevision: relay.credentialRevision,
         configRevision: cfg.revision, status: 'QUEUED', revision: 1, createdAt: timestamp, updatedAt: timestamp };
       await verifyCurrent(tx, command, observed);
       if (await tx.get(COLLECTIONS.commands, commandId)) fail('COMMAND_ID_COLLISION');
@@ -153,7 +164,7 @@ function createDoorService({ store, now = Date.now, randomId = randomUUID } = {}
     candidates.sort((a, b) => a.createdAt - b.createdAt);
     for (const candidate of candidates) {
       let observed;
-      try { observed = await observe(candidate.deviceId, candidate.openid); } catch { observed = null; }
+      try { observed = await observe(candidate.deviceId, candidate.openid, candidate.appId); } catch { observed = null; }
       const answer = await store.transaction(async tx => {
         let currentTime = time();
         let current = await tx.get(COLLECTIONS.commands, candidate.commandId);
@@ -180,7 +191,7 @@ function createDoorService({ store, now = Date.now, randomId = randomUUID } = {}
     const snapshot = await store.get(COLLECTIONS.commands, event.commandId);
     if (!snapshot) fail('COMMAND_NOT_FOUND');
     let observed;
-    try { observed = await observe(snapshot.deviceId, snapshot.openid); } catch { observed = null; }
+    try { observed = await observe(snapshot.deviceId, snapshot.openid, snapshot.appId); } catch { observed = null; }
     const answer = await store.transaction(async tx => {
       let timestamp = time();
       let current = await tx.get(COLLECTIONS.commands, event.commandId);
@@ -225,12 +236,12 @@ function createDoorService({ store, now = Date.now, randomId = randomUUID } = {}
     const existing = await store.get(COLLECTIONS.commands, event.commandId);
     if (!existing || existing.kind !== 'command') fail('COMMAND_NOT_FOUND');
     const viewer = await unique(COLLECTIONS.users, { _openid: identity.openid }, 'PERMISSION_DENIED');
-    if (viewer.disabled === true || viewer.enabled === false || (existing.openid !== identity.openid && viewer.role !== 'admin')) fail('PERMISSION_DENIED');
+    if (viewer.wechatAppId !== identity.appId || viewer.disabled === true || viewer.enabled === false || (existing.openid !== identity.openid && viewer.role !== 'admin')) fail('PERMISSION_DENIED');
     return store.transaction(async tx => {
       const currentViewer = await tx.get(COLLECTIONS.users, viewer._id);
       const current = await tx.get(COLLECTIONS.commands, event.commandId);
       if (!current || current.kind !== 'command') fail('COMMAND_NOT_FOUND');
-      if (!currentViewer || currentViewer._openid !== identity.openid || currentViewer.disabled === true || currentViewer.enabled === false
+      if (!currentViewer || currentViewer._openid !== identity.openid || currentViewer.wechatAppId !== identity.appId || currentViewer.disabled === true || currentViewer.enabled === false
         || (current.openid !== identity.openid && currentViewer.role !== 'admin')) fail('PERMISSION_DENIED');
       return safe(await expire(tx, current, time()));
     });

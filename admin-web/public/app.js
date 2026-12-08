@@ -734,7 +734,7 @@ async function binding(user) {
     openDialog(
       "维护房产绑定",
       `${user.name || user.nickname || "住户"} · ${user.phone || "未授权手机号"}`,
-      `<div class="editor-body"><div class="notice">请核实住户与房产关系后再操作。手动维护后，登录时将保留本次绑定，不再自动覆盖为旧业主记录。</div><h3>已绑定房产</h3>${houses.length ? houses.map((id) => `<div class="binding-item"><div><strong>${esc(all.find((r) => r.houseId === id)?.name || id)}</strong><p class="muted">${esc(id)}</p></div>${writable ? `<button class="btn danger" data-unbind="${esc(id)}">解绑</button>` : ""}</div>`).join("") : empty("当前用户尚未绑定房产")}${
+      `<div class="editor-body"><div class="notice">此处维护演示房产投影，不代表门禁授权或撤权。实际环境必须通过租约确认、撤销或结束流程操作；登录不会自动恢复旧业主绑定。</div><h3>已绑定房产</h3>${houses.length ? houses.map((id) => `<div class="binding-item"><div><strong>${esc(all.find((r) => r.houseId === id)?.name || id)}</strong><p class="muted">${esc(id)}</p></div>${writable ? `<button class="btn danger" data-unbind="${esc(id)}">解绑</button>` : ""}</div>`).join("") : empty("当前用户尚未绑定房产")}${
         writable
           ? `<form id="bind-form"><br><label class="field">选择新增绑定的房产<select name="houseId" required><option value="">请选择房产</option>${all
               .filter((r) => !houses.includes(r.houseId))

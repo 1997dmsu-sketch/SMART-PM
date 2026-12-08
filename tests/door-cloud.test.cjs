@@ -18,6 +18,7 @@ const DEVICE = 'synthetic-gate';
 const RELAY = 'synthetic-relay';
 const OWNER = 'synthetic-owner';
 const clone = value => structuredClone(value);
+const { accessSeed, trustedResidentFields } = require('./support/resident-access-fixtures.cjs');
 function fixture(options = {}) {
   const state = { time: 100000, actor: OWNER, serial: 0 };
   const config = { _id: 'main', enabled: true, dispatchEnabled: true, revision: 1, ttlMs: 10000, claimTtlMs: 5000 };
@@ -25,13 +26,14 @@ function fixture(options = {}) {
     relayKey: RELAY, doorNo: 1, expectedModel: 'DS-K1T671BM', bindingRevision: 1, deviceName: '合成栖山苑大门' };
   const relay = { _id: RELAY, relayKey: RELAY, enabled: true, tokenHash: sha256(TOKEN), credentialRevision: 1, deviceIds: [DEVICE] };
   const store = createMemoryStore({
+    ...accessSeed('synthetic-owner-doc', device),
     [COLLECTIONS.config]: options.noConfig ? [] : [config],
     [COLLECTIONS.devices]: [device], [COLLECTIONS.relays]: [relay],
-    [COLLECTIONS.users]: [{ _id: 'synthetic-owner-doc', _openid: OWNER, role: 'user', houses: [] },
-      { _id: 'synthetic-other-doc', _openid: 'synthetic-other', role: 'user', houses: [] },
-      { _id: 'synthetic-admin-doc', _openid: 'synthetic-admin', role: 'admin', houses: [] }],
+    [COLLECTIONS.users]: [{ _id: 'synthetic-owner-doc', _openid: OWNER, ...trustedResidentFields, role: 'user', houses: [] },
+      { _id: 'synthetic-other-doc', _openid: 'synthetic-other', ...trustedResidentFields, role: 'user', houses: [] },
+      { _id: 'synthetic-admin-doc', _openid: 'synthetic-admin', ...trustedResidentFields, role: 'admin', houses: [] }],
   });
-  const cloud = { getWXContext: () => ({ OPENID: state.actor }) };
+  const cloud = { getWXContext: () => ({ OPENID: state.actor, APPID: 'synthetic-app' }) };
   const main = createMain({ store, cloud, now: () => state.time, randomId: () => `synthetic-command-${++state.serial}` });
   const call = (action, fields = {}) => main({ action, ...fields });
   const relayFields = extra => ({ relayKey: RELAY, token: TOKEN, ...extra });
@@ -93,6 +95,9 @@ test('same requestId is idempotent and cannot redirect to another device', async
   assert.equal((await f.store.find(COLLECTIONS.commands, { kind: 'command' })).length, 1);
   assert.equal((await f.store.find(COLLECTIONS.audit, {})).length, 1);
   await f.store.put(COLLECTIONS.devices, 'synthetic-device-two', { ...f.device, deviceId: 'synthetic-gate-two' });
+  const secondDevice = await f.store.get(COLLECTIONS.devices, 'synthetic-device-two');
+  for (const record of accessSeed('synthetic-owner-doc', secondDevice).resident_device_bindings)
+    await f.store.put('resident_device_bindings', record._id, record);
   await f.change(COLLECTIONS.relays, RELAY, { deviceIds: [DEVICE, 'synthetic-gate-two'] });
   await error(await f.request('synthetic-request', { deviceId: 'synthetic-gate-two' }), 'REQUEST_ID_CONFLICT');
 });
@@ -315,7 +320,7 @@ test('the production CloudBase store facade traverses SDK-shaped fake point tran
   }
   const db = shape(f.store);
   db.runTransaction = work => f.store.transaction(points => work(shape(points, true)));
-  const main = createMain({ cloud: { database: () => db, getWXContext: () => ({ OPENID: OWNER }) }, now: () => f.state.time, randomId: () => `synthetic-sdk-${++serial}` });
+  const main = createMain({ cloud: { database: () => db, getWXContext: () => ({ OPENID: OWNER, APPID: 'synthetic-app' }) }, now: () => f.state.time, randomId: () => `synthetic-sdk-${++serial}` });
   const queued = await main({ action: 'request', deviceId: DEVICE, requestId: 'synthetic-sdk-request' }); assert.equal(queued.code, 0);
   const claimed = await main({ action: 'claim', relayKey: RELAY, token: TOKEN }); assert.equal(claimed.code, 0);
   const begun = await main({ action: 'begin', relayKey: RELAY, token: TOKEN, commandId: claimed.data.job.commandId, claimId: claimed.data.claimId, revision: claimed.data.revision });
@@ -377,4 +382,46 @@ test('audit uses a bounded server display-name snapshot without expanding the ex
   assert.equal(audit.deviceName, '合成栖山苑大门');
   assert.equal(Object.hasOwn(claimed.job, 'deviceName'), false); assert.deepEqual(Object.keys(claimed.job).sort(), [...JOB_FIELDS].sort());
   assert.doesNotMatch(JSON.stringify(audit), /SYNTHETIC_PRIVATE_PASSWORD|tokenHash|certificate|origin/);
+});
+
+test('public gate and admin role do not replace a confirmed active residency', async () => {
+  for (const actor of [OWNER, 'synthetic-admin']) {
+    const f = fixture(); f.state.actor = actor;
+    await f.change('resident_access_heads', 'synthetic-owner-doc', { leaseIds: [] });
+    await error(await f.request(), 'PERMISSION_DENIED');
+    assert.deepEqual(await f.store.find(COLLECTIONS.commands, { kind: 'command' }), []);
+  }
+});
+test('trusted WX application must match the server resident identity', async () => {
+  const f = fixture(); f.cloud.getWXContext = () => ({ OPENID: OWNER, APPID: 'synthetic-other-app' });
+  await error(await f.request(), 'PERMISSION_DENIED');
+});
+test('the lease deadline is exclusive and bounds the ordinary command TTL', async () => {
+  const f = fixture();
+  await f.change('resident_leases', 'synthetic-lease', { validTo: 100050 });
+  await f.change('tenancy_contracts', 'synthetic-contract', { validTo: 100050 });
+  const result = await f.request(); assert.equal(result.code, 0); assert.equal(result.data.expiresAt, 100050);
+  f.state.time = 100050;
+  await error(await f.request('new-expired-request'), 'PERMISSION_DENIED');
+  assert.equal((await f.claim()).data.job, null);
+});
+test('revocation, changed contract and rebind after claim invalidate before begin', async () => {
+  for (const [collection, key, patch] of [
+    ['resident_leases', 'synthetic-lease', { status: 'revoked', revision: 2 }],
+    ['tenancy_contracts', 'synthetic-contract', { status: 'cancelled', revision: 2 }],
+    ['resident_device_bindings', 'synthetic-device-doc', { revision: 2 }],
+    ['resident_access_heads', 'synthetic-owner-doc', { revision: 2 }],
+  ]) {
+    const f = fixture(); const queued = await f.request(); assert.equal(queued.code, 0);
+    const claimed = await f.claim(); assert.ok(claimed.data.job);
+    await f.change(collection, key, patch);
+    const begun = await f.begin(claimed.data); assert.notEqual(begun.code, 0);
+    const command = await f.store.get(COLLECTIONS.commands, queued.data.commandId);
+    assert.equal(command.status, 'INVALIDATED');
+    assert.equal((await f.claim()).data.job, null);
+  }
+});
+test('face plan and upload are not prerequisites for an otherwise authorized remote gate command', async () => {
+  const f = fixture(); assert.equal(f.device.accessPlanFingerprint, undefined);
+  const result = await f.request(); assert.equal(result.code, 0); assert.equal(result.data.status, 'QUEUED');
 });

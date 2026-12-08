@@ -309,6 +309,53 @@ test("face setup status code zero is not silently treated as documented success"
   await assert.rejects(provider.putFace(input(), photo), /设备拒绝操作/);
 });
 
+test("deleteFace issues the generation-scoped DELETE with the same identifiers as findFace", async () => {
+  const calls = [];
+  const provider = new HikvisionFaceProvider({
+    async request(call) { calls.push({ ...call, body: call.body === undefined ? undefined : Buffer.from(call.body) }); return { status: 200, body: Buffer.alloc(0) }; },
+    close() {},
+  });
+  const person = { FDID: "ACTUAL_SHAPE_A", faceLibType: "blackFD", employeeNo: "SYNTHETIC_01" };
+  assert.deepEqual(await provider.deleteFace(person), { removed: true });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].method, "DELETE");
+  assert.equal(calls[0].path, "/ISAPI/Intelligent/FDLib/FaceDataRecord?format=json");
+  assert.equal(calls[0].contentType, "application/json");
+  assert.deepEqual(JSON.parse(calls[0].body), { faceLibType: "blackFD", FDID: "ACTUAL_SHAPE_A", FPID: "SYNTHETIC_01" });
+});
+
+for (const status of [200, 204]) test(`deleteFace maps HTTP ${status} to a device-confirmed removed receipt`, async () => {
+  const provider = new HikvisionFaceProvider({ async request() { return { status, body: Buffer.alloc(0) }; }, close() {} });
+  assert.deepEqual(await provider.deleteFace({ FDID: "FD", faceLibType: "blackFD", employeeNo: "E1" }), { removed: true });
+});
+test("deleteFace maps HTTP 404 to an ambiguous unknown receipt, never a confirmed removal", async () => {
+  const provider = new HikvisionFaceProvider({ async request() { return { status: 404, body: Buffer.alloc(0) }; }, close() {} });
+  assert.deepEqual(await provider.deleteFace({ FDID: "FD", faceLibType: "blackFD", employeeNo: "E1" }), { removed: "unknown" });
+});
+
+test("deleteFace rejects other responses without leaking transport details", async () => {
+  for (const status of [400, 401, 403, 500, 502]) {
+    const provider = new HikvisionFaceProvider({ async request() { return { status, body: Buffer.from('{"secret":"device-internal-detail"}') }; }, close() {} });
+    await assert.rejects(provider.deleteFace({ FDID: "FD", faceLibType: "blackFD", employeeNo: "E1" }), (error) => {
+      assert.equal(error.status, 502);
+      assert.equal(error.message, "设备拒绝删除人脸记录");
+      assert(!error.message.includes("secret"));
+      assert(!error.message.includes("device-internal-detail"));
+      return true;
+    });
+  }
+});
+
+test("service deleteFace delegates to the connected provider and simulation removal is idempotent", async () => {
+  const service = await simulated();
+  const row = await service.enroll(input());
+  const person = { employeeNo: row.employeeNo, FDID: row.FDID, faceLibType: row.faceLibType };
+  assert.deepEqual(await service.deleteFace(person), { removed: true });
+  assert.deepEqual(await service.deleteFace(person), { removed: true });
+  service.close();
+  await assert.rejects(service.deleteFace(person), /已关闭/);
+});
+
 test("long-term support requires an explicit false option in the advertised validity capability", async () => {
   for (const [enable, supported] of [[undefined, false], ["true", false], ["true,false", true], [{ "@opt": [true, false] }, true]]) {
     const state = await new HikvisionFaceProvider(describedClient({ user: { Valid: { enable } } })).describe();

@@ -282,7 +282,7 @@ test('logout clears private card bindings and an old card confirmation cannot cr
 test('customer template has unified card actions and no visible remote or implementation-pending controls', () => {
   const template = fs.readFileSync(path.join(ROOT, 'miniprogram/pages/unlock/index.wxml'), 'utf8');
   assert.match(template, /accessCards/); assert.match(template, /data-card-key=/); assert.match(template, /bindtap="onUnlock"/);
-  assert.doesNotMatch(template, /待配置|远程开门|默认大门暂不可操作|bindtap="primaryUnlock"|class="unlock-hero"/);
+  assert.doesNotMatch(template, /待配置|默认大门暂不可操作|bindtap="primaryUnlock"|class="unlock-hero"|>\s*远程开门\s*</);
   assert.match(template, /无权限|actionLabel/);
 });
 

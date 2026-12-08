@@ -1,0 +1,18 @@
+<view class="access-page" style="padding-top:{{statusBarHeight}}px">
+  <view class="navigation"><button bindtap="back">返回</button><text>房门开锁密码</text></view>
+  <view class="panel"><text class="title">{{deviceName}}</text><text class="hint">此处管理门锁数字密码，与账号登录密码不同。权限和有效期由服务端入住、房屋与租期记录决定。</text></view>
+  <view wx:if="{{loading}}" class="panel">正在读取本人密码记录…</view>
+  <view wx:if="{{error}}" class="panel error">{{error}}</view>
+  <view wx:if="{{notice}}" class="panel">{{notice}}</view>
+  <view class="panel">
+    <view class="actions"><button data-action="add" bindtap="onAction">新增</button><button data-action="change" bindtap="onAction">修改</button><button data-action="delete" bindtap="onAction">删除</button></view>
+    <text class="hint">当前操作：{{action === 'add' ? '新增' : action === 'change' ? '修改' : '删除'}}</text>
+    <picker wx:if="{{action !== 'add'}}" range="{{credentials}}" range-key="credentialId" value="{{selectedIndex}}" bindchange="selectCredential"><view class="field">{{selectedIndex >= 0 ? credentials[selectedIndex].credentialId : '选择本人已有的密码记录'}}</view></picker>
+    <input wx:if="{{action !== 'delete'}}" class="field" type="number" password maxlength="10" value="{{pin}}" bindinput="onPin" placeholder="输入6–10位数字门锁密码" disabled="{{busy || !enabled || unresolved}}" />
+    <button class="primary" bindtap="submit" loading="{{busy}}" disabled="{{!enabled || busy || loading || unresolved}}">确认{{action === 'add' ? '新增' : action === 'change' ? '修改' : '删除'}}</button>
+    <button wx:if="{{commandId}}" bindtap="refreshCommand" disabled="{{busy}}">查询最近请求状态</button>
+    <button bindtap="load" disabled="{{busy || loading}}">重新读取资格与记录</button>
+    <text wx:if="{{!enabled}}" class="hint">当前设备操作未开放，不会发送密码修改指令。</text>
+    <text class="hint">页面不显示旧密码，不保存新密码；结果未知时不自动重试。实际设备效果仍需现场核实。</text>
+  </view>
+</view>

@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
+const { accessSeed, trustedResidentFields } = require('./support/resident-access-fixtures.cjs');
 const guard = globalThis.__DSH_D_NETWORK_GUARD__;
 assert.ok(guard, 'Preload the independent network guard before all business modules');
 guard.assertLoadTimeClean();
@@ -33,13 +34,15 @@ function fixture({ bindingRevision = 1 } = {}) {
   const state = { now: 1000000, serial: 0, failDevice: false, loseReportOnce: false, beforeBegin: null };
   const calls = { cloud: [], device: [], factories: 0 };
   const binding = { deviceId: DEVICE, relayKey: RELAY, doorNo: 1, expectedModel: 'DS-K1T671BM', bindingRevision };
+  const device = { _id: 'synthetic-device-document', ...binding, platform: 'hikvision', type: 'main', houseId: 'public', deviceName: '合成大门' };
   const store = createMemoryStore({
+    ...accessSeed('synthetic-owner-document', device),
     [COLLECTIONS.config]: [{ _id: 'main', enabled: true, dispatchEnabled: true, revision: 1, ttlMs: 15000, claimTtlMs: 10000 }],
     [COLLECTIONS.devices]: [{ _id: 'synthetic-device-document', ...binding, platform: 'hikvision', type: 'main', houseId: 'public', deviceName: '合成大门' }],
-    [COLLECTIONS.users]: [{ _id: 'synthetic-owner-document', _openid: OWNER, role: 'user', houses: [] }],
+    [COLLECTIONS.users]: [{ _id: 'synthetic-owner-document', _openid: OWNER, ...trustedResidentFields, role: 'user', houses: [] }],
     [COLLECTIONS.relays]: [{ _id: RELAY, relayKey: RELAY, enabled: true, credentialRevision: 1, tokenHash: sha256(TOKEN), deviceIds: [DEVICE] }],
   });
-  const main = createMain({ store, cloud: { getWXContext: () => ({ OPENID: OWNER }) },
+  const main = createMain({ store, cloud: { getWXContext: () => ({ OPENID: OWNER, APPID: 'synthetic-app' }) },
     now: () => state.now, randomId: () => `synthetic-command-${++state.serial}` });
   const transport = { async callFunction({ name, data }) {
     assert.equal(name, 'doorCommand'); calls.cloud.push(data.action);

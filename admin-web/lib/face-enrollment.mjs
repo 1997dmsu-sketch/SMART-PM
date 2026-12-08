@@ -174,6 +174,25 @@ export class HikvisionFaceProvider {
     const match = (value.MatchList || []).find((row) => row.FPID === person.employeeNo);
     return !match ? false : match.isInLibrary === "yes" ? true : match.isInLibrary === "no" ? false : null;
   }
+  async deleteFace(person) {
+    // Face-record deletion with the same generation identifiers as findFace.
+    // Exact ISAPI method/path/body and the per-firmware success semantics
+    // REQUIRE per-firmware confirmation before any real device is used
+    // (missing/external list). This adapter only records a device-confirmed
+    // removal receipt and never fabricates one. Only an explicit 200/204
+    // confirms removal. A 404 is ambiguous — it may mean the record is already
+    // absent OR that this firmware does not support the DELETE route — so it is
+    // reported as unknown and stays unverified, never a pretend confirmation.
+    const response = await this.client.request({
+      method: "DELETE",
+      path: "/ISAPI/Intelligent/FDLib/FaceDataRecord?format=json",
+      contentType: "application/json",
+      body: Buffer.from(JSON.stringify({ faceLibType: person.faceLibType, FDID: person.FDID, FPID: person.employeeNo })),
+    });
+    if (response.status === 200 || response.status === 204) return { removed: true };
+    if (response.status === 404) return { removed: "unknown" };
+    invalid("设备拒绝删除人脸记录", 502);
+  }
   close() { this.client.close(); }
 }
 
@@ -188,6 +207,12 @@ export class SimulatedFaceProvider {
     Object.assign(this.people.get(person.employeeNo), { doorRight: String(person.doorNo), RightPlan: [{ doorNo: Number(person.doorNo), planTemplateNo: person.accessPlanTemplateNo }] });
   }
   async findFace(person) { return this.faces.has(person.employeeNo); }
+  async deleteFace(person) {
+    this.faces.delete(person.employeeNo);
+    const record = this.people.get(person.employeeNo);
+    if (record) record.numOfFace = 0;
+    return { removed: true };
+  }
   close() { this.people.clear(); this.faces.clear(); }
 }
 
@@ -358,4 +383,10 @@ export class FaceEnrollmentService {
     });
   }
   close() { this.#closed = true; this.#provider?.close(); this.#provider = undefined; this.#clear(); this.#state.connected = false; }
+  async deleteFace(person) {
+    return this.#exclusive(async () => {
+      if (!this.#provider || !this.#state.connected) invalid("请先连接模拟设备或现场设备", 409);
+      return this.#provider.deleteFace(person);
+    });
+  }
 }

@@ -43,8 +43,8 @@ function input(event) {
 }
 function wxIdentity(context) {
   const source = data(context);
-  if (!id(source.OPENID)) fail('WX_IDENTITY_REQUIRED');
-  return { kind: 'wx', openid: source.OPENID };
+  if (!id(source.OPENID) || !id(source.APPID)) fail('WX_IDENTITY_REQUIRED');
+  return { kind: 'wx', openid: source.OPENID, appId: source.APPID };
 }
 function sha256(value) { return createHash('sha256').update(value, 'utf8').digest('hex'); }
 function validRelay(record, relayKey) {

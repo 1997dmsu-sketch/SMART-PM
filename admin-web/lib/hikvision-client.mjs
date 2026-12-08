@@ -34,20 +34,25 @@ class PinnedAgent extends https.Agent {
   #port;
   #pin;
   #developmentTls;
+  #beforeHttpSend;
+  #absoluteDeadline;
   #sockets = new Set();
   #closed = false;
 
-  constructor({ hostname, port, pin, developmentTls }) {
+  constructor({ hostname, port, pin, developmentTls, beforeHttpSend, absoluteDeadline }) {
     super({ keepAlive: false, maxSockets: 1 });
     this.#hostname = hostname;
     this.#port = port;
     this.#pin = pin;
     this.#developmentTls = developmentTls;
+    this.#beforeHttpSend = beforeHttpSend;
+    this.#absoluteDeadline = absoluteDeadline;
   }
 
   createConnection(_options, callback) {
     let completed = false;
     let socket;
+    const deadline = this.#absoluteDeadline ?? Date.now() + _options.timeout;
     const finish = (error) => {
       if (completed) return;
       completed = true;
@@ -77,7 +82,6 @@ class PinnedAgent extends https.Agent {
       socket.setTimeout(_options.timeout, () => finish(failure('HIKVISION_TIMEOUT', 'Hikvision request timed out.')));
       socket.once('secureConnect', () => {
         try {
-          socket.setTimeout(0);
           const raw = socket.getPeerCertificate(true)?.raw;
           if (!raw || !timingSafeEqual(certificatePin(raw), this.#pin)) {
             finish(failure('HIKVISION_TLS_PIN', 'Hikvision certificate pin verification failed.'));
@@ -87,7 +91,22 @@ class PinnedAgent extends https.Agent {
             finish(transportError());
             return;
           }
-          finish();
+          const release = () => {
+            try {
+              if (completed) return;
+              if (this.#closed || socket.destroyed) { finish(transportError()); return; }
+              if (Date.now() >= deadline) { finish(failure('HIKVISION_TIMEOUT', 'Hikvision request timed out.')); return; }
+              socket.setTimeout(0);
+              finish();
+            } catch { finish(transportError()); }
+          };
+          // Each fresh TLS connection, including Digest authentication's second
+          // HTTP send, remains quarantined until both pin and current authority
+          // pass. The callback receives no headers, credentials or body bytes.
+          if (this.#beforeHttpSend) {
+            Promise.resolve().then(() => this.#beforeHttpSend()).then(release,
+              () => finish(failure('HIKVISION_AUTHORIZATION', 'Hikvision request authorization is no longer valid.')));
+          } else release();
         } catch {
           finish(failure('HIKVISION_TLS_PIN', 'Hikvision certificate pin verification failed.'));
         }
@@ -205,15 +224,18 @@ export class HikvisionClient {
   #agent;
   #timeoutMs;
   #maxResponseBytes;
+  #guardedAgentOptions;
+  #oneShotAgents = new Set();
   #requests = new Set();
   #closed = false;
 
   constructor(config) {
     try {
       if (!config || typeof config !== 'object') throw configurationError();
-      const { origin, username, password, certificate, certificateBase64, developmentTls = false, timeoutMs = 5000, maxResponseBytes = 1048576 } = config;
+      const { origin, username, password, certificate, certificateBase64, developmentTls = false, timeoutMs = 5000, maxResponseBytes = 1048576, beforeHttpSend } = config;
       if (typeof origin !== 'string' || typeof username !== 'string' || !username || /[:\x00-\x1f\x7f]/.test(username) || typeof password !== 'string' || typeof developmentTls !== 'boolean') throw configurationError();
       if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2147483647 || !Number.isSafeInteger(maxResponseBytes) || maxResponseBytes < 1) throw configurationError();
+      if (beforeHttpSend !== undefined && typeof beforeHttpSend !== 'function') throw configurationError();
       const parsed = new URL(origin);
       if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) throw configurationError();
       if ((certificate !== undefined) === (certificateBase64 !== undefined)) throw configurationError();
@@ -231,7 +253,11 @@ export class HikvisionClient {
       this.#password = password;
       this.#timeoutMs = timeoutMs;
       this.#maxResponseBytes = maxResponseBytes;
-      this.#agent = new PinnedAgent({ hostname: parsed.hostname.replace(/^\[|\]$/g, ''), port: Number(parsed.port || 443), pin, developmentTls });
+      const agentOptions = { hostname: parsed.hostname.replace(/^\[|\]$/g, ''), port: Number(parsed.port || 443), pin, developmentTls, beforeHttpSend };
+      // A guarded send must never reuse an already-authorized socket from a
+      // different queued request. Default callers retain their existing agent.
+      if (beforeHttpSend) this.#guardedAgentOptions = agentOptions;
+      else this.#agent = new PinnedAgent(agentOptions);
     } catch {
       throw configurationError();
     }
@@ -258,12 +284,14 @@ export class HikvisionClient {
       let request;
       let response;
       let timer;
+      let oneShotAgent;
       let settled = false;
       const finish = (error, result) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
         if (request) this.#requests.delete(request);
+        if (oneShotAgent) { this.#oneShotAgents.delete(oneShotAgent); oneShotAgent.destroy(); }
         if (error) {
           response?.destroy();
           request?.destroy();
@@ -280,10 +308,14 @@ export class HikvisionClient {
         if (body !== undefined) headers['Content-Length'] = String(body.length);
         if (contentType !== undefined) headers['Content-Type'] = contentType;
         if (auth !== undefined) headers.Authorization = auth;
+        if (this.#guardedAgentOptions) {
+          oneShotAgent = new PinnedAgent({ ...this.#guardedAgentOptions, absoluteDeadline: deadline });
+          this.#oneShotAgents.add(oneShotAgent);
+        }
         request = https.request({
           hostname: this.#origin.hostname.replace(/^\[|\]$/g, ''),
           port: this.#origin.port || 443,
-          protocol: 'https:', method, path, headers, agent: this.#agent, timeout: remaining,
+          protocol: 'https:', method, path, headers, agent: oneShotAgent || this.#agent, timeout: remaining,
         }, incoming => {
           response = incoming;
           if (incoming.statusCode >= 300 && incoming.statusCode < 400) {
@@ -312,6 +344,7 @@ export class HikvisionClient {
         request.once('error', error => {
           if (error?.code === 'HIKVISION_TLS_PIN') finish(failure('HIKVISION_TLS_PIN', 'Hikvision certificate pin verification failed.'));
           else if (error?.code === 'HIKVISION_TIMEOUT') finish(failure('HIKVISION_TIMEOUT', 'Hikvision request timed out.'));
+          else if (error?.code === 'HIKVISION_AUTHORIZATION') finish(failure('HIKVISION_AUTHORIZATION', 'Hikvision request authorization is no longer valid.'));
           else finish(transportError());
         });
         timer = setTimeout(() => finish(failure('HIKVISION_TIMEOUT', 'Hikvision request timed out.')), remaining);
@@ -329,6 +362,9 @@ export class HikvisionClient {
     this.#password = undefined;
     for (const request of this.#requests) request.destroy();
     this.#requests.clear();
-    this.#agent.destroy();
+    this.#agent?.destroy();
+    for (const agent of this.#oneShotAgents) agent.destroy();
+    this.#oneShotAgents.clear();
+    this.#guardedAgentOptions = undefined;
   }
 }

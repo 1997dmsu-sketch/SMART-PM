@@ -6,6 +6,8 @@ let profile = null;
 let authGeneration = 0;
 let activeLogin = null;
 const familyApplications = new Map();
+const residentFacePreparations = new Map();
+const pendingCredentialChanges = new Set();
 const pendingUnlocks = new Set();
 let unlockRequestSequence = 0;
 const DOOR_COMMAND_STATES = ['QUEUED', 'CLAIMED', 'EXECUTING', 'COMMAND_ACCEPTED', 'DEVICE_REJECTED',
@@ -257,7 +259,7 @@ async function getAccessOverview() {
   const data=r.data;
   if(!data || !Array.isArray(data.devices))throw new Error('门锁数据格式异常，请重试');
   return {
-    locks:data.devices.filter(d=>d&&typeof d==='object'&&typeof d.deviceId==='string'&&d.deviceId).map(d=>Object.assign({},d,{id:d.deviceId,address:d.location,status:d.status})),
+    locks:data.devices.filter(d=>d&&typeof d==='object'&&typeof d.deviceId==='string'&&d.deviceId&&d.platform!=='tuya').map(d=>Object.assign({},d,{id:d.deviceId,address:d.location,status:d.status})),
     residences:Array.isArray(data.residences)?clone(data.residences):[],
     residencesUnavailable:data.residencesUnavailable===true
   };
@@ -287,6 +289,7 @@ async function unlockDevice(device) {
   if(isDemo())throw new Error('当前为设计演示，不会操作真实门锁');
   if(!config.allowDeviceOperations)throw new Error('暂时无法开门，请联系物业。');
   const stamp = requireAuthenticated();
+  if (device && device.platform === 'tuya') throw new Error('当前产品不支持该门锁平台');
   const id=device&&device.deviceId;
   if(!id||String(id).startsWith('demo-'))throw new Error('无效门锁');
   if(pendingUnlocks.has(id))throw new Error('正在开门，请勿重复操作');
@@ -298,7 +301,8 @@ async function unlockDevice(device) {
       assertSameLogin(stamp);
       return { code: 0, data: doorCommandData(result.data), msg: '开门请求已提交，正在等待设备响应。' };
     }
-    return await privateCall('unlock',{deviceId:id,method:'remote'});
+    const requestId = `req_${Date.now().toString(36)}_${(++unlockRequestSequence).toString(36)}_${Math.random().toString(36).slice(2,12)}`;
+    return await privateCall('unlock',{deviceId:id,requestId});
   } finally {pendingUnlocks.delete(id);}
 }
 async function listUnlockRecords() {
@@ -351,6 +355,7 @@ async function loginWithPhone(code) {
   if(!code)throw new Error('未获得手机号授权');
   const generation = ++authGeneration;
   familyApplications.clear();
+  residentFacePreparations.clear();
   activeLogin = { generation, kind: 'phone' };
   try {
     const r = await call('phoneLogin', { code });
@@ -404,6 +409,7 @@ async function loginWithPassword(input) {
   if (password.length < 8 || password.length > 128 || passwordBytes(password) > 256) throw new Error('密码需为8–128个字符，且不超过256字节');
   const generation = ++authGeneration;
   familyApplications.clear();
+  residentFacePreparations.clear();
   activeLogin = { generation, kind: 'password' };
   try {
     const r = await call('accountLogin', { action: 'login', username, password });
@@ -424,10 +430,11 @@ function cancelPasswordLogin() {
   if (activeLogin && activeLogin.kind === 'password') {
     authGeneration += 1;
     familyApplications.clear();
+    residentFacePreparations.clear();
     activeLogin = null;
   }
 }
-function logout(){authGeneration+=1;activeLogin=null;profile=null;familyApplications.clear();}
+function logout(){authGeneration+=1;activeLogin=null;profile=null;familyApplications.clear();residentFacePreparations.clear();}
 async function callFamily(data){
   const stamp=requireAuthenticated();
   try{return await privateCall('familyService',data);}
@@ -519,4 +526,152 @@ async function listMeters(type){
  if(isDemo())return Promise.resolve(type==='water'?[]:[clone(demo.meter)]);
  return unsupported('旧水电表接口尚未按住户房产过滤，完成权限对接后开放');
 }
-module.exports={isDemo,isAuthenticated,getLoginEpoch,getDefaultGate,listContent,listHouses,getHouse,getAccessOverview,listLocks,unlockDevice,getDoorCommandStatus,listUnlockRecords,listConversations,markRead,getMessages,sendMessage,getProfile,loginWithPhone,loginWithPassword,cancelPasswordLogin,logout,getFamilyOverview,listFamily,prepareFamilyUpload,uploadFamilyDocument,submitFamily,addFamily,getProperty,listMeters,getCheckinFaceConfig,applyTestCheckin,uploadTestFace,createFaceTask,getFaceTask,isReviewChannelCode,REVIEW_CHANNEL_CODES};
+
+// Resident access uses server-side lease/binding facts. These checks reduce
+// accidental client sends; they never grant rights or replace backend checks.
+function residentId(value) { return typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value); }
+function residentInput(value, fields) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)
+      || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) throw new Error('门禁请求格式无效');
+  const copy = {};
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  for (const key of Reflect.ownKeys(descriptors)) {
+    const d = descriptors[key];
+    if (typeof key !== 'string' || !fields.includes(key) || !d.enumerable || !Object.hasOwn(d, 'value')) throw new Error('门禁请求包含不支持的字段');
+    copy[key] = d.value;
+  }
+  return copy;
+}
+function residentAccessEnabled() { return config.mode === 'live' && config.allowDeviceOperations === true; }
+function residentMutationGate() {
+  if (!residentAccessEnabled()) throw new Error('设备操作暂未开放，请联系物业');
+  return requireAuthenticated();
+}
+function credentialView(data) {
+  const statuses = ['COMMAND_ACCEPTED','DEVICE_REJECTED','UNKNOWN_NO_RETRY','INVALIDATED','EXPIRED','PREPARED','EXECUTING'];
+  if (!data || !residentId(data.commandId) || !residentId(data.credentialId) || !statuses.includes(data.status)
+      || !Number.isSafeInteger(data.revision) || data.revision < 0) throw new Error('门锁密码结果未确认，请勿重复提交');
+  const view = { commandId: data.commandId, credentialId: data.credentialId, revision: data.revision,
+    status: data.status, retryAllowed: false, physicalStateVerified: false };
+  if (data.persistenceVerified === false) view.persistenceVerified = false;
+  return view;
+}
+async function listLockCredentials(deviceId) {
+  if (!residentId(deviceId)) throw new Error('请选择已授权的房门');
+  if (isDemo()) throw new Error('演示模式不会读取真实门锁密码');
+  const result = await privateCall('lockCredentials', { action: 'list', deviceId });
+  const rows = result.data && result.data.credentials;
+  if (!Array.isArray(rows) || rows.length > 100) throw new Error('门锁密码列表格式异常');
+  return rows.map(row => {
+    if (!row || !residentId(row.credentialId) || !Number.isSafeInteger(row.revision) || row.revision < 1
+        || !['ACTIVE','REVOKED','REVOCATION_PENDING'].includes(row.status) || !Number.isSafeInteger(row.validFrom) || !Number.isSafeInteger(row.validTo)
+        || row.validTo <= row.validFrom) throw new Error('门锁密码列表格式异常');
+    return { credentialId: row.credentialId, revision: row.revision, status: row.status,
+      validFrom: row.validFrom, validTo: row.validTo };
+  });
+}
+async function changeLockCredential(input) {
+  const stamp = residentMutationGate();
+  const action = input && Object.getOwnPropertyDescriptor(input, 'action');
+  const kind = action && Object.hasOwn(action, 'value') ? action.value : null;
+  const fields = { add: ['action','deviceId','requestId','pin'],
+    change: ['action','deviceId','credentialId','revision','requestId','pin'],
+    delete: ['action','deviceId','credentialId','revision','requestId'] };
+  if (typeof kind !== 'string' || !Object.hasOwn(fields, kind)) throw new Error('门锁密码操作无效');
+  const payload = residentInput(input, fields[kind]);
+  if (!residentId(payload.deviceId) || !residentId(payload.requestId)
+      || (kind !== 'add' && (!residentId(payload.credentialId) || !Number.isSafeInteger(payload.revision) || payload.revision < 1))) throw new Error('门锁密码请求标识无效');
+  if (kind !== 'delete' && (typeof payload.pin !== 'string' || !/^\d{6,10}$/.test(payload.pin))) throw new Error('门锁密码需为6–10位数字，具体能力以门锁为准');
+  if (pendingCredentialChanges.has(payload.deviceId)) throw new Error('门锁密码正在处理，请勿重复提交');
+  pendingCredentialChanges.add(payload.deviceId);
+  try {
+    assertSameLogin(stamp);
+    const result = await privateCall('lockCredentials', payload);
+    assertSameLogin(stamp);
+    const view = credentialView(result.data);
+    if (kind !== 'add' && view.credentialId !== payload.credentialId) throw new Error('门锁密码结果与请求不一致');
+    return view;
+  } finally { payload.pin = ''; pendingCredentialChanges.delete(payload.deviceId); }
+}
+async function getLockCredentialStatus(commandId) {
+  if (!residentId(commandId) || isDemo()) throw new Error('门锁密码请求标识无效');
+  const result = await privateCall('lockCredentials', { action: 'getStatus', commandId });
+  const view = credentialView(result.data);
+  if (view.commandId !== commandId) throw new Error('门锁密码结果与请求不一致');
+  return view;
+}
+const RESIDENT_FACE_STATES = ['AWAITING_UPLOAD','QUEUED','CLAIMED','EXECUTING','DEVICE_ENROLLMENT_CONFIRMED',
+  'FAILED','UNKNOWN_NO_RETRY','INVALIDATED','EXPIRED'];
+function residentFaceView(data) {
+  if (!data || !residentId(data.taskId) || !RESIDENT_FACE_STATES.includes(data.status)
+      || !Number.isSafeInteger(data.validFrom) || !Number.isSafeInteger(data.validTo) || data.validTo <= data.validFrom
+      || !Number.isFinite(new Date(data.validFrom).getTime()) || !Number.isFinite(new Date(data.validTo).getTime())
+      || !Number.isSafeInteger(data.expiresAt) || data.expiresAt < data.validFrom || data.expiresAt > data.validTo
+      || data.dailyHours !== '24x7') throw new Error('人脸登记状态格式异常');
+  return { taskId: data.taskId, status: data.status, validFrom: data.validFrom, validTo: data.validTo,
+    expiresAt: data.expiresAt,
+    dailyHours: '24x7', siteVerification: 'PENDING', biometricIdentityVerified: false, retryAllowed: false,
+    revocationRequested: data.revocationRequested === true };
+}
+async function prepareResidentFace(input) {
+  const stamp = residentMutationGate();
+  const payload = residentInput(input, ['deviceId']);
+  if (!residentId(payload.deviceId)) throw new Error('请选择已授权的大门');
+  const result = await privateCall('residentFaceAccess', { action: 'prepare', deviceId: payload.deviceId });
+  assertSameLogin(stamp);
+  const view = residentFaceView(result.data);
+  if (view.status === 'AWAITING_UPLOAD') {
+    const data = result.data;
+    if (typeof data.cloudPath !== 'string' || !/^resident-face\/[a-f0-9]{64}\/[A-Za-z0-9_-]{1,128}\/portrait\.jpg$/.test(data.cloudPath)
+        || data.cloudPath.split('/')[2] !== view.taskId || typeof data.storageNamespace !== 'string'
+        || !/^[A-Za-z0-9._-]{1,200}$/.test(data.storageNamespace)) throw new Error('人脸上传配置无效');
+    residentFacePreparations.set(view.taskId, { stamp, cloudEnv: config.cloudEnv, cloudPath: data.cloudPath,
+      storageNamespace: data.storageNamespace, validTo: Math.min(view.expiresAt, view.validTo), fileId: '' });
+    view.cloudPath = data.cloudPath;
+  } else residentFacePreparations.delete(view.taskId);
+  return view;
+}
+function residentFacePreparation(taskId, stamp) {
+  assertSameLogin(stamp);
+  const prepared = residentFacePreparations.get(taskId);
+  if (!prepared || prepared.cloudEnv !== config.cloudEnv || prepared.stamp.generation !== stamp.generation
+      || prepared.validTo <= Date.now()) throw new Error('请重新确认本次登录的人脸登记资格');
+  return prepared;
+}
+function cancelResidentFacePreparation(taskId) { residentFacePreparations.delete(taskId); }
+async function uploadResidentFace(input) {
+  const stamp = residentMutationGate();
+  const payload = residentInput(input, ['taskId','filePath']);
+  const prepared = residentFacePreparation(payload.taskId, stamp);
+  if (typeof payload.filePath !== 'string' || !payload.filePath || payload.filePath.length > 4096
+      || /[\x00-\x1f\x7f]/.test(payload.filePath)) throw new Error('照片路径无效');
+  if (!wx.cloud || typeof wx.cloud.uploadFile !== 'function') throw new Error('当前环境不支持照片上传');
+  if (prepared.uploadAttempted) throw new Error('本次照片上传已发起，请先查询状态，不要重复上传');
+  prepared.uploadAttempted = true;
+  const response = await wx.cloud.uploadFile({ cloudPath: prepared.cloudPath, filePath: payload.filePath, config: { env: config.cloudEnv } });
+  residentFacePreparation(payload.taskId, stamp);
+  const fileId = response && (response.fileID || response.fileId);
+  if (fileId !== `cloud://${prepared.storageNamespace}/${prepared.cloudPath}`) throw new Error('照片返回标识与本次登记不一致');
+  prepared.fileId = fileId;
+  return fileId;
+}
+async function createResidentFaceTask(input) {
+  const stamp = residentMutationGate();
+  const payload = residentInput(input, ['taskId','fileId','consent']);
+  const prepared = residentFacePreparation(payload.taskId, stamp);
+  if (payload.consent !== true || !prepared.fileId || payload.fileId !== prepared.fileId) throw new Error('请确认本人照片用途并完成本次照片上传');
+  const result = await privateCall('residentFaceAccess', { action: 'create', taskId: payload.taskId, fileId: payload.fileId, consent: true });
+  assertSameLogin(stamp);
+  const view = residentFaceView(result.data);
+  if (view.taskId !== payload.taskId) throw new Error('人脸登记结果与请求不一致');
+  residentFacePreparations.delete(payload.taskId);
+  return view;
+}
+async function getResidentFaceTask(taskId) {
+  if (!residentId(taskId) || isDemo()) throw new Error('人脸任务标识无效');
+  const result = await privateCall('residentFaceAccess', { action: 'get', taskId });
+  const view = residentFaceView(result.data);
+  if (view.taskId !== taskId) throw new Error('人脸登记结果与请求不一致');
+  return view;
+}
+module.exports={isDemo,isAuthenticated,getLoginEpoch,getDefaultGate,listContent,listHouses,getHouse,getAccessOverview,listLocks,unlockDevice,getDoorCommandStatus,listUnlockRecords,listConversations,markRead,getMessages,sendMessage,getProfile,loginWithPhone,loginWithPassword,cancelPasswordLogin,logout,getFamilyOverview,listFamily,prepareFamilyUpload,uploadFamilyDocument,submitFamily,addFamily,getProperty,listMeters,getCheckinFaceConfig,applyTestCheckin,uploadTestFace,createFaceTask,getFaceTask,isReviewChannelCode,REVIEW_CHANNEL_CODES,residentAccessEnabled,listLockCredentials,changeLockCredential,getLockCredentialStatus,prepareResidentFace,uploadResidentFace,createResidentFaceTask,getResidentFaceTask,cancelResidentFacePreparation};

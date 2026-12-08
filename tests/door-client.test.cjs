@@ -106,14 +106,27 @@ for (const invalid of [null, { ...queued(), commandId: 'another-command' }, { ..
     await assert.rejects(f.api.getDoorCommandStatus(JOB), /未确认/); assert.equal(f.calls.length, 1);
   });
 }
-for (const platform of ['ttlock', 'tuya', undefined]) {
-  test(`legacy provider keeps its original remote endpoint (${platform || 'legacy'})`, async () => {
-    const f = apiFixture(); await f.login(); f.handler(async () => ({ code: 0 }));
-    await f.api.unlockDevice({ deviceId: ID, platform });
-    assert.equal(f.calls[0].name, 'unlock');
-    assert.deepEqual(f.calls[0].data, { deviceId: ID, method: 'remote' });
-  });
-}
+test('ttlock unlock routes to the unlock function with deviceId and a server-owned requestId, never a client method', async () => {
+  const f = apiFixture(); await f.login(); f.handler(async () => ({ code: 0 }));
+  await f.api.unlockDevice({ deviceId: ID, platform: 'ttlock' });
+  assert.equal(f.calls.length, 1); assert.equal(f.calls[0].name, 'unlock');
+  assert.deepEqual(Object.keys(f.calls[0].data).sort(), ['deviceId', 'requestId']);
+  assert.equal(f.calls[0].data.deviceId, ID);
+  assert.match(f.calls[0].data.requestId, /^[A-Za-z0-9_-]{1,128}$/);
+});
+test('an unspecified legacy platform uses the same unlock route with deviceId and a server-owned requestId', async () => {
+  const f = apiFixture(); await f.login(); f.handler(async () => ({ code: 0 }));
+  await f.api.unlockDevice({ deviceId: ID });
+  assert.equal(f.calls.length, 1); assert.equal(f.calls[0].name, 'unlock');
+  assert.deepEqual(Object.keys(f.calls[0].data).sort(), ['deviceId', 'requestId']);
+  assert.equal(f.calls[0].data.deviceId, ID);
+  assert.match(f.calls[0].data.requestId, /^[A-Za-z0-9_-]{1,128}$/);
+});
+test('Tuya is out of scope and rejects before any cloud call', async () => {
+  const f = apiFixture(); await f.login(); f.handler(async () => ({ code: 0 }));
+  await assert.rejects(f.api.unlockDevice({ deviceId: ID, platform: 'tuya' }), /当前产品不支持该门锁平台/);
+  assert.equal(f.calls.length, 0);
+});
 test('platform records keep queued/unknown separate from accepted despite bogus success flags', async () => {
   const f = apiFixture(); await f.login();
   f.handler(async () => ({ code: 0, data: { records: ['queued','executing','unknown_no_retry','command_accepted','device_rejected'].map((status, i) =>

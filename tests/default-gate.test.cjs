@@ -21,6 +21,11 @@ test.after(context => {
 });
 
 const copy = value => structuredClone(value);
+const { createMemoryStore } = require('../cloudfunctions/unlock/lib/store');
+const { deviceTarget } = require('../cloudfunctions/unlock/lib/access-policy');
+const { createMain: unlockMain } = require('../cloudfunctions/unlock');
+const { createMain: devicesMain } = require('../cloudfunctions/getDevices');
+const { createProvider } = require('../cloudfunctions/unlock/lib/provider');
 function load(relative, imports = {}, globals = {}) {
   const filename = path.join(ROOT, relative);
   const module = { exports: {} };
@@ -282,78 +287,94 @@ test('real API still reads getDevices without inserting the preference and keeps
   assert.equal(f.calls.cloud.length, beforeUnlock);
 });
 
-function backendFixture() {
-  const state = {
-    openid: 'synthetic-openid-user',
-    users: [
-      { ...copy(USER), _openid: 'synthetic-openid-user' },
-      { ...copy(ADMIN), _openid: 'synthetic-openid-admin' },
-      { ...copy(NEW_USER), _openid: 'synthetic-openid-new-user' },
-    ],
-    devices: [
-      { _id: 'synthetic-public', deviceId: 'synthetic-public-door', deviceName: '合成公共门', houseId: 'public', sortOrder: 1 },
-      { _id: 'synthetic-bound', deviceId: 'synthetic-bound-door', deviceName: '合成房产门', houseId: 'synthetic-house', sortOrder: 2 },
-      { _id: 'synthetic-default', deviceId: DEFAULT_ID, deviceName: '栖山苑大门', houseId: 'synthetic-unbound-house', sortOrder: 3 },
-    ],
-  };
-  const calls = { fetch: 0, writes: 0, collections: [] };
-  const matches = (row, filter) => Object.entries(filter).every(([key, value]) => {
-    if (key === '$or') return value.some(branch => matches(row, branch));
-    if (value && Object.hasOwn(value, 'syntheticIn')) return value.syntheticIn.includes(row[key]);
-    return row[key] === value;
-  });
-  const db = {
-    command: { in: values => ({ syntheticIn: copy(values) }) },
-    collection(name) {
-      calls.collections.push(name);
-      assert.ok(['users', 'devices'].includes(name), 'Denied requests must not access token or log collections');
-      function query(filter = {}, ordering) {
-        return {
-          where: next => query(next, ordering),
-          orderBy: (field, direction) => query(filter, { field, direction }),
-          async get() {
-            const rows = state[name].filter(row => matches(row, filter)).map(copy);
-            if (ordering) rows.sort((a, b) => (a[ordering.field] - b[ordering.field]) * (ordering.direction === 'desc' ? -1 : 1));
-            return { data: rows };
-          },
-          add() { calls.writes++; throw new Error('UNEXPECTED_SYNTHETIC_WRITE'); },
-          doc() { return { update() { calls.writes++; throw new Error('UNEXPECTED_SYNTHETIC_WRITE'); } }; },
-        };
-      }
-      return query();
+function countingStore(raw, calls) {
+  return {
+    async get(collection, id) { calls.reads += 1; return raw.get(collection, id); },
+    async find(collection, filter, limit) { calls.reads += 1; return raw.find(collection, filter, limit); },
+    async put(collection, id, value) { calls.writes += 1; return raw.put(collection, id, value); },
+    async transaction(work) {
+      return raw.transaction(async tx => work({
+        async get(collection, id) { calls.reads += 1; return tx.get(collection, id); },
+        async put(collection, id, value) { calls.writes += 1; return tx.put(collection, id, value); },
+      }));
     },
   };
-  const cloud = { init() {}, database: () => db, getWXContext: () => ({ OPENID: state.openid }) };
-  const quietConsole = { error() {}, warn() {} };
-  const getDevices = load('cloudfunctions/getDevices/index.js', { 'wx-server-sdk': cloud }, { console: quietConsole }).main;
-  const unlock = load('cloudfunctions/unlock/index.js', {
-    'wx-server-sdk': cloud,
-    'node-fetch': async () => { calls.fetch++; throw new Error('UNEXPECTED_SYNTHETIC_DEVICE_REQUEST'); },
-    crypto: require('node:crypto'),
-  }, { console: quietConsole, URLSearchParams });
-  return { state, calls, getDevices, unlock: unlock.main };
 }
 
-test('real getDevices retains public/house/admin filtering and default display creates no backend permissions', async () => {
+function backendFixture() {
+  const state = { context: { OPENID: 'synthetic-openid-user', APPID: 'synthetic-app' }, now: 1000, ids: 0 };
+  const user = { _id: 'synthetic-user-doc', _openid: 'synthetic-openid-user', wechatAppId: 'synthetic-app', role: 'user', phone: '13000000000', phoneBoundAt: 10, houses: [] };
+  const admin = { _id: 'synthetic-admin-doc', _openid: 'synthetic-openid-admin', wechatAppId: 'synthetic-app', role: 'admin', phone: '13000000000', phoneBoundAt: 10, houses: [] };
+  const newcomer = { _id: 'synthetic-new-user-doc', _openid: 'synthetic-openid-new-user', wechatAppId: 'synthetic-app', role: 'user', phone: '13000000000', phoneBoundAt: 10, houses: [] };
+  const main = { _id: 'synthetic-public-doc', deviceId: 'synthetic-public-door', type: 'main', platform: 'hikvision', houseId: 'public', relayKey: 'relay', doorNo: 1, expectedModel: 'DS-K1T671BM', bindingRevision: 1, deviceName: '栖山苑大门' };
+  const unit = { _id: 'synthetic-bound-doc', deviceId: 'synthetic-bound-door', type: 'unit', platform: 'ttlock', houseId: 'synthetic-house', lockId: 102, gatewayId: 5, deviceName: '房产门', status: 'online' };
+  const other = { _id: 'synthetic-other-doc', deviceId: 'synthetic-other-door', type: 'unit', platform: 'ttlock', houseId: 'synthetic-other-house', lockId: 103, gatewayId: 5, deviceName: '他人房门' };
+  const unbound = { _id: 'synthetic-default-doc', deviceId: DEFAULT_ID, type: 'unit', platform: 'ttlock', houseId: 'synthetic-unbound-house', lockId: 104, gatewayId: 5, deviceName: '栖山苑大门' };
+  const seed = {
+    users: [user, admin, newcomer],
+    devices: [main, unit, other, unbound],
+    rooms: [
+      { _id: 'synthetic-house', houseId: 'synthetic-house', communityId: 'qsy', community: '栖山苑', roomNo: '1203' },
+      { _id: 'synthetic-other-house', houseId: 'synthetic-other-house', communityId: 'other', community: '合成其他项目', roomNo: '9999' },
+    ],
+    resident_leases: [
+      { _id: 'lease-1', userId: user._id, roomId: 'synthetic-house', houseId: 'synthetic-house', communityId: 'qsy', status: 'active', qualification: 'signed', revision: 1, validFrom: 500, validTo: 3000, contractId: 'contract-1', contractRevision: 1 },
+    ],
+    tenancy_contracts: [
+      { _id: 'contract-1', leaseId: 'lease-1', userId: user._id, roomId: 'synthetic-house', houseId: 'synthetic-house', communityId: 'qsy', status: 'confirmed', qualification: 'signed', revision: 1, validFrom: 500, validTo: 3000, signedAt: 400, evidenceRef: 'synthetic-contract-evidence' },
+    ],
+    resident_access_heads: [
+      { _id: user._id, userId: user._id, revision: 1, leaseIds: ['lease-1'] },
+      { _id: admin._id, userId: admin._id, revision: 1, leaseIds: [] },
+      { _id: newcomer._id, userId: newcomer._id, revision: 1, leaseIds: [] },
+    ],
+    resident_device_bindings: [
+      { _id: main._id, schemaVersion: 1, enabled: true, revision: 1, deviceDocId: main._id, deviceId: main.deviceId, scope: 'main', roomId: null, houseId: 'public', communityId: 'qsy', target: deviceTarget(main) },
+      { _id: unit._id, schemaVersion: 1, enabled: true, revision: 1, deviceDocId: unit._id, deviceId: unit.deviceId, scope: 'unit', roomId: 'synthetic-house', houseId: 'synthetic-house', communityId: 'qsy', target: deviceTarget(unit) },
+      { _id: other._id, schemaVersion: 1, enabled: true, revision: 1, deviceDocId: other._id, deviceId: other.deviceId, scope: 'unit', roomId: 'synthetic-other-house', houseId: 'synthetic-other-house', communityId: 'other', target: deviceTarget(other) },
+    ],
+    resident_access_config: [{ _id: 'main', revision: 1, enabled: true, remoteUnlockEnabled: true, passwordDispatchEnabled: true }],
+    door_command_config: [{ _id: 'main', revision: 1, enabled: true, dispatchEnabled: true }],
+    resident_face_config: [{ _id: 'main', enabled: true, dispatchEnabled: false }],
+    sys_config: [
+      { _id: 'cfg-1', key: 'ttlock_client_id', value: 'SYNTHETIC_CLIENT_ID' },
+      { _id: 'cfg-2', key: 'ttlock_client_secret', value: 'SYNTHETIC_CLIENT_SECRET' },
+      { _id: 'cfg-3', key: 'ttlock_username', value: 'SYNTHETIC_ACCOUNT' },
+      { _id: 'cfg-4', key: 'ttlock_password_md5', value: 'SYNTHETIC_PASSWORD_HASH' },
+    ],
+  };
+  const calls = { reads: 0, writes: 0, fetches: 0 };
+  const raw = createMemoryStore(seed);
+  const store = countingStore(raw, calls);
+  const cloud = { getWXContext: () => state.context };
+  const provider = createProvider({ store, now: () => state.now, fetch: async () => { calls.fetches += 1; throw new Error('UNEXPECTED_SYNTHETIC_DEVICE_REQUEST'); } });
+  const getDevices = devicesMain({ cloud, store, now: () => state.now });
+  const unlock = unlockMain({ cloud, store, provider, now: () => state.now, randomId: () => `command-${++state.ids}` });
+  return { state, calls, getDevices, unlock };
+}
+
+test('lease-authorized getDevices shows only own unit plus community gate, and unauthorized unlock performs no fetch or write', async () => {
   const f = backendFixture();
-  const before = copy({ users: f.state.users, devices: f.state.devices });
-  for (const [openid, expected] of [
-    ['synthetic-openid-user', ['synthetic-public-door', 'synthetic-bound-door']],
-    ['synthetic-openid-admin', ['synthetic-public-door', 'synthetic-bound-door', DEFAULT_ID]],
-    ['synthetic-openid-new-user', ['synthetic-public-door']],
-    ['synthetic-openid-without-user-record', ['synthetic-public-door']],
-  ]) {
-    f.state.openid = openid;
-    const result = await f.getDevices({ defaultGate: { name: '栖山苑大门', deviceId: DEFAULT_ID } });
-    assert.equal(result.code, 0);
-    assert.deepEqual(result.data.devices.map(device => device.deviceId), expected);
-  }
-  f.state.openid = 'synthetic-openid-user';
-  const denied = await f.unlock({ deviceId: DEFAULT_ID, defaultGate: { name: '栖山苑大门', deviceId: DEFAULT_ID } });
-  assert.equal(denied.code, 403);
-  f.state.openid = '';
-  assert.equal((await f.unlock({ deviceId: 'synthetic-public-door' })).code, 403);
-  assert.equal(f.calls.fetch, 0);
+  // A resident with a valid lease sees only their own unit and their community main gate,
+  // never another resident's device and never the unbound DEFAULT_ID. Discovery never writes.
+  const view = await f.getDevices({});
+  assert.equal(view.code, 0);
+  assert.deepEqual(view.data.devices.map(device => device.deviceId).sort(), ['synthetic-bound-door', 'synthetic-public-door']);
+  assert.ok(!view.data.devices.some(device => device.deviceId === DEFAULT_ID));
   assert.equal(f.calls.writes, 0);
-  assert.deepEqual({ users: f.state.users, devices: f.state.devices }, before);
+  // An admin without a valid lease does not bypass the lease: they see nothing.
+  f.state.context = { OPENID: 'synthetic-openid-admin', APPID: 'synthetic-app' };
+  const adminView = await f.getDevices({});
+  assert.equal(adminView.code, 0); assert.deepEqual(adminView.data.devices, []);
+  // Unlocking the unbound DEFAULT_ID is denied with no provider fetch and no write.
+  f.state.context = { OPENID: 'synthetic-openid-user', APPID: 'synthetic-app' };
+  const fetchesBefore = f.calls.fetches; const writesBefore = f.calls.writes;
+  const denied = await f.unlock({ deviceId: DEFAULT_ID, requestId: 'r' });
+  assert.notEqual(denied.code, 0);
+  assert.equal(f.calls.fetches, fetchesBefore); assert.equal(f.calls.writes, writesBefore);
+  // An empty identity is rejected before any database read.
+  const readsBefore = f.calls.reads;
+  f.state.context = { OPENID: '', APPID: 'synthetic-app' };
+  assert.notEqual((await f.getDevices({})).code, 0);
+  assert.equal(f.calls.reads, readsBefore);
 });

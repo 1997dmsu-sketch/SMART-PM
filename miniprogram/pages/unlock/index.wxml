@@ -23,6 +23,12 @@
       </view>
     </view>
 
+    <view wx:if="{{passwordDoors.length || faceGates.length}}" class="resident-actions">
+      <text class="record-caption">以下功能按服务端有效租期及设备绑定开放；上传人脸不是远程开门前置。</text>
+      <button wx:for="{{passwordDoors}}" wx:key="deviceId" data-id="{{item.deviceId}}" bindtap="manageLockPassword">{{item.name}} · 开锁密码</button>
+      <button wx:for="{{faceGates}}" wx:key="deviceId" data-id="{{item.deviceId}}" bindtap="enrollResidentFace">{{item.name}} · 本人人脸登记</button>
+    </view>
+
     <view class="section-heading recent-heading"><text>平台开门记录</text><button class="view-all" bindtap="showRecords">{{showAllRecords ? '收起记录' : '查看全部'}} ›</button></view>
     <text class="record-caption">仅显示本人在平台发起的开门请求，实际门锁状态需现场确认。</text>
     <view wx:if="{{recordsError}}" class="status-card">{{recordsError}}</view>

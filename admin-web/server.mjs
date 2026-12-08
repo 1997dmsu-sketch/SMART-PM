@@ -741,6 +741,7 @@ export async function createApp({
         ) {
           const data = await body(req);
           if (!["bind", "unbind"].includes(data.action)) fail("绑定操作无效");
+          if (mode === "live") fail("房产展示绑定不能授予或撤销门禁资格，请使用租约确认、撤销或结束流程", 409);
           const rooms = await store.list("rooms");
           if (
             typeof data.houseId !== "string" ||

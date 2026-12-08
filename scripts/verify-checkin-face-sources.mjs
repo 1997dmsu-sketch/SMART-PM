@@ -66,8 +66,24 @@ if (!Array.isArray(manifest?.files) || manifest.files.length === 0) {
 // ---------------------------------------------------------------------------
 // 2. 登记范围声明（C1：范围必须明确，范围外路径一律失败关闭）
 // ---------------------------------------------------------------------------
-const CLOUD_DIRS = ['cloudfunctions/checkinFaceTest', 'cloudfunctions/accountLogin', 'cloudfunctions/familyService', 'cloudfunctions/doorCommand'];
+const CLOUD_DIRS = ['cloudfunctions/checkinFaceTest', 'cloudfunctions/accountLogin', 'cloudfunctions/familyService', 'cloudfunctions/doorCommand',
+  'cloudfunctions/residentAccess', 'cloudfunctions/lockCredentials', 'cloudfunctions/residentFaceAccess',
+  // Legacy entry points retain their upstream provenance; their new local
+  // deployable helper closures are registered and checked here.
+  'cloudfunctions/unlock/lib', 'cloudfunctions/getDevices/lib',
+  'cloudfunctions/listLocks/lib'];
 const ALLOWED_LOCAL = [
+  'miniprogram/pages/lock-password/',
+  'miniprogram/pages/resident-face/',
+  'tools/resident-access/',
+  'tools/resident-face-access/',
+  'tests/support/resident-access-fixtures.cjs',
+  'tests/resident-access-model.test.cjs',
+  'tests/resident-access-journey.test.cjs',
+  'tests/resident-face-access.test.cjs',
+  'tests/resident-access-client.test.cjs',
+  'tests/resident-legacy-access.test.cjs',
+  'tests/lock-credentials.test.cjs',
   'package.json',
   'miniprogram/pages/checkin/',
   'miniprogram/pages/face-enroll/',

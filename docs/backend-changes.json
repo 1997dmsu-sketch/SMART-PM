@@ -21,18 +21,18 @@
   },
   "cloudfunctions/unlock/index.js": {
     "originalSha256": "9b4ca266b2472119d0765b8aa0624ad7955836805aadb34d95b601bd9cb707c0",
-    "sha256": "d55e6ccd1b0038e3591e8d294324458e261a4321465dc1dcaa79072ced6ef6b4",
-    "reason": "2026-11-25 安全修正：空 OPENID 不再进入测试模式放行，身份缺失一律拒绝；权限判定与开门逻辑不变。 2026-12-02 CORE-02/LOG-01: server-owned source/method/request identifier and audit facts; explicit successful HTTP and platform acceptance required, otherwise preserve unknown or rejection without retry; post-acceptance audit failure cannot rewrite acceptance. Existing role/house model and live platform signing are not revalidated."
+    "sha256": "09a493087b47eefb55a91c6f1e76cc041263b4d03d03e1910142e35bbb9da6e5",
+    "reason": "2026-11-25 安全修正：空 OPENID 不再进入测试模式放行，身份缺失一律拒绝；权限判定与开门逻辑不变。 2026-12-02 CORE-02/LOG-01: server-owned source/method/request identifier and audit facts; explicit successful HTTP and platform acceptance required, otherwise preserve unknown or rejection without retry; post-acceptance audit failure cannot rewrite acceptance. Existing role/house model and live platform signing are not revalidated. 2026-12-08: confirmed residency/lease/device authority; TTLock-only unit provider; legacy credential/provisioning/projection bypasses disabled. Offline candidate, no device verification."
   },
   "cloudfunctions/getLockKey/index.js": {
     "originalSha256": "7bba3a7bea597eb796455ba2b50b0227b39f6ba46734eaa09ac6c13c4ac77e40",
-    "sha256": "feb1a8e97096380b2b1bb83921dc096ecece3eb59c77c2d3a12454a81631f616",
-    "reason": "2026-11-25 安全修正：空 OPENID 不再放行且移除 test_user 身份回退，身份缺失一律拒绝；其余逻辑不变。"
+    "sha256": "9160e6f323c814edb943e5f98088c61c6973c0ff5cbb1872dd286b9bb1b8039e",
+    "reason": "2026-11-25 安全修正：空 OPENID 不再放行且移除 test_user 身份回退，身份缺失一律拒绝；其余逻辑不变。 2026-12-08: confirmed residency/lease/device authority; TTLock-only unit provider; legacy credential/provisioning/projection bypasses disabled. Offline candidate, no device verification."
   },
   "cloudfunctions/houseAdmin/index.js": {
     "originalSha256": "bd57841811110501d7b0cebebf32db7cfd1e0415f51f6fe2c52de0f5377c96a7",
-    "sha256": "13f135f4b8e57f620a3a9ea4f06aee07f6ece609f9f885e538eecfae71e4d930",
-    "reason": "2026-11-25 对齐管理端人工绑定：bind/unbind 写入 housesManaged:true；bind 校验 houseId 存在于 rooms（新绑定必须选存在的房号）。"
+    "sha256": "2af0a1cfa3bfe473ce8758b127770d3c895ab697fdfbe51fe4e06512deed04ba",
+    "reason": "2026-11-25 对齐管理端人工绑定：bind/unbind 写入 housesManaged:true；bind 校验 houseId 存在于 rooms（新绑定必须选存在的房号）。 2026-12-08: confirmed residency/lease/device authority; TTLock-only unit provider; legacy credential/provisioning/projection bypasses disabled. Offline candidate, no device verification."
   },
   "cloudfunctions/login/config.json": {
     "originalSha256": "ca3664cc370f406d81b3d260e643ac226b52d2322ca8df6346b6476796bf6fc8",
@@ -41,12 +41,47 @@
   },
   "cloudfunctions/getDevices/index.js": {
     "originalSha256": "20f50a1e83a383ea56705131fa00cb7fc2da5c6a021910a9a31fe4ac12e4bb20",
-    "sha256": "9c9482d3fb9db4dc2f68e3a44bbf4c0f5fdb0459418421ab6a26c5b3c9e8a210",
-    "reason": "2026-12-02 LOCK-01: existing server-side users.houses/device permission model retained; display actual uniquely bound room metadata, never invent a room or map deviceKey to deviceId. No live device validation. 2026-12-02: expose allowlisted server-owned provider DTO for direct trusted-WX doorCommand routing; no permission grant."
+    "sha256": "c6e8d895e43d2eda990ce5acc0ec3964a09cc3d3a1018fc13b7deb2195eb9972",
+    "reason": "2026-12-02 LOCK-01: existing server-side users.houses/device permission model retained; display actual uniquely bound room metadata, never invent a room or map deviceKey to deviceId. No live device validation. 2026-12-02: expose allowlisted server-owned provider DTO for direct trusted-WX doorCommand routing; no permission grant. 2026-12-08: confirmed residency/lease/device authority; TTLock-only unit provider; legacy credential/provisioning/projection bypasses disabled. Offline candidate, no device verification."
   },
   "cloudfunctions/unlockRecords/index.js": {
     "originalSha256": "98b0acde7f7414904180bce869ebb45c402be3ade3a3f52a5c51b7582f8dc507",
     "sha256": "8a83d1d95e3cce5a14d2e110bed825a51b676e67f891a2fcb2171ec79b847698",
     "reason": "2026-12-02 LOG-01: query only current OPENID platform remote records, preserve unconfirmed result as null/result_unknown, return masked presentation without raw platform errors. No backfill of old records. 2026-12-02: preserve queued/executing/accepted/rejected/unknown command record states; no physical-open proof."
+  },
+  "cloudfunctions/addTuyaDevice/index.js": {
+    "originalSha256": "07bc9460e1e8a31b87206ab9d14efe69b4afc15c49390f4174caefe0029271ac",
+    "sha256": "ef412866c7f1d95fb279aac738464bc0a5c0a88ed895f0683870facc5ebb23b5",
+    "reason": "2026-12-08: confirmed residency/lease/device authority; TTLock-only unit provider; legacy credential/provisioning/projection bypasses disabled. Offline candidate, no device verification."
+  },
+  "cloudfunctions/dbInit/index.js": {
+    "originalSha256": "a9c7c1a879425f0959da36e282d17be391c1a5f0973ce17ee9a08f075a00319c",
+    "sha256": "a1c9871d79ee4a8210b7b371e97c2807cbe9d62f212a06f65b31b134d699638e",
+    "reason": "2026-12-08: confirmed residency/lease/device authority; TTLock-only unit provider; legacy credential/provisioning/projection bypasses disabled. Offline candidate, no device verification."
+  },
+  "cloudfunctions/getTuyaDynamicPassword/index.js": {
+    "originalSha256": "fc390816b9ada26c0e1ed5ef24c30c63b6c1f41af7c8af1e22c85e36dd90de4b",
+    "sha256": "dc7528ff6b63b4891bbec9585de1f37ae07d73ab6cc8c153e004c51f2ce98483",
+    "reason": "2026-12-08: confirmed residency/lease/device authority; TTLock-only unit provider; legacy credential/provisioning/projection bypasses disabled. Offline candidate, no device verification."
+  },
+  "cloudfunctions/listLocks/index.js": {
+    "originalSha256": "61b1ee611bfe6fd4d67d98a363d27796269da3695cc8440ceb8858c543a55e5e",
+    "sha256": "a4ad5040279884ed1c3f46dd2deeef4fa1ce04e3a13e98aadd442ebd557f6c74",
+    "reason": "2026-12-08: confirmed residency/lease/device authority; TTLock-only unit provider; legacy credential/provisioning/projection bypasses disabled. Offline candidate, no device verification."
+  },
+  "cloudfunctions/listTuyaDevices/index.js": {
+    "originalSha256": "3b3553b7b46197793c5d315ccb104ff5c7b071c14f5cd854a3d5624cc93700c2",
+    "sha256": "a69555d6602ceff6becc11c0c724586203a65b7c077e556c24858d88157e158b",
+    "reason": "2026-12-08: confirmed residency/lease/device authority; TTLock-only unit provider; legacy credential/provisioning/projection bypasses disabled. Offline candidate, no device verification."
+  },
+  "cloudfunctions/openTuyaLock/index.js": {
+    "originalSha256": "2e68eb4043062b6cf153ce74be623194a1563c241465a7bbc6b2c7c029f4d519",
+    "sha256": "2caa55feba28dfaf343b9b7a2b2218ca4fe6cbc6f24a77d314a881769122ee25",
+    "reason": "2026-12-08: confirmed residency/lease/device authority; TTLock-only unit provider; legacy credential/provisioning/projection bypasses disabled. Offline candidate, no device verification."
+  },
+  "cloudfunctions/syncDevices/index.js": {
+    "originalSha256": "69536fdd8334f7c0b4cdba987e40bafc5c9550711d7bce9aab02ba6e431fb5e9",
+    "sha256": "da8fcf6b7820744f729c6570af5277a79f84b6661d651bf255d3c08314dd671b",
+    "reason": "2026-12-08: confirmed residency/lease/device authority; TTLock-only unit provider; legacy credential/provisioning/projection bypasses disabled. Offline candidate, no device verification."
   }
 }

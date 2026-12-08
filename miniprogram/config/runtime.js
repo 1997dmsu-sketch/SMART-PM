@@ -1,6 +1,7 @@
 // Confirmed existing WeChat environment for backend integration.
 // Real device commands remain disabled until authorization/hardware validation.
-module.exports = {
+// 门锁联调可临时覆盖本配置：见 miniprogram/config/runtime.local.js（git-ignored，不提交）。
+const base = {
   mode: 'live',
   cloudEnv: 'cloud1-d6gs08jbb8aa7a138',
   allowDeviceOperations: false,
@@ -14,3 +15,9 @@ module.exports = {
   // This preference never grants access or adds an entry to the authorized list.
   defaultGate: { name: '栖山苑大门', deviceId: '' }
 };
+
+// 本地联调覆盖：不存在时忽略。仅用于门锁联调临时开启，不提交、不进仓库。
+let local = {};
+try { local = require('./runtime.local.js') || {}; } catch (_) {}
+
+module.exports = Object.assign({}, base, local);

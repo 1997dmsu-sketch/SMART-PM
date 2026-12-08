@@ -765,7 +765,7 @@
     },
     {
       "path": "miniprogram/config/runtime.js",
-      "sha256": "220236d733c59acae4a5ce242413e8e9f5b430c7410efa63c49d0e4231f10b59",
+      "sha256": "41b520874c1bb3f329e1bb72858130ab6a7ba81e8a601ebd8fc56a7f46e4f292",
       "purpose": "小程序运行时配置（allowDeviceOperations:false 等门禁）；api.js 的本地导入闭包对象，随闭包登记。",
       "baselineSha256": null
     },

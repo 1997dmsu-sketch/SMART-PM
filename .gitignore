@@ -16,3 +16,7 @@ admin-web/test-results/
 tools/checkin-face-worker/*.local.json
 tools/checkin-face-worker/.data/
 tools/checkin-face-worker/.cache/
+
+# 本地门锁联调覆盖（临时开启远程设备操作，不提交）。
+miniprogram/config/runtime.local.js
+

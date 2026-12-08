@@ -1,0 +1,142 @@
+import { TextDecoder } from 'node:util';
+
+// Device Gateway REST ordinary-open provider (abstraction).
+//
+// The target gate (栖山苑大门 / QSYGate01) is an ISUP 5.0 device reached through
+// a Device Gateway, NOT a direct ISAPI device. The gateway's actual REST open
+// contract — request path, body, door-number field, and business acceptance
+// fields — is site-specific and is NOT yet retrieved from the original
+// deployment/open session. This module therefore NEVER guesses that contract:
+// `buildRequest` and `parseAcceptance` are injected by the site integration.
+//
+// Three distinct facts are recorded separately and never conflated:
+//   1. httpStatus             transport   — the HTTP request reached the gateway.
+//   2. gatewayAccepted        business    — the gateway acknowledged the command
+//                                           (true = accepted, false = rejected,
+//                                           null/undefined = unconfirmed).
+//   3. physicalReleaseVerified physical   — the door actually released. Always
+//                                           false here; verified only on site.
+// An HTTP 200 never implies gateway acceptance, and gateway acceptance never
+// implies physical release.
+
+const CLOSE_TIMEOUT_MS = 50;
+
+function configurationError() {
+  const error = new Error('Invalid Hikvision gateway ordinary-open configuration.');
+  error.code = 'HIKVISION_GATEWAY_CONFIGURATION';
+  return error;
+}
+
+function validDoorNo(value) { return Number.isSafeInteger(value) && value >= 1 && value <= 65535; }
+function validModel(value) {
+  return typeof value === 'string' && value.length > 0 && value.length <= 128
+    && value.trim() === value && !/[\x00-\x1f\x7f]/.test(value);
+}
+
+function isPlainRequest(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  return typeof value.method === 'string' && typeof value.path === 'string'
+    && (value.body === undefined || Buffer.isBuffer(value.body) || typeof value.body === 'string');
+}
+
+function matchesJob(job, doorNo, expectedModel) {
+  try {
+    return Boolean(job && typeof job === 'object' && !Array.isArray(job)
+      && job.action === 'ordinary-open' && job.doorNo === doorNo && job.expectedModel === expectedModel);
+  } catch { return false; }
+}
+
+function classify(httpStatus, gatewayAccepted) {
+  const transportOk = httpStatus !== null && httpStatus >= 200 && httpStatus < 300;
+  if (!transportOk) return 'UNKNOWN_NO_RETRY';
+  if (gatewayAccepted === true) return 'DEVICE_ACCEPTED';
+  if (gatewayAccepted === false) return 'REJECTED';
+  return 'UNKNOWN_NO_RETRY';
+}
+
+function reasonFor(outcome, gatewayAccepted) {
+  if (outcome === 'DEVICE_ACCEPTED') return 'GATEWAY_ACCEPTED';
+  if (outcome === 'REJECTED') return 'GATEWAY_REJECTED';
+  if (gatewayAccepted === null || gatewayAccepted === undefined) return 'GATEWAY_RESPONSE_UNCONFIRMED';
+  return 'GATEWAY_RESPONSE_UNCONFIRMED';
+}
+
+function outcome(httpStatus, gatewayAccepted) {
+  const state = classify(httpStatus, gatewayAccepted);
+  return {
+    outcome: state,
+    reason: reasonFor(state, gatewayAccepted),
+    httpStatus,
+    gatewayAccepted: gatewayAccepted === true || gatewayAccepted === false ? gatewayAccepted : null,
+    physicalReleaseVerified: false,
+  };
+}
+
+async function closeOnce(client, closeMethod) {
+  let timer;
+  try {
+    await Promise.race([
+      Promise.resolve(Reflect.apply(closeMethod, client, [])),
+      new Promise((_resolve, reject) => { timer = setTimeout(() => reject(new Error('close timeout')), CLOSE_TIMEOUT_MS); }),
+    ]);
+    return 'OK';
+  } catch { return 'FAILED'; }
+  finally { clearTimeout(timer); }
+}
+
+/**
+ * Device Gateway REST ordinary-open provider. The open contract is injected:
+ *   buildRequest(doorNo)  -> { method, path, body?, contentType? }  (site contract)
+ *   parseAcceptance(resp) -> true | false | null                    (site contract)
+ * No path, command code or success code is hardcoded or guessed here.
+ */
+export function createGatewayOpenProvider({ client, buildRequest, parseAcceptance, doorNo, expectedModel } = {}) {
+  let requestMethod, closeMethod;
+  try {
+    if (!validDoorNo(doorNo) || !validModel(expectedModel) || !client || typeof client !== 'object'
+      || typeof buildRequest !== 'function' || typeof parseAcceptance !== 'function') throw configurationError();
+    requestMethod = client.request; closeMethod = client.close;
+    if (typeof requestMethod !== 'function' || typeof closeMethod !== 'function') throw configurationError();
+  } catch { throw configurationError(); }
+
+  let consumed = false;
+  return Object.freeze({
+    async execute(job) {
+      if (consumed) return { ...outcome(null, null), outcome: 'REPLAY', reason: 'ALREADY_CONSUMED', cleanupStatus: 'NOT_REQUIRED' };
+      consumed = true;
+      let result;
+      try {
+        if (!matchesJob(job, doorNo, expectedModel)) {
+          result = { ...outcome(null, null), outcome: 'REJECTED', reason: 'INVALID_JOB' };
+        } else {
+          const request = buildRequest(doorNo);
+          if (!isPlainRequest(request)) {
+            result = { ...outcome(null, null), reason: 'INVALID_GATEWAY_REQUEST' };
+          } else {
+            const response = await Reflect.apply(requestMethod, client, [request]);
+            const httpStatus = Number.isInteger(response?.status) && response.status >= 100 && response.status <= 599 ? response.status : null;
+            // Gateway acceptance is only meaningful on a transport success (HTTP 2xx).
+            // A non-2xx response is transport-level: acceptance stays unknown.
+            const accepted = (httpStatus !== null && httpStatus >= 200 && httpStatus < 300)
+              ? parseAcceptance(response) : null;
+            result = outcome(httpStatus, accepted);
+          }
+        }
+      } catch {
+        result = { ...outcome(null, null), reason: 'TRANSPORT_OR_PROTOCOL_ERROR' };
+      }
+      const cleanupStatus = await closeOnce(client, closeMethod);
+      return { ...result, cleanupStatus };
+    },
+  });
+}
+
+/** Explicit future local factory; no CLI, cloud job, TLS bypass or automatic execution. */
+export function createPinnedGatewayOpenProvider(connection, { doorNo, expectedModel, buildRequest, parseAcceptance } = {}) {
+  if (!validDoorNo(doorNo) || !validModel(expectedModel)
+    || typeof buildRequest !== 'function' || typeof parseAcceptance !== 'function') throw configurationError();
+  // Import stays lazy so synthetic tests can inject a fake client without loading
+  // the real HTTPS/Digest client module.
+  return import('./hikvision-client.mjs').then(({ HikvisionClient }) =>
+    createGatewayOpenProvider({ client: new HikvisionClient(connection), buildRequest, parseAcceptance, doorNo, expectedModel }));
+}

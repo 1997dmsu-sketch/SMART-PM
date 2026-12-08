@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGatewayOpenProvider } from '../lib/hikvision-gateway-open.mjs';
+import { createGatewayOpenProvider, buildGatewayOrdinaryOpenRequest, parseGatewayOrdinaryAcceptance, createOfficialGatewayOpenProvider } from '../lib/hikvision-gateway-open.mjs';
 
 const doorNo = 1;
 const expectedModel = 'DS-K1T671BM';
@@ -84,4 +84,50 @@ test('transport errors are recorded without leaking details', async () => {
   assert.equal(result.outcome, 'UNKNOWN_NO_RETRY');
   assert.equal(result.reason, 'TRANSPORT_OR_PROTOCOL_ERROR');
   assert.doesNotMatch(JSON.stringify(result), /secret gateway detail/);
+});
+
+// ---- Official Device Gateway contract (retrieved 2026-12-08) ----
+
+const DEV_INDEX = 'D31B2485-32A0-424D-8ED0-47F1602E6904';
+
+test('official request contract: PUT + JSON body + devIndex query', () => {
+  const req = buildGatewayOrdinaryOpenRequest({ doorNo: 1, devIndex: DEV_INDEX });
+  assert.equal(req.method, 'PUT');
+  assert.equal(req.path, `/ISAPI/AccessControl/RemoteControl/door/1?format=json&devIndex=${DEV_INDEX}`);
+  assert.equal(req.contentType, 'application/json');
+  assert.equal(req.body.toString('utf8'), '{"RemoteControlDoor":{"cmd":"open"}}');
+  assert.throws(() => buildGatewayOrdinaryOpenRequest({ doorNo: 0, devIndex: DEV_INDEX }), { code: 'HIKVISION_GATEWAY_CONFIGURATION' });
+  assert.throws(() => buildGatewayOrdinaryOpenRequest({ doorNo: 1, devIndex: 'not-a-uuid' }), { code: 'HIKVISION_GATEWAY_CONFIGURATION' });
+});
+
+test('official acceptance distinguishes ok from riskPassword under StatusCode=1', () => {
+  const ok = parseGatewayOrdinaryAcceptance({ body: Buffer.from(JSON.stringify({ statusCode: 1, statusString: 'OK', subStatusCode: 'ok' })) });
+  assert.equal(ok, true);
+  // The historical R6/R7 predicate (statusCode===1 only) reported accepted here;
+  // the fixed parser must reject riskPassword (a StatusCode=1 failure).
+  const risk = parseGatewayOrdinaryAcceptance({ body: Buffer.from(JSON.stringify({ statusCode: 1, statusString: 'risk password', subStatusCode: 'riskPassword', errorCode: 268435458 })) });
+  assert.equal(risk, false);
+});
+
+test('official acceptance rejects other status codes and stays unknown otherwise', () => {
+  assert.equal(parseGatewayOrdinaryAcceptance({ body: Buffer.from(JSON.stringify({ statusCode: 2, statusString: 'busy', subStatusCode: 'busy' })) }), false);
+  assert.equal(parseGatewayOrdinaryAcceptance({ body: Buffer.from(JSON.stringify({ statusCode: 1, statusString: '', subStatusCode: 'unrecognized' })) }), null);
+  assert.equal(parseGatewayOrdinaryAcceptance({ body: Buffer.from('not-json') }), null);
+  assert.equal(parseGatewayOrdinaryAcceptance({ body: Buffer.alloc(0) }), null);
+  assert.equal(parseGatewayOrdinaryAcceptance({ body: Buffer.from(JSON.stringify({ statusCode: '1', subStatusCode: 'ok' })) }), null);
+});
+
+test('official provider wires the contract and records the three levels separately', async () => {
+  const calls = [];
+  const p = createOfficialGatewayOpenProvider({
+    client: fakeClient(async (req) => { calls.push(req); return { status: 200, body: Buffer.from(JSON.stringify({ statusCode: 1, statusString: 'OK', subStatusCode: 'ok' })) }; }),
+    doorNo: 1, expectedModel, devIndex: DEV_INDEX,
+  });
+  const result = await p.execute(job);
+  assert.equal(result.outcome, 'DEVICE_ACCEPTED');
+  assert.equal(result.httpStatus, 200);
+  assert.equal(result.gatewayAccepted, true);
+  assert.equal(result.physicalReleaseVerified, false);
+  assert.equal(calls[0].path, `/ISAPI/AccessControl/RemoteControl/door/1?format=json&devIndex=${DEV_INDEX}`);
+  assert.equal(calls[0].body.toString('utf8'), '{"RemoteControlDoor":{"cmd":"open"}}');
 });

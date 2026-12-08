@@ -3,11 +3,11 @@ import { TextDecoder } from 'node:util';
 // Device Gateway REST ordinary-open provider (abstraction).
 //
 // The target gate (栖山苑大门 / QSYGate01) is an ISUP 5.0 device reached through
-// a Device Gateway, NOT a direct ISAPI device. The gateway's actual REST open
-// contract — request path, body, door-number field, and business acceptance
-// fields — is site-specific and is NOT yet retrieved from the original
-// deployment/open session. This module therefore NEVER guesses that contract:
-// `buildRequest` and `parseAcceptance` are injected by the site integration.
+// a Device Gateway, NOT a direct ISAPI device. The gateway's REST open contract
+// was retrieved on 2026-12-08 and is implemented as the concrete functions below
+// (buildGatewayOrdinaryOpenRequest / parseGatewayOrdinaryAcceptance). The generic
+// provider here stays injectable (buildRequest / parseAcceptance) so synthetic
+// tests never need the real HTTPS/Digest client, and never guesses a contract.
 //
 // Three distinct facts are recorded separately and never conflated:
 //   1. httpStatus             transport   — the HTTP request reached the gateway.
@@ -139,4 +139,56 @@ export function createPinnedGatewayOpenProvider(connection, { doorNo, expectedMo
   // the real HTTPS/Digest client module.
   return import('./hikvision-client.mjs').then(({ HikvisionClient }) =>
     createGatewayOpenProvider({ client: new HikvisionClient(connection), buildRequest, parseAcceptance, doorNo, expectedModel }));
+}
+
+// ---------------------------------------------------------------------------
+// Official Device Gateway ordinary-open contract (retrieved 2026-12-08 from the
+// Hik Device Gateway API guide V1.8.1; see gateway-contract-materials).
+//
+//   Request : PUT /ISAPI/AccessControl/RemoteControl/door/<doorNo>?format=json&devIndex=<devIndex>
+//             body {"RemoteControlDoor":{"cmd":"open"}}  (JSON, not direct-device XML)
+//             headers Accept/Content-Type: application/json
+//   Response: JSON root { statusCode:int, statusString:string, subStatusCode:string, errorCode?, errorMsg? }
+//
+// StatusCode=1 has TWO sub-status codes: "ok" (0x1, completed) and "riskPassword"
+// (0x10000002, failed). The historical R6/R7 predicate (statusCode===1 only) could
+// NOT distinguish these; acceptance therefore REQUIRES statusCode===1 AND
+// subStatusCode==="ok". Neither HTTP 200 alone nor statusCode===1 alone suffices,
+// and neither proves physical release/relock.
+// ---------------------------------------------------------------------------
+
+const DEV_INDEX = /^[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$/;
+
+export function buildGatewayOrdinaryOpenRequest({ doorNo, devIndex }) {
+  if (!validDoorNo(doorNo) || typeof devIndex !== 'string' || !DEV_INDEX.test(devIndex)) throw configurationError();
+  return {
+    method: 'PUT',
+    path: `/ISAPI/AccessControl/RemoteControl/door/${doorNo}?format=json&devIndex=${devIndex}`,
+    body: Buffer.from(JSON.stringify({ RemoteControlDoor: { cmd: 'open' } }), 'utf8'),
+    contentType: 'application/json',
+  };
+}
+
+export function parseGatewayOrdinaryAcceptance(response) {
+  try {
+    if (!response || !Buffer.isBuffer(response.body) || response.body.length === 0 || response.body.length > 65536) return null;
+    const body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(response.body));
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+    const statusCode = body.statusCode;
+    if (!Number.isInteger(statusCode)) return null;
+    if (statusCode === 1 && body.subStatusCode === 'ok') return true;
+    if (statusCode === 1 && body.subStatusCode === 'riskPassword') return false;
+    if (statusCode !== 1) return false; // StatusCode 2-7 are device busy/error/invalid ...
+    return null; // statusCode 1 with an unrecognised subStatusCode
+  } catch { return null; }
+}
+
+/** Official-contract provider: injects the retrieved request/response contract. */
+export function createOfficialGatewayOpenProvider({ client, doorNo, expectedModel, devIndex } = {}) {
+  if (typeof devIndex !== 'string' || !DEV_INDEX.test(devIndex)) throw configurationError();
+  return createGatewayOpenProvider({
+    client, doorNo, expectedModel,
+    buildRequest: (no) => buildGatewayOrdinaryOpenRequest({ doorNo: no, devIndex }),
+    parseAcceptance: parseGatewayOrdinaryAcceptance,
+  });
 }

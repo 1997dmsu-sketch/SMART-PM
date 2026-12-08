@@ -95,6 +95,8 @@ export function createControlledDoorCommand({ binding, provider, readCurrentBind
     if (Number.isSafeInteger(status) && status >= 100 && status <= 599) clean.httpStatus = status;
     const deviceStatus = own(result, 'deviceStatusCode');
     if (Number.isSafeInteger(deviceStatus) && deviceStatus >= 0 && deviceStatus <= 9999) clean.deviceStatusCode = deviceStatus;
+    const subStatus = own(result, 'subStatusCode');
+    if (typeof subStatus === 'string' && subStatus.length > 0 && subStatus.length <= 128 && !/[\x00-\x1f\x7f]/.test(subStatus)) clean.subStatusCode = subStatus;
     const cleanup = own(result, 'cleanupStatus');
     if (cleanup === 'OK' || cleanup === 'FAILED') clean.cleanupStatus = cleanup;
     return Object.freeze(clean);

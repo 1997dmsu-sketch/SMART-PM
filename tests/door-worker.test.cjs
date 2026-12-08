@@ -269,7 +269,7 @@ function configurationFixture() {
   const directory = fs.mkdtempSync(path.join(process.env.DOOR_JOURNAL_FIXTURE_ROOT || os.tmpdir(), 'synthetic-worker-config-'));
   const configPath = path.join(directory, 'synthetic.local.json');
   const file = { relayKey: 'synthetic-open-relay', cloud: { envId: 'synthetic-environment', functionName: 'doorCommand' }, binding: binding(),
-    device: { origin: 'https://synthetic.invalid', certificatePath: 'synthetic-public.pem', developmentTls: false }, journalDirectory: 'synthetic-journal' };
+    device: { origin: 'https://synthetic.invalid', certificatePath: 'synthetic-public.pem', developmentTls: false, devIndex: 'D31B2485-32A0-424D-8ED0-47F1602E6904' }, journalDirectory: 'synthetic-journal' };
   const env = { DOOR_COMMAND_RELAY_TOKEN: TOKEN, DOOR_DEVICE_USERNAME: 'synthetic-user', DOOR_DEVICE_PASSWORD: 'SYNTHETIC_DEVICE_PASSWORD',
     TENCENTCLOUD_SECRETID: 'SYNTHETIC_CLOUD_ID', TENCENTCLOUD_SECRETKEY: 'SYNTHETIC_CLOUD_KEY' };
   fs.writeFileSync(configPath, JSON.stringify(file)); fs.writeFileSync(path.join(directory, 'synthetic-public.pem'), syntheticCertificate);

@@ -55,6 +55,11 @@ export function safeResult(value) {
       if (!Number.isSafeInteger(deviceStatus) || deviceStatus < 0 || deviceStatus > 9999) return null;
       result.deviceStatusCode = deviceStatus;
     }
+    const subStatus = own(value, 'subStatusCode');
+    if (subStatus !== undefined && subStatus !== null) {
+      if (typeof subStatus !== 'string' || subStatus.length < 1 || subStatus.length > 128 || /[\x00-\x1f\x7f]/.test(subStatus)) return null;
+      result.subStatusCode = subStatus;
+    }
     const cleanup = own(value, 'cleanupStatus');
     if (cleanup === 'OK' || cleanup === 'FAILED') result.cleanupStatus = cleanup;
     return Object.freeze(result);

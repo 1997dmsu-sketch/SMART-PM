@@ -16,13 +16,13 @@ const { createMain } = require('../cloudfunctions/doorCommand');
 const { createMemoryStore, } = require('../cloudfunctions/doorCommand/lib/store');
 const { COLLECTIONS } = require('../cloudfunctions/doorCommand/lib/service');
 const { sha256 } = require('../cloudfunctions/doorCommand/lib/context');
-let runDoorWorkerOnce, createDoorCloudClient, createDoorJournal, createHikvisionDoorProvider;
+let runDoorWorkerOnce, createDoorCloudClient, createDoorJournal, createGatewayOpenProvider, buildGatewayOrdinaryOpenRequest, parseGatewayOrdinaryAcceptance;
 test.before(async () => {
   const load = file => import(pathToFileURL(path.resolve(__dirname, '..', file)).href);
   ({ runDoorWorkerOnce } = await load('tools/door-command-worker/worker-runtime.mjs'));
   ({ createDoorCloudClient } = await load('tools/door-command-worker/cloud-client.mjs'));
   ({ createDoorJournal } = await load('tools/door-command-worker/journal.mjs'));
-  ({ createHikvisionDoorProvider } = await load('admin-web/lib/hikvision-door-open.mjs'));
+  ({ createGatewayOpenProvider, buildGatewayOrdinaryOpenRequest, parseGatewayOrdinaryAcceptance } = await load('admin-web/lib/hikvision-gateway-open.mjs'));
   guard.assertNoViolations(baseline, 'integrated cloud/worker/provider imports');
 });
 test.after(() => guard.assertNoViolations(baseline, 'integrated synthetic cloud and fake device only'));
@@ -71,11 +71,13 @@ function fixture({ bindingRevision = 1 } = {}) {
   const providerFactory = job => {
     calls.factories++;
     assert.equal(journal.read(job).status, 'UNKNOWN', 'permanent SEND_STARTED exists before provider construction');
-    return createHikvisionDoorProvider({ doorNo: job.doorNo, expectedModel: job.expectedModel,
+    return createGatewayOpenProvider({ doorNo: job.doorNo, expectedModel: job.expectedModel,
+      buildRequest: (no) => buildGatewayOrdinaryOpenRequest({ doorNo: no, devIndex: 'D31B2485-32A0-424D-8ED0-47F1602E6904' }),
+      parseAcceptance: parseGatewayOrdinaryAcceptance,
       client: { async request(request) {
         calls.device.push({ method: request.method, path: request.path, body: request.body.toString('utf8') });
         if (state.failDevice) throw Error('SYNTHETIC_DEVICE_RESULT_UNCONFIRMED');
-        return { status: 200, body: Buffer.from('<ResponseStatus><statusCode>1</statusCode><statusString>OK</statusString></ResponseStatus>') };
+        return { status: 200, body: Buffer.from(JSON.stringify({ statusCode: 1, statusString: 'OK', subStatusCode: 'ok' })) };
       }, close() {} } });
   };
   const run = (changes = {}) => runDoorWorkerOnce({ authorization: 'EXECUTE_ONE_ISSUED_COMMAND', binding, cloud,
@@ -88,8 +90,8 @@ test('queued request traverses actual service, client, worker, adapter, journal 
   const result = await f.run(); assert.equal(result.exitCode, 0); assert.equal(result.outcome, 'COMMAND_ACCEPTED');
   assert.equal(result.physicalStateVerified, false); assert.equal(result.retryAllowed, false);
   assert.equal(f.calls.device.length, 1); assert.equal(f.calls.device[0].method, 'PUT');
-  assert.equal(f.calls.device[0].path, '/ISAPI/AccessControl/RemoteControl/door/1');
-  assert.match(f.calls.device[0].body, /<cmd>open<\/cmd>/); assert.equal(f.calls.factories, 1);
+  assert.equal(f.calls.device[0].path, '/ISAPI/AccessControl/RemoteControl/door/1?format=json&devIndex=D31B2485-32A0-424D-8ED0-47F1602E6904');
+  assert.equal(f.calls.device[0].body, '{"RemoteControlDoor":{"cmd":"open"}}'); assert.equal(f.calls.factories, 1);
   const final = await f.main({ action: 'getStatus', commandId: queued.data.commandId });
   assert.equal(final.data.status, 'COMMAND_ACCEPTED'); assert.equal(final.data.physicalStateVerified, false);
   const audit = await f.store.find(COLLECTIONS.audit, {});

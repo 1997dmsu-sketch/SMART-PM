@@ -243,13 +243,13 @@
     },
     {
       "path": "cloudfunctions/doorCommand/lib/context.js",
-      "sha256": "766c2d43073d589582b238bb4916779e6531ec533f6b6b2d25c94d5482ff14b6",
+      "sha256": "1a4bcadbfca972f2b4c8d36f1602040d4a92c2b4510ccf7dd8d171730e67e1bb",
       "baselineSha256": null,
       "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate."
     },
     {
       "path": "cloudfunctions/doorCommand/lib/service.js",
-      "sha256": "e8a3c818f914899f274abed12f28c98ec00eb271ff97b6bb07baaf7fa93fb2b4",
+      "sha256": "8d60b26981bac7aee4816d7a2dcef1158d4fbd41602117bfd3cef96998032f48",
       "baselineSha256": null,
       "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate."
     },
@@ -1161,7 +1161,7 @@
     },
     {
       "path": "tests/door-cloud.test.cjs",
-      "sha256": "827f3ab1ca91395f0da2d8a0552a5a1ac61f895664c9e068fbed9f0981916d67",
+      "sha256": "f5a818ac516cadaaaa3c879b78d512eb40d7bf76e6b9474caa755e625789064d",
       "baselineSha256": null,
       "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate."
     },
@@ -1173,13 +1173,13 @@
     },
     {
       "path": "tests/door-relay-integration.test.cjs",
-      "sha256": "51389b428cdca43e3f4b88456571a4f59b5f2e0efdd86bf4a21a9c337015d0ae",
+      "sha256": "1bca5413186176e680046c9b6b86fd5a452c576728b5605b335234c4091d22f2",
       "baselineSha256": null,
       "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate."
     },
     {
       "path": "tests/door-worker.test.cjs",
-      "sha256": "aa920902bf9cf70784195e2713ea0ed616d807aa2562660bc86ef27c83477d6c",
+      "sha256": "f7d0d8794c45ccfe0834dc168a0834d8bc3e4eff5c37f22b1031614746a4e70e",
       "baselineSha256": null,
       "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled."
     },
@@ -1347,7 +1347,7 @@
     },
     {
       "path": "tools/door-command-adapter/controlled-open.mjs",
-      "sha256": "10e9bcf6e80e0fad987d65e102c7ddc4272020748a0cff8e0102ed7f7c6f2ab2",
+      "sha256": "bc9d9f794e58a16f0248575f24d29912ca0d78bbda32dde1283497e8e39fa942",
       "purpose": "Private immutable command review and single-use in-memory token, current binding/TTL/cancellation check and fixed redacted outcome; no cloud identity or durable journal claim.",
       "baselineSha256": null
     },
@@ -1359,25 +1359,25 @@
     },
     {
       "path": "tools/door-command-worker/bin.mjs",
-      "sha256": "7353ee8e1861679e0a314752dbe8a9962fcd25dfffd1a13f6cc3d1b71799ebac",
+      "sha256": "16e4173eb4a1709833e03a96cb184d0eccbeb86c4a9b3f84eff1c82c31358ee6",
       "baselineSha256": null,
       "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled."
     },
     {
       "path": "tools/door-command-worker/cloud-client.mjs",
-      "sha256": "53f5fb8ce7854dc15dbbf64455970178db6b9a0c7efbd09c362ccc8ac0da9188",
+      "sha256": "85e0eefa1e544ef3c48171ee501f6d241e91e5373f0f26dab2de95ca67e6ebe8",
       "baselineSha256": null,
       "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled."
     },
     {
       "path": "tools/door-command-worker/configuration.mjs",
-      "sha256": "86cd242abce1274832e550775540109d3279f1404b3ad9a32906d0b7d29b055d",
+      "sha256": "9959a22cb14451599acb50da0b77ffa447fbce2fdaa8e009796352346caa9d24",
       "baselineSha256": null,
       "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled."
     },
     {
       "path": "tools/door-command-worker/journal.mjs",
-      "sha256": "5ccd157f6364d347c6eb36c1dca94759e50821c77a7bdb308586739b3478e9e7",
+      "sha256": "5cac196fc8a84735d3d7240ec19713a11798ac0a4773fb1c1da1932cf11f7678",
       "baselineSha256": null,
       "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled."
     },
@@ -1389,7 +1389,7 @@
     },
     {
       "path": "tools/door-command-worker/protocol.mjs",
-      "sha256": "667b7fd02f74a7379058a1b7d784b42f4c0d7d417c895259fb2e96f223807011",
+      "sha256": "70c49a83b2de4c14a50c251045866711082b3b755c45fe7dfafa14365e294fd4",
       "baselineSha256": null,
       "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled."
     },
@@ -1401,13 +1401,13 @@
     },
     {
       "path": "tools/door-command-worker/worker-runtime.mjs",
-      "sha256": "18068290b7a608564180c3b2149c3ffeb0cbef347f565dc6b2648bde071c896c",
+      "sha256": "653f984ed29102ac6e887ecf1248b919359bfc1c22bf64e64212eb025ca09d6e",
       "baselineSha256": null,
       "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled."
     },
     {
       "path": "tools/door-command-worker/worker.example.json",
-      "sha256": "957dee6776a45a5cbf0409cf46245d5629a164e81774562d02189aa05975ba83",
+      "sha256": "1c48f36ed4a6062aeffeab7d91923e4844c4f8bc604ebf8834ca5e94db119556",
       "baselineSha256": null,
       "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled."
     },

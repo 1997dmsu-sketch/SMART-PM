@@ -48,7 +48,12 @@ function receipt(event) {
     if (!Number.isSafeInteger(event.deviceStatusCode) || event.deviceStatusCode < 0 || event.deviceStatusCode > 9999) fail('INVALID_OUTCOME');
     result.deviceStatusCode = event.deviceStatusCode;
   }
-  if (event.outcome === 'COMMAND_ACCEPTED' && (!(result.httpStatus >= 200 && result.httpStatus < 300) || result.deviceStatusCode !== 1)) fail('INVALID_OUTCOME');
+  if (Object.hasOwn(event, 'subStatusCode')) {
+    if (typeof event.subStatusCode !== 'string' || event.subStatusCode.length > 128 || /[\x00-\x1f\x7f]/.test(event.subStatusCode)) fail('INVALID_OUTCOME');
+    result.subStatusCode = event.subStatusCode;
+  }
+  if (event.outcome === 'COMMAND_ACCEPTED' && (!(result.httpStatus >= 200 && result.httpStatus < 300)
+    || result.deviceStatusCode !== 1 || result.subStatusCode !== 'ok')) fail('INVALID_OUTCOME');
   return result;
 }
 function sameReceipt(left, right) { return left && ['outcome', 'httpStatus', 'deviceStatusCode'].every(key => left[key] === right[key]); }

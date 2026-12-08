@@ -102,19 +102,23 @@ test('official request contract: PUT + JSON body + devIndex query', () => {
 
 test('official acceptance distinguishes ok from riskPassword under StatusCode=1', () => {
   const ok = parseGatewayOrdinaryAcceptance({ body: Buffer.from(JSON.stringify({ statusCode: 1, statusString: 'OK', subStatusCode: 'ok' })) });
-  assert.equal(ok, true);
+  assert.equal(ok.accepted, true);
+  assert.equal(ok.statusCode, 1);
+  assert.equal(ok.subStatusCode, 'ok');
   // The historical R6/R7 predicate (statusCode===1 only) reported accepted here;
   // the fixed parser must reject riskPassword (a StatusCode=1 failure).
   const risk = parseGatewayOrdinaryAcceptance({ body: Buffer.from(JSON.stringify({ statusCode: 1, statusString: 'risk password', subStatusCode: 'riskPassword', errorCode: 268435458 })) });
-  assert.equal(risk, false);
+  assert.equal(risk.accepted, false);
+  assert.equal(risk.statusCode, 1);
+  assert.equal(risk.subStatusCode, 'riskPassword');
 });
 
 test('official acceptance rejects other status codes and stays unknown otherwise', () => {
-  assert.equal(parseGatewayOrdinaryAcceptance({ body: Buffer.from(JSON.stringify({ statusCode: 2, statusString: 'busy', subStatusCode: 'busy' })) }), false);
-  assert.equal(parseGatewayOrdinaryAcceptance({ body: Buffer.from(JSON.stringify({ statusCode: 1, statusString: '', subStatusCode: 'unrecognized' })) }), null);
-  assert.equal(parseGatewayOrdinaryAcceptance({ body: Buffer.from('not-json') }), null);
-  assert.equal(parseGatewayOrdinaryAcceptance({ body: Buffer.alloc(0) }), null);
-  assert.equal(parseGatewayOrdinaryAcceptance({ body: Buffer.from(JSON.stringify({ statusCode: '1', subStatusCode: 'ok' })) }), null);
+  assert.equal(parseGatewayOrdinaryAcceptance({ body: Buffer.from(JSON.stringify({ statusCode: 2, statusString: 'busy', subStatusCode: 'busy' })) }).accepted, false);
+  assert.equal(parseGatewayOrdinaryAcceptance({ body: Buffer.from(JSON.stringify({ statusCode: 1, statusString: '', subStatusCode: 'unrecognized' })) }).accepted, null);
+  assert.equal(parseGatewayOrdinaryAcceptance({ body: Buffer.from('not-json') }).accepted, null);
+  assert.equal(parseGatewayOrdinaryAcceptance({ body: Buffer.alloc(0) }).accepted, null);
+  assert.equal(parseGatewayOrdinaryAcceptance({ body: Buffer.from(JSON.stringify({ statusCode: '1', subStatusCode: 'ok' })) }).accepted, null);
 });
 
 test('official provider wires the contract and records the three levels separately', async () => {
@@ -127,6 +131,8 @@ test('official provider wires the contract and records the three levels separate
   assert.equal(result.outcome, 'DEVICE_ACCEPTED');
   assert.equal(result.httpStatus, 200);
   assert.equal(result.gatewayAccepted, true);
+  assert.equal(result.deviceStatusCode, 1);
+  assert.equal(result.subStatusCode, 'ok');
   assert.equal(result.physicalReleaseVerified, false);
   assert.equal(calls[0].path, `/ISAPI/AccessControl/RemoteControl/door/1?format=json&devIndex=${DEV_INDEX}`);
   assert.equal(calls[0].body.toString('utf8'), '{"RemoteControlDoor":{"cmd":"open"}}');

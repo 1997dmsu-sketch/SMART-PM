@@ -37,15 +37,16 @@ function contextSnapshot(value) {
   return Object.freeze({ claimId: input.claimId, revision: input.revision });
 }
 function resultSnapshot(value) {
-  const input = fields(value, ['outcome', 'httpStatus', 'deviceStatusCode', 'cleanupStatus', 'physicalStateVerified', 'retryAllowed'], ['outcome']);
+  const input = fields(value, ['outcome', 'httpStatus', 'deviceStatusCode', 'subStatusCode', 'cleanupStatus', 'physicalStateVerified', 'retryAllowed'], ['outcome']);
   if (!OUTCOMES.includes(input.outcome)
       || (Object.hasOwn(input, 'httpStatus') && (!Number.isInteger(input.httpStatus) || input.httpStatus < 100 || input.httpStatus > 599))
       || (Object.hasOwn(input, 'deviceStatusCode') && (!Number.isInteger(input.deviceStatusCode) || input.deviceStatusCode < 0 || input.deviceStatusCode > 9999))
+      || (Object.hasOwn(input, 'subStatusCode') && (typeof input.subStatusCode !== 'string' || input.subStatusCode.length < 1 || input.subStatusCode.length > 128 || /[\x00-\x1f\x7f]/.test(input.subStatusCode)))
       || (Object.hasOwn(input, 'cleanupStatus') && !['OK', 'FAILED'].includes(input.cleanupStatus))
       || (Object.hasOwn(input, 'physicalStateVerified') && input.physicalStateVerified !== false)
       || (Object.hasOwn(input, 'retryAllowed') && input.retryAllowed !== false)) fail('JOURNAL_INVALID_RESULT');
   const safe = { outcome: input.outcome };
-  for (const key of ['httpStatus', 'deviceStatusCode', 'cleanupStatus']) if (Object.hasOwn(input, key)) safe[key] = input[key];
+  for (const key of ['httpStatus', 'deviceStatusCode', 'subStatusCode', 'cleanupStatus']) if (Object.hasOwn(input, key)) safe[key] = input[key];
   return Object.freeze({ ...safe, physicalStateVerified: false, retryAllowed: false });
 }
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);

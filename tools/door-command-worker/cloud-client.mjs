@@ -31,10 +31,12 @@ export function createDoorCloudClient({ transport, relayKey, token, functionName
       const keys = ['commandId', 'claimId', 'revision', 'outcome'];
       if (own(data, 'httpStatus') !== undefined) keys.push('httpStatus');
       if (own(data, 'deviceStatusCode') !== undefined) keys.push('deviceStatusCode');
+      if (own(data, 'subStatusCode') !== undefined) keys.push('subStatusCode');
       if (!exact(data, keys) || !identifier(own(data, 'commandId')) || !identifier(own(data, 'claimId'))
         || !revision(own(data, 'revision')) || !OUTCOMES.includes(own(data, 'outcome'))
         || (own(data, 'httpStatus') !== undefined && (!Number.isInteger(data.httpStatus) || data.httpStatus < 100 || data.httpStatus > 599))
-        || (own(data, 'deviceStatusCode') !== undefined && (!Number.isInteger(data.deviceStatusCode) || data.deviceStatusCode < 0 || data.deviceStatusCode > 9999))) {
+        || (own(data, 'deviceStatusCode') !== undefined && (!Number.isInteger(data.deviceStatusCode) || data.deviceStatusCode < 0 || data.deviceStatusCode > 9999))
+        || (own(data, 'subStatusCode') !== undefined && (typeof data.subStatusCode !== 'string' || data.subStatusCode.length < 1 || data.subStatusCode.length > 128 || /[\x00-\x1f\x7f]/.test(data.subStatusCode)))) {
         return Promise.reject(fixedError('DOOR_CLOUD_PAYLOAD'));
       }
       return invoke('report', Object.fromEntries(keys.map(key => [key, data[key]])));

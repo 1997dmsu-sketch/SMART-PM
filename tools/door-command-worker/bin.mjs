@@ -14,14 +14,14 @@ export async function runCli(argv, dependencies = {}) {
     const { createSdkDoorCloudClient } = await import('./cloud-client.mjs');
     const { createDoorJournal } = await import('./journal.mjs');
     const { runDoorWorkerOnce } = await import('./worker-runtime.mjs');
-    const { createPinnedHikvisionDoorProvider } = await import('../../admin-web/lib/hikvision-door-open.mjs');
+    const { createPinnedOfficialGatewayOpenProvider } = await import('../../admin-web/lib/hikvision-gateway-open.mjs');
     const load = dependencies.loadConfiguration || loadWorkerConfiguration;
     config = load({ authorization: AUTHORIZATION, configPath: argv[3] });
     const journal = (dependencies.createJournal || createDoorJournal)({ directory: config.journalDirectory });
     const cloud = await (dependencies.createCloud || createSdkDoorCloudClient)({ authorization: AUTHORIZATION,
       cloud: config.cloud, relayKey: config.relayKey, token: config.token, secretId: config.secretId, secretKey: config.secretKey });
     return await (dependencies.runOnce || runDoorWorkerOnce)({ authorization: AUTHORIZATION, binding: config.binding, cloud, journal,
-      providerFactory: dependencies.providerFactory || (job => createPinnedHikvisionDoorProvider(config.connection, { doorNo: job.doorNo, expectedModel: job.expectedModel })) });
+      providerFactory: dependencies.providerFactory || (job => createPinnedOfficialGatewayOpenProvider(config.connection, { doorNo: job.doorNo, expectedModel: job.expectedModel, devIndex: config.devIndex })) });
   } catch { return { exitCode: 2, outcome: 'BLOCKED', code: 'WORKER_SETUP_FAILED', physicalStateVerified: false, retryAllowed: false }; }
   finally { try { config?.connection?.certificate?.fill(0); } catch {} }
 }

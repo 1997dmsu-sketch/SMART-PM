@@ -32,6 +32,7 @@ function reportPayload(job, claim, result) {
   const payload = { commandId: job.commandId, claimId: claim.claimId, revision: claim.revision, outcome: result.outcome };
   if (result.httpStatus !== undefined) payload.httpStatus = result.httpStatus;
   if (result.deviceStatusCode !== undefined) payload.deviceStatusCode = result.deviceStatusCode;
+  if (result.subStatusCode !== undefined) payload.subStatusCode = result.subStatusCode;
   return payload;
 }
 function validReceipt(receipt, job, claim, result) {

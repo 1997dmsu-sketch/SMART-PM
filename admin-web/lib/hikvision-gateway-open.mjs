@@ -1,4 +1,5 @@
 import { TextDecoder } from 'node:util';
+import { HikvisionClient } from './hikvision-client.mjs';
 
 // Device Gateway REST ordinary-open provider (abstraction).
 //
@@ -61,13 +62,15 @@ function reasonFor(outcome, gatewayAccepted) {
   return 'GATEWAY_RESPONSE_UNCONFIRMED';
 }
 
-function outcome(httpStatus, gatewayAccepted) {
+function outcome(httpStatus, gatewayAccepted, deviceStatusCode = null, subStatusCode = null) {
   const state = classify(httpStatus, gatewayAccepted);
   return {
     outcome: state,
     reason: reasonFor(state, gatewayAccepted),
     httpStatus,
     gatewayAccepted: gatewayAccepted === true || gatewayAccepted === false ? gatewayAccepted : null,
+    deviceStatusCode,
+    subStatusCode,
     physicalReleaseVerified: false,
   };
 }
@@ -117,9 +120,15 @@ export function createGatewayOpenProvider({ client, buildRequest, parseAcceptanc
             const httpStatus = Number.isInteger(response?.status) && response.status >= 100 && response.status <= 599 ? response.status : null;
             // Gateway acceptance is only meaningful on a transport success (HTTP 2xx).
             // A non-2xx response is transport-level: acceptance stays unknown.
-            const accepted = (httpStatus !== null && httpStatus >= 200 && httpStatus < 300)
+            const raw = (httpStatus !== null && httpStatus >= 200 && httpStatus < 300)
               ? parseAcceptance(response) : null;
-            result = outcome(httpStatus, accepted);
+            // Accept a boolean/null (generic) or a rich {accepted,statusCode,subStatusCode} (official).
+            const parsed = (typeof raw === 'boolean' || raw === null || raw === undefined)
+              ? { accepted: raw, statusCode: null, subStatusCode: null } : raw;
+            const accepted = parsed?.accepted === true || parsed?.accepted === false ? parsed.accepted : null;
+            const statusCode = Number.isInteger(parsed?.statusCode) ? parsed.statusCode : null;
+            const subStatusCode = typeof parsed?.subStatusCode === 'string' ? parsed.subStatusCode : null;
+            result = outcome(httpStatus, accepted, statusCode, subStatusCode);
           }
         }
       } catch {
@@ -135,10 +144,18 @@ export function createGatewayOpenProvider({ client, buildRequest, parseAcceptanc
 export function createPinnedGatewayOpenProvider(connection, { doorNo, expectedModel, buildRequest, parseAcceptance } = {}) {
   if (!validDoorNo(doorNo) || !validModel(expectedModel)
     || typeof buildRequest !== 'function' || typeof parseAcceptance !== 'function') throw configurationError();
-  // Import stays lazy so synthetic tests can inject a fake client without loading
-  // the real HTTPS/Digest client module.
-  return import('./hikvision-client.mjs').then(({ HikvisionClient }) =>
-    createGatewayOpenProvider({ client: new HikvisionClient(connection), buildRequest, parseAcceptance, doorNo, expectedModel }));
+  return createGatewayOpenProvider({ client: new HikvisionClient(connection), buildRequest, parseAcceptance, doorNo, expectedModel });
+}
+
+/** Official-contract pinned factory (synchronous, for the relay worker). */
+export function createPinnedOfficialGatewayOpenProvider(connection, { doorNo, expectedModel, devIndex } = {}) {
+  if (!validDoorNo(doorNo) || !validModel(expectedModel)
+    || typeof devIndex !== 'string' || !DEV_INDEX.test(devIndex)) throw configurationError();
+  return createGatewayOpenProvider({
+    client: new HikvisionClient(connection), doorNo, expectedModel,
+    buildRequest: (no) => buildGatewayOrdinaryOpenRequest({ doorNo: no, devIndex }),
+    parseAcceptance: parseGatewayOrdinaryAcceptance,
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -170,17 +187,19 @@ export function buildGatewayOrdinaryOpenRequest({ doorNo, devIndex }) {
 }
 
 export function parseGatewayOrdinaryAcceptance(response) {
+  const none = { accepted: null, statusCode: null, subStatusCode: null };
   try {
-    if (!response || !Buffer.isBuffer(response.body) || response.body.length === 0 || response.body.length > 65536) return null;
+    if (!response || !Buffer.isBuffer(response.body) || response.body.length === 0 || response.body.length > 65536) return none;
     const body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(response.body));
-    if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return none;
     const statusCode = body.statusCode;
-    if (!Number.isInteger(statusCode)) return null;
-    if (statusCode === 1 && body.subStatusCode === 'ok') return true;
-    if (statusCode === 1 && body.subStatusCode === 'riskPassword') return false;
-    if (statusCode !== 1) return false; // StatusCode 2-7 are device busy/error/invalid ...
-    return null; // statusCode 1 with an unrecognised subStatusCode
-  } catch { return null; }
+    const subStatusCode = typeof body.subStatusCode === 'string' ? body.subStatusCode : null;
+    if (!Number.isInteger(statusCode)) return none;
+    if (statusCode === 1 && subStatusCode === 'ok') return { accepted: true, statusCode, subStatusCode };
+    if (statusCode === 1 && subStatusCode === 'riskPassword') return { accepted: false, statusCode, subStatusCode };
+    if (statusCode !== 1) return { accepted: false, statusCode, subStatusCode }; // StatusCode 2-7 device busy/error/invalid ...
+    return { accepted: null, statusCode, subStatusCode }; // statusCode 1, unrecognised subStatusCode
+  } catch { return none; }
 }
 
 /** Official-contract provider: injects the retrieved request/response contract. */

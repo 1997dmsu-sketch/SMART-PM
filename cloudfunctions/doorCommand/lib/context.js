@@ -28,7 +28,7 @@ const FIELDS = Object.freeze({
   request: ['action', 'deviceId', 'requestId'], getStatus: ['action', 'commandId'],
   claim: ['action', 'relayKey', 'token'],
   begin: ['action', 'relayKey', 'token', 'commandId', 'claimId', 'revision'],
-  report: ['action', 'relayKey', 'token', 'commandId', 'claimId', 'revision', 'outcome', 'httpStatus', 'deviceStatusCode'],
+  report: ['action', 'relayKey', 'token', 'commandId', 'claimId', 'revision', 'outcome', 'httpStatus', 'deviceStatusCode', 'subStatusCode'],
 });
 function input(event) {
   const result = data(event);
@@ -36,7 +36,7 @@ function input(event) {
   for (const key of ['deviceId', 'requestId', 'commandId', 'claimId', 'relayKey']) {
     if (Object.hasOwn(result, key) && !id(result[key])) fail('INVALID_INPUT');
   }
-  const required = FIELDS[result.action].filter(key => !['httpStatus', 'deviceStatusCode'].includes(key));
+  const required = FIELDS[result.action].filter(key => !['httpStatus', 'deviceStatusCode', 'subStatusCode'].includes(key));
   if (required.some(key => !Object.hasOwn(result, key))) fail('INVALID_INPUT');
   if (Object.hasOwn(result, 'revision') && (!Number.isSafeInteger(result.revision) || result.revision < 1)) fail('INVALID_INPUT');
   return result;

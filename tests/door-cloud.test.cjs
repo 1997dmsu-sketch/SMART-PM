@@ -50,7 +50,7 @@ function fixture(options = {}) {
   }
   async function report(begun, fields = {}) {
     return call('report', relayFields({ commandId: begun.job.commandId, claimId: begun.claimId, revision: begun.revision,
-      outcome: 'COMMAND_ACCEPTED', httpStatus: 200, deviceStatusCode: 1, ...fields }));
+      outcome: 'COMMAND_ACCEPTED', httpStatus: 200, deviceStatusCode: 1, subStatusCode: 'ok', ...fields }));
   }
   async function change(collection, documentId, fields) {
     const old = await store.get(collection, documentId); await store.put(collection, documentId, { ...old, ...fields });
@@ -326,7 +326,7 @@ test('the production CloudBase store facade traverses SDK-shaped fake point tran
   const begun = await main({ action: 'begin', relayKey: RELAY, token: TOKEN, commandId: claimed.data.job.commandId, claimId: claimed.data.claimId, revision: claimed.data.revision });
   assert.equal(begun.code, 0);
   const reported = await main({ action: 'report', relayKey: RELAY, token: TOKEN, commandId: begun.data.job.commandId, claimId: begun.data.claimId,
-    revision: begun.data.revision, outcome: 'COMMAND_ACCEPTED', httpStatus: 200, deviceStatusCode: 1 });
+    revision: begun.data.revision, outcome: 'COMMAND_ACCEPTED', httpStatus: 200, deviceStatusCode: 1, subStatusCode: 'ok' });
   assert.equal(reported.code, 0); assert.equal(reported.data.status, 'COMMAND_ACCEPTED'); assert.ok(pointWrites >= 10);
   assert.equal((await f.store.get(COLLECTIONS.audit, queued.data.commandId)).status, 'command_accepted');
 });

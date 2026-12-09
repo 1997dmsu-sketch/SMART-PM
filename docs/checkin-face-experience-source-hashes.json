@@ -755,7 +755,7 @@
       "path": "miniprogram/app.json",
       "purpose": "2026-11-25账号密码与栖山苑隔离测试基准的实现、页面、部署契约或可执行离线验证。 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate.",
       "baselineSha256": null,
-      "sha256": "876864145c9fe3e027429d5fe06afc543fee0163cc3f0514373c976cb6161e12"
+      "sha256": "67ca5858c9f0706aaf92a7e1883ecf29f00b19d9a57c3e96d3f897a683d3063e"
     },
     {
       "path": "miniprogram/config/community.js",
@@ -959,7 +959,7 @@
       "path": "miniprogram/pages/rental/index.js",
       "purpose": "2026-11-25账号密码与栖山苑隔离测试基准的实现、页面、部署契约或可执行离线验证。",
       "baselineSha256": null,
-      "sha256": "6aa31275632dc66b0face854ae0915cc4c98e1bd7dd916704d63c7023373784f"
+      "sha256": "548dc2a7df25a16b1a7bc708c1dc01c2c9b2c19d42ca5a25b5aeffe72c1a91e9"
     },
     {
       "path": "miniprogram/pages/rental/index.wxml",
@@ -987,7 +987,7 @@
     },
     {
       "path": "miniprogram/services/api.js",
-      "sha256": "be4b22531cfc53fef7ccd862ac64aad009e981be983f3c30acfe230e1db6b088",
+      "sha256": "900c8f6b4c18ed2ce12fae965b30daad148f4caa0e004efc29397a72822aa16a",
       "purpose": "小程序 API 服务：删除 prepareAccountOpening 及其导出；登录门/密码登录/栖山苑预设/设备开关不变。 2026-12-02 isolated door relay offline integration; default execution lock retained. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate.",
       "baselineSha256": null
     },
@@ -1047,7 +1047,7 @@
     },
     {
       "path": "scripts/verify-checkin-face-sources.mjs",
-      "sha256": "5647b0c21ecab2e0f6d4298e0ff85312308d5e7c2656110ac6b5a00e89ba24cb",
+      "sha256": "5d253df8c8ed42fdcbd19b1eb54ee0b83241063a52bd67867fa1fbb50174589a",
       "purpose": "C1 新文件来源清单机器校验器：路径/哈希/云目录闭合/本地导入闭包/baseline 不伪造/旧来源隔离；接入 check:checkin-face。 2026-12-02 isolated door relay offline integration; default execution lock retained. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate.",
       "baselineSha256": null
     },
@@ -1079,7 +1079,7 @@
       "path": "tests/action-login-gate.test.cjs",
       "purpose": "统一业务登录门、8位密码规则及独立离线回归。",
       "baselineSha256": null,
-      "sha256": "3f31dc21bb4c1e38319228dcbaff825554b1bcf9ef07df7f476245815ccb53fa"
+      "sha256": "25bdf2f047ed08f6804af437c7b9134091f9fb0c7fa278ed496e5122c1489946"
     },
     {
       "path": "tests/action-login-private-pages.test.cjs",
@@ -1229,7 +1229,7 @@
       "path": "tests/qishanyuan-pages.test.cjs",
       "purpose": "2026-11-25账号密码与栖山苑隔离测试基准的实现、页面、部署契约或可执行离线验证。",
       "baselineSha256": null,
-      "sha256": "dc0b7070c9f7defd07f77486db59d35f384d9eb83505f979c0bb71d1e99b4e25"
+      "sha256": "f028822efc9b3a600be429c240a0ebb4b30e55d341b9a0bdd92c5f9952171860"
     },
     {
       "path": "tests/qishanyuan-test-preset.test.cjs",
@@ -1710,6 +1710,72 @@
       "sha256": "48dedc0012968ed67160e4f318fbda50cd80442992f4706bed1f26145bf8a63c",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
+    },
+    {
+      "path": "cloudfunctions/viewingAppointment/index.js",
+      "sha256": "e0e73457b5ef8065a32d95ef04a1d4669906102a9be3ecc4feb79c9a8d8d48f2",
+      "purpose": "预约看房云函数入口：可信 WX 身份/管理员校验，注入存储与 TTLock 适配。",
+      "baselineSha256": null
+    },
+    {
+      "path": "cloudfunctions/viewingAppointment/lib/service.js",
+      "sha256": "bbab940ab326c65d57cb112c1b4a79cf9aedf902777105d5a7ef3aa6c11fbf0b",
+      "purpose": "预约时段/预约/临时密码业务：容量、单用户单房间、±10 分钟有效期、取消/重发与审计。",
+      "baselineSha256": null
+    },
+    {
+      "path": "cloudfunctions/viewingAppointment/lib/store.js",
+      "sha256": "9a7a4cdca04336fb939f667d7816639f9c3d5927b5fad1eb1242e4e2f64060aa",
+      "purpose": "点读写事务存储层：CloudBase 与内存实现。",
+      "baselineSha256": null
+    },
+    {
+      "path": "cloudfunctions/viewingAppointment/lib/ttlock.js",
+      "sha256": "20350544c4f80c2432607455904bbc47df3a5c105824ddd3e4161e9d7dfb3a8b",
+      "purpose": "TTLock Open API 适配：sys_config 凭据运行时读取、token 缓存、keyboardPwd add/delete。",
+      "baselineSha256": null
+    },
+    {
+      "path": "cloudfunctions/viewingAppointment/package.json",
+      "sha256": "5933e28bab870432a0cc1167280a076f8784d92f299cff6c21ad710367ac9a72",
+      "purpose": "viewingAppointment 依赖清单。",
+      "baselineSha256": null
+    },
+    {
+      "path": "cloudfunctions/viewingAppointment/README.md",
+      "sha256": "fc8883b8dbf07afd8d8667753c80be3ac112108ffe21885ea39580f98e1f5c5f",
+      "purpose": "预约看房与临时密码接口/安全/前置条件说明。",
+      "baselineSha256": null
+    },
+    {
+      "path": "miniprogram/pages/appointment/index.js",
+      "sha256": "3afbc8a47a3fc749cbeddd30c28b1d73060eaae7a4f992d88a8217e9db140800",
+      "purpose": "预约看房页面：时段加载、预约、临时密码展示、重发与取消。",
+      "baselineSha256": null
+    },
+    {
+      "path": "miniprogram/pages/appointment/index.wxml",
+      "sha256": "671dbe33b89fe786aa5d48d47a1a080edcb96f2a4b2454167f5222c452b9e1ff",
+      "purpose": "预约看房页面模板。",
+      "baselineSha256": null
+    },
+    {
+      "path": "miniprogram/pages/appointment/index.wxss",
+      "sha256": "2b2b8beed1abf2a559c2001199237ba8a97a73ec3cc7ad69d8633bb2431db9c4",
+      "purpose": "预约看房页面样式。",
+      "baselineSha256": null
+    },
+    {
+      "path": "miniprogram/pages/appointment/index.json",
+      "sha256": "699e50eab7902255d5a8998acf957b9de2132bac1b36018244ad6eb0edd0b82e",
+      "purpose": "预约看房页面配置。",
+      "baselineSha256": null
+    },
+    {
+      "path": "tests/viewing-appointment.test.cjs",
+      "sha256": "3fd109770b9855205454b7021daf7bcf7d8705f14b356a53cc8dd0a665dd6f88",
+      "purpose": "预约/临时密码合成测试：容量、重复预约、取消撤权、重发、权限与配置缺失。",
+      "baselineSha256": null
     }
   ]
 }

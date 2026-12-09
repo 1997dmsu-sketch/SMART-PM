@@ -3,6 +3,7 @@
   "envId": "cloud1-d6gs08jbb8aa7a138",
   "functionRoot": "cloudfunctions",
   "functions": [
+    { "name": "viewingAppointment", "runtime": "Nodejs20.19", "timeout": 10, "installDependency": true },
     { "name": "residentAccess", "runtime": "Nodejs20.19", "timeout": 10, "installDependency": true },
     { "name": "lockCredentials", "runtime": "Nodejs20.19", "timeout": 10, "installDependency": true },
     { "name": "residentFaceAccess", "runtime": "Nodejs20.19", "timeout": 10, "installDependency": true },

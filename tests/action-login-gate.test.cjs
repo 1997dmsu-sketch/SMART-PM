@@ -156,6 +156,7 @@ function rentalFixture(loggedIn) {
     getStorageSync(key) { calls.push(['read', key]); return [{ id: house.id }]; },
     setStorageSync(key, value) { calls.push(['write', key, value]); },
     switchTab(options) { calls.push(['tab', options]); },
+    navigateTo(options) { calls.push(['navigate', options]); },
     makePhoneCall(options) { calls.push(['phone', options]); },
   };
   const file = path.resolve(__dirname, '../miniprogram/pages/rental/index.js');
@@ -188,7 +189,10 @@ test('authenticated rental actions retain normal behavior and logout clears pers
   await f.page.openAppointment();
   assert.equal(f.calls.filter(([kind]) => kind === 'phone').length, 1);
   assert.equal(f.calls.filter(([kind]) => kind === 'tab').length, 1);
-  assert.equal(f.page.data.appointmentOpen, true);
+  const navigations = f.calls.filter(([kind]) => kind === 'navigate');
+  assert.equal(navigations.length, 1);
+  assert.match(navigations[0][1].url, /^\/pages\/appointment\/index\?houseId=/);
+  assert.equal(f.page.data.appointmentOpen, false);
   f.logout();
   await f.page.onShow();
   assert.equal(f.page.data.favorite, false);
@@ -202,7 +206,7 @@ test('logout in the login-gate microtask gap prevents direct phone, cache and ap
     const pending = f.page[name]();
     queueMicrotask(() => f.logout());
     await pending;
-    assert.equal(f.calls.some(([kind]) => ['read', 'write', 'phone', 'tab'].includes(kind)), false, name);
+    assert.equal(f.calls.some(([kind]) => ['read', 'write', 'phone', 'tab', 'navigate'].includes(kind)), false, name);
     assert.equal(f.page.data.favorite, false, name);
     assert.equal(f.page.data.appointmentOpen, false, name);
   }

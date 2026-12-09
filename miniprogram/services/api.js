@@ -674,4 +674,39 @@ async function getResidentFaceTask(taskId) {
   if (view.taskId !== taskId) throw new Error('人脸登记结果与请求不一致');
   return view;
 }
-module.exports={isDemo,isAuthenticated,getLoginEpoch,getDefaultGate,listContent,listHouses,getHouse,getAccessOverview,listLocks,unlockDevice,getDoorCommandStatus,listUnlockRecords,listConversations,markRead,getMessages,sendMessage,getProfile,loginWithPhone,loginWithPassword,cancelPasswordLogin,logout,getFamilyOverview,listFamily,prepareFamilyUpload,uploadFamilyDocument,submitFamily,addFamily,getProperty,listMeters,getCheckinFaceConfig,applyTestCheckin,uploadTestFace,createFaceTask,getFaceTask,isReviewChannelCode,REVIEW_CHANNEL_CODES,residentAccessEnabled,listLockCredentials,changeLockCredential,getLockCredentialStatus,prepareResidentFace,uploadResidentFace,createResidentFaceTask,getResidentFaceTask,cancelResidentFacePreparation};
+async function listViewingSlots(houseId) {
+  if (!houseId) throw new Error('缺少房源标识');
+  const result = await call('viewingAppointment', { action: 'listSlots', houseId });
+  return result && result.data ? result.data : { slots: [] };
+}
+async function bookViewing(slotId) {
+  const stamp = requireAuthenticated();
+  if (!slotId) throw new Error('请选择看房时间');
+  const requestId = `view_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  const result = await privateCall('viewingAppointment', { action: 'book', slotId, requestId });
+  assertSameLogin(stamp);
+  return result.data;
+}
+async function myViewingAppointments() {
+  const stamp = requireAuthenticated();
+  const result = await privateCall('viewingAppointment', { action: 'myAppointments' });
+  assertSameLogin(stamp);
+  return result.data;
+}
+async function cancelViewing(appointmentId) {
+  const stamp = requireAuthenticated();
+  if (!appointmentId) throw new Error('缺少预约标识');
+  const requestId = `viewcancel_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  const result = await privateCall('viewingAppointment', { action: 'cancel', appointmentId, requestId });
+  assertSameLogin(stamp);
+  return result.data;
+}
+async function reissueViewingPin(appointmentId) {
+  const stamp = requireAuthenticated();
+  if (!appointmentId) throw new Error('缺少预约标识');
+  const requestId = `viewpin_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  const result = await privateCall('viewingAppointment', { action: 'reissuePin', appointmentId, requestId });
+  assertSameLogin(stamp);
+  return result.data;
+}
+module.exports={isDemo,isAuthenticated,getLoginEpoch,getDefaultGate,listContent,listHouses,getHouse,getAccessOverview,listLocks,unlockDevice,getDoorCommandStatus,listUnlockRecords,listConversations,markRead,getMessages,sendMessage,getProfile,loginWithPhone,loginWithPassword,cancelPasswordLogin,logout,getFamilyOverview,listFamily,prepareFamilyUpload,uploadFamilyDocument,submitFamily,addFamily,getProperty,listMeters,getCheckinFaceConfig,applyTestCheckin,uploadTestFace,createFaceTask,getFaceTask,isReviewChannelCode,REVIEW_CHANNEL_CODES,residentAccessEnabled,listLockCredentials,changeLockCredential,getLockCredentialStatus,prepareResidentFace,uploadResidentFace,createResidentFaceTask,getResidentFaceTask,cancelResidentFacePreparation,listViewingSlots,bookViewing,myViewingAppointments,cancelViewing,reissueViewingPin};

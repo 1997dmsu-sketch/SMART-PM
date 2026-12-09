@@ -367,7 +367,10 @@ test('ordinary live room prices, area and appointment availability keep their be
   assert.equal(rental.data.house.isTestPreset, false);
   assert.ok(visibleCurrencyUnits(template('rental'), { house: rental.data.house, item: rental.data.house }) > 0);
   await rental.openAppointment();
-  assert.equal(rental.data.appointmentOpen, true);
+  // Appointment now opens the slot-based viewing page instead of the old local draft modal.
+  assert.equal(rental.data.appointmentOpen, false);
+  assert.equal(calls.navigation.length, 1);
+  assert.match(calls.navigation[0].url, /^\/pages\/appointment\/index\?houseId=live-room/);
   assert.equal(calls.payments, 0);
   assert.equal(calls.phones, 0);
 });

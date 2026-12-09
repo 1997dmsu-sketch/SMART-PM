@@ -75,6 +75,9 @@ const CLOUD_DIRS = ['cloudfunctions/checkinFaceTest', 'cloudfunctions/accountLog
 const ALLOWED_LOCAL = [
   'miniprogram/pages/lock-password/',
   'miniprogram/pages/resident-face/',
+  'miniprogram/pages/appointment/',
+  'cloudfunctions/viewingAppointment/',
+  'tests/viewing-appointment.test.cjs',
   'tools/resident-access/',
   'tools/resident-face-access/',
   'tests/support/resident-access-fixtures.cjs',

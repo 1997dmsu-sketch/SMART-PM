@@ -129,7 +129,12 @@ Page({
     wx.showToast({ title:this.data.house && this.data.house.isTestPreset ? '测试房源仅供浏览，暂不可预约' : '此房源暂不可预约',icon:'none' });
     return true;
   },
-  async openAppointment() { if (!(await requireLogin(api, '预约看房')) || !canActNow(api)) return; if (this.bookingUnavailable()) return; this.setData({ appointmentOpen:true,formError:'' }); },
+  async openAppointment() {
+    if (!(await requireLogin(api, '预约看房')) || !canActNow(api)) return;
+    if (this.bookingUnavailable()) return;
+    const title = this.data.house ? this.data.house.title : '预约看房';
+    wx.navigateTo({ url: `/pages/appointment/index?houseId=${encodeURIComponent(this.houseId)}&title=${encodeURIComponent(title)}` });
+  },
   closeAppointment() { this.setData({ appointmentOpen: false }); },
   stopPropagation() {},
   changeDate(event) { this.setData({ appointmentDate: event.detail.value }); },

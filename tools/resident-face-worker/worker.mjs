@@ -105,7 +105,11 @@ export async function runFaceWorkerOnce({ cloud, workerId, token, local, now = D
     const bridge = bridgeFactory({ local: bridgeLocal, now, consumeExecution, verifyExecution });
     let result;
     try { result = await bridge.executeOnce(begun, photo); }
-    catch { result = { exitCode: 5 }; }
+    catch (error) {
+      result = { exitCode: 5, output: { error: {
+        code: (error && error.code) || 'BRIDGE_EXECUTION_FAILED',
+        message: String((error && error.message) || error).slice(0, 160) } } };
+    }
 
     const report = classify(result);
     // Only fields the server accepts may go into the report payload.

@@ -20,16 +20,20 @@ function validJob(job) {
 
 // Consume/verify callbacks close over the authorized cloud client + worker identity.
 function cloudCallbacks(cloud, workerId, token) {
-  const call = (action, job, extra = {}) => cloud.callFunction('residentFaceAccess',
-    { action, workerId, token, taskId: job.taskId, claimId: job.claimId, revision: job.revision, ...extra });
+  const call = async (action, job, extra = {}) => {
+    const raw = await cloud.callFunction('residentFaceAccess',
+      { action, workerId, token, taskId: job.taskId, claimId: job.claimId, revision: job.revision, ...extra });
+    const body = own(raw, 'result') ?? raw;
+    // The bridge consumes/verifies against the service handle() shape, i.e. { job }.
+    return own(body, 'data');
+  };
   const permit = { id: null };
   return {
     consumeExecution: async job => {
-      const result = await call('consumeExecution', job);
-      const body = own(result, 'result') ?? result;
-      const returnedJob = own(own(body, 'data'), 'job');
+      const data = await call('consumeExecution', job);
+      const returnedJob = own(data, 'job');
       if (returnedJob && typeof own(returnedJob, 'executionPermitId') === 'string') permit.id = own(returnedJob, 'executionPermitId');
-      return result;
+      return data;
     },
     verifyExecution: job => call('verifyExecution', job, { executionPermitId: job.executionPermitId }),
     permit,

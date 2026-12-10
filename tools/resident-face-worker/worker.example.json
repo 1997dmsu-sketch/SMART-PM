@@ -1,0 +1,9 @@
+{
+  "workerId": "face-worker-01",
+  "cloud": { "envId": "cloud1-d6gs08jbb8aa7a138", "functionName": "residentFaceAccess" },
+  "device": {
+    "origin": "https://127.0.0.1:18443",
+    "certificatePath": "/home/ubuntu/smart-pm-door/tls.crt",
+    "developmentTls": true
+  }
+}

@@ -3,8 +3,9 @@
 const { createHash, timingSafeEqual, randomUUID } = require('node:crypto');
 const { types } = require('node:util');
 const { authorizeAccess } = require('./access-policy');
-const C = Object.freeze({ config: 'resident_face_config', tasks: 'resident_face_tasks', workers: 'resident_face_workers',
-  audit: 'resident_face_audit', cleanup: 'resident_face_cleanup', outbox: 'resident_access_outbox', users: 'users', devices: 'devices' });
+const C = Object.freeze({ config: 'resident_face_config', tasks: 'resident_face_tasks', profiles: 'resident_face_profiles',
+  workers: 'resident_face_workers', audit: 'resident_face_audit', cleanup: 'resident_face_cleanup', outbox: 'resident_access_outbox',
+  users: 'users', devices: 'devices' });
 const ACTIVE = new Set(['AWAITING_UPLOAD', 'QUEUED', 'CLAIMED', 'EXECUTING']);
 const OUTCOMES = ['DEVICE_ENROLLMENT_CONFIRMED', 'FAILED', 'UNKNOWN_NO_RETRY'];
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -24,7 +25,7 @@ function closed(value, fields) {
   }
   return result;
 }
-const FIELDS = Object.freeze({ prepare: ['deviceId'], create: ['taskId', 'fileId', 'consent'], get: ['taskId'],
+const FIELDS = Object.freeze({ prepare: [], create: ['profileId', 'fileId', 'consent'], get: ['profileId'],
   claim: ['workerId', 'token'], begin: ['workerId', 'token', 'taskId', 'claimId', 'revision'],
   consumeExecution: ['workerId', 'token', 'taskId', 'claimId', 'revision'],
   verifyExecution: ['workerId', 'token', 'taskId', 'claimId', 'revision', 'executionPermitId'],
@@ -38,7 +39,7 @@ function parse(event) {
   for (const key of FIELDS[result.action]) {
     if (!Object.hasOwn(result, key) && !(result.action === 'report' && (key === 'FDID' || key === 'faceLibType'))) fail('INVALID_INPUT');
   }
-  for (const key of ['deviceId', 'taskId', 'workerId', 'claimId', 'outboxId', 'executionPermitId', 'cleanupId']) if (Object.hasOwn(result, key) && !id(result[key])) fail('INVALID_INPUT');
+  for (const key of ['deviceId', 'taskId', 'profileId', 'workerId', 'claimId', 'outboxId', 'executionPermitId', 'cleanupId']) if (Object.hasOwn(result, key) && !id(result[key])) fail('INVALID_INPUT');
   if (Object.hasOwn(result, 'revision') && (!revision(result.revision) || result.revision < 1)) fail('INVALID_INPUT');
   if (result.action === 'create' && (result.consent !== true || typeof result.fileId !== 'string' || result.fileId.length > 1024)) fail('CONSENT_OR_FILE_REQUIRED');
   if (result.action === 'reportCleanup' && result.removed !== true && result.removed !== false && result.removed !== 'unknown') fail('INVALID_INPUT');
@@ -69,7 +70,8 @@ function plan(device) {
   return Object.fromEntries(['deviceId', 'relayKey', 'bindingRevision', 'doorNo', 'expectedModel', 'planTemplateNo', 'accessPlanFingerprint', 'timeZoneOffsetMinutes'].map(k => [k, device[k]]));
 }
 function view(task) {
-  return { taskId: task._id, status: task.status, validFrom: task.grant.validFrom, validTo: task.grant.validTo, expiresAt: task.expiresAt,
+  return { taskId: task._id, deviceId: task.device && task.device.deviceId, status: task.status,
+    validFrom: task.grant.validFrom, validTo: task.grant.validTo, expiresAt: task.expiresAt,
     dailyHours: '24x7', siteVerification: 'PENDING', biometricIdentityVerified: false, retryAllowed: false,
     deviceRegistrationConfirmed: task.status === 'DEVICE_ENROLLMENT_CONFIRMED', revocationRequested: task.revocationRequested === true };
 }
@@ -78,6 +80,17 @@ function job(task) {
     name: task.personName, room: task.roomNote, fileId: task.fileId, claimId: task.claimId, revision: task.revision,
     claimExpiresAt: task.claimExpiresAt, expiresAt: task.expiresAt, validityMode: 'fixed', dailyHours: '24x7', siteVerification: 'PENDING',
     ...(task.executionPermitId ? { executionPermitId: task.executionPermitId } : {}) };
+}
+// One photo source per resident, one stable employee number across every gate.
+const profileIdFor = userId => `pf_${userId}`;
+const employeeNoFor = userId => `R${hash(userId).slice(0, 31)}`;
+const taskIdFor = (userId, grant, deviceId) => `f_${hash(`${userId}\0${grant.leaseId}\0${grant.leaseRevision}\0${grant.headRevision}\0${grant.contractRevision}\0${grant.bindingRevision}\0${deviceId}`)}`;
+// Candidate main gates are enumerated outside the transaction (CloudBase
+// transactions expose point reads only); each is re-read and re-authorized
+// inside it below.
+async function candidateGates(store) {
+  const devices = await store.find(C.devices, {}, 501);
+  return devices.filter(device => device && device.platform === 'hikvision' && device.type === 'main' && device.houseId === 'public');
 }
 function createService({ store, now = Date.now, randomId = randomUUID } = {}) {
   if (!store || !['get', 'find', 'transaction'].every(k => typeof store[k] === 'function')) throw Error('INVALID_FACE_STORE');
@@ -141,63 +154,107 @@ function createService({ store, now = Date.now, randomId = randomUUID } = {}) {
     return task;
   }
   async function prepare(event, identity) {
-    const observed = await unique(C.devices, { deviceId: event.deviceId }, 'DEVICE_NOT_UNIQUE');
+    const candidates = await candidateGates(store);
     return store.transaction(async tx => {
       const config = cfg(await tx.get(C.config, 'main'));
       const user = boundUser(await tx.get(C.users, identity.user._id), identity);
-      const device = await tx.get(C.devices, observed._id), target = plan(device);
-      const grant = await authorizeAccess({ store: tx, user, device, now: time() });
-      const taskId = `f_${hash(`${user._id}\0${grant.leaseId}\0${grant.leaseRevision}\0${grant.headRevision}\0${grant.contractRevision}\0${grant.bindingRevision}\0${device._id}`)}`;
-      let existing = await tx.get(C.tasks, taskId);
-      if (existing) {
-        if (existing.userId !== user._id) fail('TASK_CONFLICT');
-        existing = await expire(tx, existing);
-        await current(tx, existing);
-        const result = view(existing);
-        return existing.status === 'AWAITING_UPLOAD' ? { ...result, cloudPath: existing.cloudPath, storageNamespace: existing.storageNamespace } : result;
-      }
       if (typeof user.name !== 'string' || !user.name.trim() || Buffer.byteLength(user.name) > 128 || /[\x00-\x1f\x7f]/.test(user.name)) fail('PROFILE_NAME_REQUIRED');
-      const t = time(), cloudPath = `resident-face/${hash(user._id)}/${taskId}/portrait.jpg`;
-      if (t < grant.validFrom || t >= grant.validTo) fail('LEASE_REQUIRED');
-      const task = { _id: taskId, schemaVersion: 1, userId: user._id, openid: identity.openid, appid: identity.appid,
-        deviceDocId: device._id, device: target, grant, configRevision: config.revision, storageNamespace: config.storageNamespace,
-        cloudPath, employeeNo: `R${hash(taskId).slice(0, 31)}`,
-        personName: user.name, roomNote: grant.houseId, status: 'AWAITING_UPLOAD', revision: 1,
-        expiresAt: Math.min(t + config.taskTtlMs, grant.validTo), createdAt: t, updatedAt: t };
-      await save(tx, task, 'prepare');
-      return { ...view(task), cloudPath, storageNamespace: config.storageNamespace };
+      const t = time();
+      const gates = [];
+      for (const candidate of candidates) {
+        const device = await tx.get(C.devices, candidate._id);
+        if (!device) continue;
+        // Plan validity is a fail-closed config check before authorization: a
+        // broken face plan must surface as PLAN_BINDING_INVALID, not be skipped.
+        const target = plan(device);
+        let grant; try { grant = await authorizeAccess({ store: tx, user, device, now: t }); } catch { continue; }
+        if (t < grant.validFrom || t >= grant.validTo) continue;
+        gates.push({ device, target, grant });
+      }
+      if (!gates.length) fail('LEASE_REQUIRED');
+      const profileId = profileIdFor(user._id);
+      const employeeNo = employeeNoFor(user._id);
+      const cloudPath = `resident-face/${hash(user._id)}/portrait.jpg`;
+      const profileExpiresAt = Math.min(t + config.taskTtlMs, ...gates.map(g => g.grant.validTo));
+      let profile = await tx.get(C.profiles, profileId);
+      if (!profile || profile.userId !== user._id) {
+        profile = { _id: profileId, schemaVersion: 1, userId: user._id, openid: identity.openid, appid: identity.appid,
+          employeeNo, cloudPath, storageNamespace: config.storageNamespace, configRevision: config.revision,
+          status: 'AWAITING_UPLOAD', revision: 1, taskIds: [], expiresAt: profileExpiresAt, createdAt: t, updatedAt: t };
+        await tx.put(C.profiles, profileId, profile);
+      }
+      const taskIds = [];
+      const tasks = [];
+      for (const { device, target, grant } of gates) {
+        const taskId = taskIdFor(user._id, grant, device.deviceId);
+        let task = await tx.get(C.tasks, taskId);
+        if (task) {
+          if (task.userId !== user._id) fail('TASK_CONFLICT');
+          task = await expire(tx, task);
+        } else {
+          task = { _id: taskId, schemaVersion: 1, profileId, userId: user._id, openid: identity.openid, appid: identity.appid,
+            deviceDocId: device._id, device: target, grant, employeeNo, configRevision: config.revision,
+            storageNamespace: config.storageNamespace, personName: user.name, roomNote: grant.houseId,
+            status: 'AWAITING_UPLOAD', revision: 1,
+            expiresAt: Math.min(t + config.taskTtlMs, grant.validTo), createdAt: t, updatedAt: t };
+          await save(tx, task, 'prepare');
+        }
+        taskIds.push(taskId);
+        tasks.push(view(task));
+      }
+      const nextProfile = { ...profile, taskIds, updatedAt: t };
+      await tx.put(C.profiles, profileId, nextProfile);
+      const first = gates[0].grant;
+      return { profileId, status: nextProfile.status, cloudPath, storageNamespace: config.storageNamespace,
+        validFrom: first.validFrom, validTo: first.validTo, expiresAt: nextProfile.expiresAt,
+        tasks, dailyHours: '24x7', siteVerification: 'PENDING', biometricIdentityVerified: false, retryAllowed: false };
     });
   }
   async function create(event, identity) {
     return store.transaction(async tx => {
-      let task = await tx.get(C.tasks, event.taskId);
-      if (!task || task.userId !== identity.user._id) fail('TASK_FORBIDDEN');
-      boundUser(await tx.get(C.users, task.userId), identity);
-      task = await expire(tx, task);
-      await current(tx, task);
-      task = await expire(tx, task);
-      if (event.fileId !== `cloud://${task.storageNamespace}/${task.cloudPath}`) fail('FILE_OWNERSHIP_INVALID');
-      if (task.status === 'EXPIRED') return view(task);
-      if (task.status !== 'AWAITING_UPLOAD') {
-        if (task.fileId === event.fileId) return view(task);
-        fail('TASK_NOT_UPLOADABLE');
-      }
+      const profile = await tx.get(C.profiles, event.profileId);
+      if (!profile || profile.userId !== identity.user._id) fail('PROFILE_FORBIDDEN');
+      const user = boundUser(await tx.get(C.users, profile.userId), identity);
+      const config = cfg(await tx.get(C.config, 'main'));
+      if (config.revision !== profile.configRevision || config.storageNamespace !== profile.storageNamespace) fail('FACE_CONFIGURATION_CHANGED');
+      if (event.fileId !== `cloud://${profile.storageNamespace}/${profile.cloudPath}`) fail('FILE_OWNERSHIP_INVALID');
       const t = time();
-      task = { ...task, fileId: event.fileId, consentRecordedAt: t, status: 'QUEUED', revision: task.revision + 1, updatedAt: t };
-      await save(tx, task, 'queue'); return view(task);
+      if (profile.fileId && profile.status === 'QUEUED') return await profileState(tx, profile);
+      for (const taskId of (Array.isArray(profile.taskIds) ? profile.taskIds : [])) {
+        let current = await tx.get(C.tasks, taskId);
+        if (!current) continue;
+        current = await expire(tx, current);
+        if (current.status !== 'AWAITING_UPLOAD') continue;
+        current = { ...current, fileId: event.fileId, consentRecordedAt: t, status: 'QUEUED', revision: current.revision + 1, updatedAt: t };
+        await save(tx, current, 'queue');
+      }
+      const next = { ...profile, fileId: event.fileId, consentRecordedAt: t, status: 'QUEUED', revision: profile.revision + 1, updatedAt: t };
+      await tx.put(C.profiles, profile._id, next);
+      return await profileState(tx, next);
     });
   }
-  async function get(event, identity) {
-    return store.transaction(async tx => {
-      let task = await tx.get(C.tasks, event.taskId);
-      if (!task || task.userId !== identity.user._id) fail('TASK_FORBIDDEN');
-      boundUser(await tx.get(C.users, task.userId), identity);
+  async function profileState(tx, profile) {
+    const states = [];
+    for (const taskId of (Array.isArray(profile.taskIds) ? profile.taskIds : [])) {
+      let task = await tx.get(C.tasks, taskId);
+      if (!task) continue;
       task = await expire(tx, task);
       if (ACTIVE.has(task.status) && task.status !== 'EXECUTING') {
         try { await current(tx, task); }
         catch { task = { ...task, status: 'INVALIDATED', revision: task.revision + 1, updatedAt: time() }; await save(tx, task, 'invalidate'); }
       }
-      return view(task);
+      states.push(view(task));
+    }
+    return { profileId: profile._id, status: profile.status, fileIdUploaded: Boolean(profile.fileId),
+      cloudPath: profile.cloudPath, storageNamespace: profile.storageNamespace,
+      tasks: states, dailyHours: '24x7', siteVerification: 'PENDING', biometricIdentityVerified: false, retryAllowed: false };
+  }
+  async function get(event, identity) {
+    return store.transaction(async tx => {
+      const profile = await tx.get(C.profiles, event.profileId);
+      if (!profile || profile.userId !== identity.user._id) fail('PROFILE_FORBIDDEN');
+      boundUser(await tx.get(C.users, profile.userId), identity);
+      return await profileState(tx, profile);
     });
   }
   async function claim(event) {

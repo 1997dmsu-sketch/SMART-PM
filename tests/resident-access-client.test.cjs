@@ -19,8 +19,9 @@ function moduleAt(relative, requires, globals = {}) {
 }
 function deferred() { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; }
 const safeCommand = extra => ({ commandId:'command_one', credentialId:'credential_one',revision:1,status:'COMMAND_ACCEPTED', ...extra });
-const safeFace = extra => ({ taskId:'face_one',status:'AWAITING_UPLOAD',validFrom:1,validTo:Date.now()+60000,expiresAt:Date.now()+30000,dailyHours:'24x7',
-  cloudPath:`resident-face/${'a'.repeat(64)}/face_one/portrait.jpg`,storageNamespace:'synthetic-storage', ...extra });
+const safeFace = extra => ({ profileId:'pf_one', status:'AWAITING_UPLOAD',
+  cloudPath:`resident-face/${'a'.repeat(64)}/portrait.jpg`, storageNamespace:'synthetic-storage',
+  tasks:[{ taskId:'face_one', deviceId:'main_gate', status:'AWAITING_UPLOAD', validFrom:1, validTo:Date.now()+60000, expiresAt:Date.now()+30000 }], ...extra });
 async function fixture({ enabled = true, mode = 'live', respond = async () => safeCommand(), upload } = {}) {
   const calls = []; const uploads = [];
   const config = { mode, cloudEnv: mode === 'live' ? 'synthetic-env' : '',allowDeviceOperations:enabled };
@@ -52,7 +53,7 @@ test('all physical PIN mutations are blocked before send while switch disabled o
       await assert.rejects(f.api.changeLockCredential({action,deviceId:'room_lock',requestId:'r',credentialId:'c',revision:1,pin:'123456'}),/设备操作暂未开放/);
     }
     assert.equal(f.calls.length,0); assert.equal(f.uploads.length,0);
-    await assert.rejects(f.api.prepareResidentFace({deviceId:'main_gate'}),/设备操作暂未开放/);
+    await assert.rejects(f.api.prepareResidentFace(),/设备操作暂未开放/);
     await assert.rejects(f.api.uploadResidentFace({taskId:'f',filePath:'/synthetic/p.jpg'}),/设备操作暂未开放/);
     await assert.rejects(f.api.createResidentFaceTask({taskId:'f',fileId:'f',consent:true}),/设备操作暂未开放/);
     assert.equal(f.calls.length,0);
@@ -120,63 +121,63 @@ test('current product excludes Tuya from device listing and never sends a Tuya u
 });
 test('resident face upload uses server issued path and exact namespace receipt',async()=>{
   const f=await fixture({respond:async p=>p.data.action==='prepare'?safeFace():safeFace({status:'QUEUED'})});
-  const prepared=await f.api.prepareResidentFace({deviceId:'main_gate'});
-  const fileId=await f.api.uploadResidentFace({taskId:prepared.taskId,filePath:'/synthetic/portrait.jpg'});
+  const prepared=await f.api.prepareResidentFace();
+  const fileId=await f.api.uploadResidentFace({profileId:prepared.profileId,filePath:'/synthetic/portrait.jpg'});
   assert.equal(f.uploads.length,1);assert.equal(f.uploads[0].cloudPath,prepared.cloudPath);
-  const task=await f.api.createResidentFaceTask({taskId:prepared.taskId,fileId,consent:true});
+  const task=await f.api.createResidentFaceTask({profileId:prepared.profileId,fileId,consent:true});
   assert.equal(task.status,'QUEUED');assert.equal(task.siteVerification,'PENDING');assert.equal(task.biometricIdentityVerified,false);
   assert.equal(f.calls.length,2);assert.equal(f.calls[1].name,'residentFaceAccess');assert.equal(f.calls[1].data.action,'create');
 });
-test('resident face refuses forged dates/path and upload without preparation',async()=>{
+test('resident face refuses forged path and upload without preparation',async()=>{
   const f=await fixture({respond:async()=>safeFace()});
-  await assert.rejects(f.api.prepareResidentFace({deviceId:'main_gate',validTo:999}),/不支持的字段/);
-  await assert.rejects(f.api.uploadResidentFace({taskId:'face_one',filePath:'/p.jpg'}),/重新确认/);
-  await f.api.prepareResidentFace({deviceId:'main_gate'});
-  await assert.rejects(f.api.uploadResidentFace({taskId:'face_one',filePath:'/p.jpg',cloudPath:'forged'}),/不支持的字段/);
+  await assert.rejects(f.api.uploadResidentFace({profileId:'pf_one',filePath:'/p.jpg'}),/重新确认/);
+  await f.api.prepareResidentFace();
+  await assert.rejects(f.api.uploadResidentFace({profileId:'pf_one',filePath:'/p.jpg',cloudPath:'forged'}),/不支持的字段/);
   assert.equal(f.uploads.length,0);
 });
 test('resident face rejects mismatched cloud namespace and never submits a task',async()=>{
   const f=await fixture({respond:async()=>safeFace(),upload:async()=>({fileID:'cloud://foreign/path'})});
-  await f.api.prepareResidentFace({deviceId:'main_gate'});
-  await assert.rejects(f.api.uploadResidentFace({taskId:'face_one',filePath:'/p.jpg'}),/不一致/);
-  await assert.rejects(f.api.createResidentFaceTask({taskId:'face_one',fileId:'cloud://foreign/path',consent:true}),/完成本次照片上传/);
+  await f.api.prepareResidentFace();
+  await assert.rejects(f.api.uploadResidentFace({profileId:'pf_one',filePath:'/p.jpg'}),/不一致/);
+  await assert.rejects(f.api.createResidentFaceTask({profileId:'pf_one',fileId:'cloud://foreign/path',consent:true}),/完成本次照片上传/);
   assert.equal(f.calls.length,1);
 });
 test('face prepare cannot be reused across logout, cancellation or consumed submit',async()=>{
   for(const stop of ['logout','cancel','consume']){
     const f=await fixture({respond:async p=>safeFace({status:p.data.action==='create'?'QUEUED':'AWAITING_UPLOAD'})});
-    await f.api.prepareResidentFace({deviceId:'main_gate'});
-    const fileId=await f.api.uploadResidentFace({taskId:'face_one',filePath:'/p.jpg'});
+    await f.api.prepareResidentFace();
+    const fileId=await f.api.uploadResidentFace({profileId:'pf_one',filePath:'/p.jpg'});
     if(stop==='logout')f.api.logout();
-    if(stop==='cancel')f.api.cancelResidentFacePreparation('face_one');
-    if(stop==='consume')await f.api.createResidentFaceTask({taskId:'face_one',fileId,consent:true});
-    await assert.rejects(f.api.createResidentFaceTask({taskId:'face_one',fileId,consent:true}),/请先登录|重新确认/);
+    if(stop==='cancel')f.api.cancelResidentFacePreparation('pf_one');
+    if(stop==='consume')await f.api.createResidentFaceTask({profileId:'pf_one',fileId,consent:true});
+    await assert.rejects(f.api.createResidentFaceTask({profileId:'pf_one',fileId,consent:true}),/请先登录|重新确认/);
   }
 });
 test('late face upload after leaving page cannot authorize task creation',async()=>{
   const pending=deferred(); const f=await fixture({respond:async()=>safeFace(),upload:()=>pending.promise});
-  const prepared=await f.api.prepareResidentFace({deviceId:'main_gate'});
-  const request=f.api.uploadResidentFace({taskId:'face_one',filePath:'/p.jpg'});
-  f.api.cancelResidentFacePreparation('face_one');pending.resolve({fileID:`cloud://synthetic-storage/${prepared.cloudPath}`});
+  const prepared=await f.api.prepareResidentFace();
+  const request=f.api.uploadResidentFace({profileId:'pf_one',filePath:'/p.jpg'});
+  f.api.cancelResidentFacePreparation('pf_one');pending.resolve({fileID:`cloud://synthetic-storage/${prepared.cloudPath}`});
   await assert.rejects(request,/重新确认/);assert.equal(f.calls.length,1);
 });
 test('expired short face task blocks upload even when lease itself is still valid',async()=>{
   const f=await fixture({respond:async()=>safeFace({expiresAt:Date.now()-1})});
-  await f.api.prepareResidentFace({deviceId:'main_gate'});
-  await assert.rejects(f.api.uploadResidentFace({taskId:'face_one',filePath:'/p.jpg'}),/重新确认/);
+  await f.api.prepareResidentFace();
+  await assert.rejects(f.api.uploadResidentFace({profileId:'pf_one',filePath:'/p.jpg'}),/重新确认/);
   assert.equal(f.uploads.length,0);
 });
 test('one prepared face capability never starts two concurrent photo uploads',async()=>{
   const pending=deferred();const f=await fixture({respond:async()=>safeFace(),upload:()=>pending.promise});
-  const prepared=await f.api.prepareResidentFace({deviceId:'main_gate'});
-  const first=f.api.uploadResidentFace({taskId:'face_one',filePath:'/first.jpg'});
-  await assert.rejects(f.api.uploadResidentFace({taskId:'face_one',filePath:'/second.jpg'}),/不要重复上传/);
+  const prepared=await f.api.prepareResidentFace();
+  const first=f.api.uploadResidentFace({profileId:'pf_one',filePath:'/first.jpg'});
+  await assert.rejects(f.api.uploadResidentFace({profileId:'pf_one',filePath:'/second.jpg'}),/不要重复上传/);
   assert.equal(f.uploads.length,1);pending.resolve({fileID:`cloud://synthetic-storage/${prepared.cloudPath}`});await first;
 });
-test('unrecognized or mixed face task identity is not presented as verified',async()=>{
-  const f=await fixture({respond:async()=>safeFace({taskId:'other_face',status:'DEVICE_ENROLLMENT_CONFIRMED',siteVerification:'VERIFIED',biometricIdentityVerified:true})});
-  await assert.rejects(f.api.getResidentFaceTask('face_one'),/与请求不一致/);
-  const view=await f.api.getResidentFaceTask('other_face');
+test('unrecognized or mixed face profile identity is not presented as verified',async()=>{
+  const f=await fixture({respond:async()=>safeFace({status:'DEVICE_ENROLLMENT_CONFIRMED',
+    tasks:[{taskId:'face_one',deviceId:'main_gate',status:'DEVICE_ENROLLMENT_CONFIRMED',validFrom:1,validTo:Date.now()+60000,expiresAt:Date.now()+30000}]})});
+  await assert.rejects(f.api.getResidentFaceTask('other_profile'),/与请求不一致/);
+  const view=await f.api.getResidentFaceTask('pf_one');
   assert.equal(view.siteVerification,'PENDING');assert.equal(view.biometricIdentityVerified,false);
 });
 
@@ -207,11 +208,13 @@ test('resident face page does not prepare/upload when operation switch disabled'
   const page=pageFixture('miniprogram/pages/resident-face/index.js',api);
   await page.onLoad({id:'main_gate'});assert.equal(prepares,0);assert.equal(page.data.canUpload,false);
 });
-test('face task requesting revocation cannot retain an upload control or claim active onsite rights',()=>{
+test('face profile awaiting upload keeps the upload control only until queued',()=>{
   const api={residentAccessEnabled:()=>true};
   const page=pageFixture('miniprogram/pages/resident-face/index.js',api);
-  page.setTask(safeFace({revocationRequested:true}));
-  assert.equal(page.data.canUpload,false);assert.match(page.data.statusLabel,/设备清理结果待核实/);
+  page.setProfile(safeFace());
+  assert.equal(page.data.canUpload,true);assert.equal(page.data.profileId,'pf_one');
+  page.setProfile(safeFace({status:'QUEUED'}));
+  assert.equal(page.data.canUpload,false);
 });
 test('unlock management navigation requires unique actual server capability and proper device kind',async()=>{
   const navigations=[];

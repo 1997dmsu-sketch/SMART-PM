@@ -987,7 +987,7 @@
     },
     {
       "path": "miniprogram/services/api.js",
-      "sha256": "900c8f6b4c18ed2ce12fae965b30daad148f4caa0e004efc29397a72822aa16a",
+      "sha256": "c5305f83da2af8c39ba551fa6624a0e2a09662e9ba557ad6d304c7727a3be443",
       "purpose": "小程序 API 服务：删除 prepareAccountOpening 及其导出；登录门/密码登录/栖山苑预设/设备开关不变。 2026-12-02 isolated door relay offline integration; default execution lock retained. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate.",
       "baselineSha256": null
     },
@@ -1563,7 +1563,7 @@
     },
     {
       "path": "cloudfunctions/residentFaceAccess/lib/service.js",
-      "sha256": "fa99bfdef34383df9e6ca0a7ef61f5d0fd9312521e98bcbcb9402d463ea078a1",
+      "sha256": "fcf1e780bc3c406c3851b9eebb517c595f0a0af134eb13e214235c0af2fe1e8c",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
     },
@@ -1635,7 +1635,7 @@
     },
     {
       "path": "miniprogram/pages/resident-face/index.js",
-      "sha256": "e5349361f47e23d86705049ce0c7a42f8845a9739fc1daa87e9b788624446d7e",
+      "sha256": "f5e9e19d45c1a76b6a5ee764c60bbd48c669954f4639044eadba645b9d808936",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
     },
@@ -1647,13 +1647,13 @@
     },
     {
       "path": "miniprogram/pages/resident-face/index.wxml",
-      "sha256": "b1964512eca2271fd77911e8612cd73bb8434b94aa04e7151d1001ce8a01bc1d",
+      "sha256": "a156164e6086cd48d409ea8c20a574a596ec49887690a13b507f790517b2495c",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
     },
     {
       "path": "miniprogram/pages/resident-face/index.wxss",
-      "sha256": "ba0b40a50d0aa55c2335b8e2bf4ea561821c14fc2f46c703fd6e0413ac769878",
+      "sha256": "b6b11ca688d63b3465bb413b807df4489989b72b9744440bd70d2fb406959572",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
     },
@@ -1665,13 +1665,13 @@
     },
     {
       "path": "tests/resident-access-client.test.cjs",
-      "sha256": "1e8d25fe0fb77632b2f6da3af2ee09a4bb3ae6ec78b696b957ef5f224202c62a",
+      "sha256": "15db70518dc5ae38d66f8ebf64e8f6d987687360d88cb5854c773e3985ad77d7",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
     },
     {
       "path": "tests/resident-access-journey.test.cjs",
-      "sha256": "54120575c94fa6e612b1f3529f47515fa31f2126cd09e7e5a613b4b1e959e846",
+      "sha256": "2b988a27b9c0569faf7afb4e9289d25539b3d83b4e0c40289aff013052dd18dd",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
     },
@@ -1683,7 +1683,7 @@
     },
     {
       "path": "tests/resident-face-access.test.cjs",
-      "sha256": "41cd1b7f77ff27622af2100593252f2c6149d2a41d1e940c303ea0e1a89ee648",
+      "sha256": "f3bb4978874479eae96faba091f1e79c28cddd479bfe3007d20a4fbb0e8b9d8d",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
     },

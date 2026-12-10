@@ -40,18 +40,19 @@ function fixture() {
   const handle = event => service.handle(event, wx);
   const worker = fields => service.handle({ workerId: 'worker_1', token, ...fields });
   const update = async (collection, id, patch) => store.put(collection, id, { ...await store.get(collection, id), ...patch });
-  const prepare = () => handle({ action: 'prepare', deviceId: 'gate_1' });
+  const prepare = () => handle({ action: 'prepare' });
   const queued = async () => {
     const result = await prepare();
     const fileId = `cloud://${result.storageNamespace}/${result.cloudPath}`;
-    await handle({ action: 'create', taskId: result.taskId, fileId, consent: true });
+    await handle({ action: 'create', profileId: result.profileId, fileId, consent: true });
     return { ...result, fileId };
   };
   const begun = async ({ consume = true } = {}) => {
     const prepared = await queued();
+    const taskId = prepared.tasks[0].taskId;
     const claimed = await worker({ action: 'claim' });
-    let answer = await worker({ action: 'begin', taskId: prepared.taskId, claimId: claimed.job.claimId, revision: claimed.job.revision });
-    if (consume) answer = await worker({ action: 'consumeExecution', taskId: prepared.taskId, claimId: answer.job.claimId, revision: answer.job.revision });
+    let answer = await worker({ action: 'begin', taskId, claimId: claimed.job.claimId, revision: claimed.job.revision });
+    if (consume) answer = await worker({ action: 'consumeExecution', taskId, claimId: answer.job.claimId, revision: answer.job.revision });
     return { prepared, claimed, answer };
   };
   return { state, user, device, lease, store, service, handle, worker, update, prepare, queued, begun };
@@ -62,19 +63,19 @@ test('prepare uses a server lease and file namespace, never grants onsite or bio
   assert.equal(result.validFrom, f.lease.validFrom); assert.equal(result.validTo, f.lease.validTo);
   assert.equal(result.dailyHours, '24x7'); assert.equal(result.siteVerification, 'PENDING');
   assert.equal(result.biometricIdentityVerified, false);
-  assert.match(result.cloudPath, /^resident-face\/[a-f0-9]{64}\/f_[a-f0-9]{64}\/portrait.jpg$/);
+  assert.match(result.cloudPath, /^resident-face\/[a-f0-9]{64}\/portrait.jpg$/);
   assert.deepEqual(await f.prepare(), result);
 });
 test('client user, house, dates, plan and device secrets are rejected', async () => {
   for (const extra of [{ userId: 'other' }, { validTo: 999 }, { houseId: 'h_1' }, { consent: true }, { password: 'secret' }]) {
-    const f = fixture(); await assert.rejects(f.handle({ action: 'prepare', deviceId: 'gate_1', ...extra }), /INVALID_INPUT/);
+    const f = fixture(); await assert.rejects(f.handle({ action: 'prepare', ...extra }), /INVALID_INPUT/);
     assert.equal((await f.store.find('resident_face_tasks', {})).length, 0);
   }
 });
 test('trusted APPID and canonical OPENID are required, disabled users rejected', async () => {
   const f = fixture();
-  await assert.rejects(f.service.handle({ action: 'prepare', deviceId: 'gate_1' }, { ...wx, APPID: 'other' }), /IDENTITY_UNVERIFIED/);
-  await assert.rejects(f.service.handle({ action: 'prepare', deviceId: 'gate_1' }, {}), /WX_IDENTITY_REQUIRED/);
+  await assert.rejects(f.service.handle({ action: 'prepare' }, { ...wx, APPID: 'other' }), /IDENTITY_UNVERIFIED/);
+  await assert.rejects(f.service.handle({ action: 'prepare' }, {}), /WX_IDENTITY_REQUIRED/);
   await f.update('users', 'u_1', { disabled: true }); await assert.rejects(f.prepare(), /IDENTITY_UNVERIFIED/);
 });
 test('public gate does not allow unleased users, old houses-only binding is insufficient', async () => {
@@ -88,16 +89,16 @@ test('missing plan proof or device timezone prevents prepare even with valid lea
 });
 test('caller cannot submit foreign fileID or decline consent; create retry is idempotent', async () => {
   const f = fixture(), p = await f.prepare();
-  await assert.rejects(f.handle({ action: 'create', taskId: p.taskId, consent: false, fileId: 'cloud://bad' }), /CONSENT_OR_FILE_REQUIRED/);
-  await assert.rejects(f.handle({ action: 'create', taskId: p.taskId, consent: true, fileId: 'cloud://other/portrait.jpg' }), /FILE_OWNERSHIP_INVALID/);
-  const event = { action: 'create', taskId: p.taskId, consent: true, fileId: `cloud://${p.storageNamespace}/${p.cloudPath}` };
+  await assert.rejects(f.handle({ action: 'create', profileId: p.profileId, consent: false, fileId: 'cloud://bad' }), /CONSENT_OR_FILE_REQUIRED/);
+  await assert.rejects(f.handle({ action: 'create', profileId: p.profileId, consent: true, fileId: 'cloud://other/portrait.jpg' }), /FILE_OWNERSHIP_INVALID/);
+  const event = { action: 'create', profileId: p.profileId, consent: true, fileId: `cloud://${p.storageNamespace}/${p.cloudPath}` };
   const first = await f.handle(event); assert.equal(first.status, 'QUEUED'); assert.deepEqual(await f.handle(event), first);
   assert.equal((await f.store.find('resident_face_tasks', {})).length, 1);
 });
 test('another valid identity cannot inspect or create a tenant face task', async () => {
   const f = fixture(), p = await f.prepare();
   await f.store.put('users', 'u_2', { ...f.user, _id: 'u_2', _openid: 'o_2' });
-  await assert.rejects(f.service.handle({ action: 'get', taskId: p.taskId }, { APPID: 'app_1', OPENID: 'o_2' }), /TASK_FORBIDDEN/);
+  await assert.rejects(f.service.handle({ action: 'get', profileId: p.profileId }, { APPID: 'app_1', OPENID: 'o_2' }), /PROFILE_FORBIDDEN/);
 });
 test('worker is explicitly configured; bad token and dispatch=false perform no claim', async () => {
   const f = fixture(); await f.queued();
@@ -114,7 +115,7 @@ test('concurrent claims yield exactly one job', async () => {
 test('revocation before begin invalidates the claim and never produces an execution job', async () => {
   const f = fixture(), p = await f.queued(), c = await f.worker({ action: 'claim' });
   await f.update('resident_leases', 'l_1', { status: 'revoked', revision: 2 });
-  const answer = await f.worker({ action: 'begin', taskId: p.taskId, claimId: c.job.claimId, revision: c.job.revision });
+  const answer = await f.worker({ action: 'begin', taskId: p.tasks[0].taskId, claimId: c.job.claimId, revision: c.job.revision });
   assert.equal(answer.denied, 'AUTHORIZATION_CHANGED'); assert.equal(answer.task.status, 'INVALIDATED'); assert.equal(answer.job, undefined);
 });
 test('begin is once-only; UNKNOWN receipt is terminal and cannot requeue', async () => {
@@ -127,8 +128,8 @@ test('begin is once-only; UNKNOWN receipt is terminal and cannot requeue', async
 test('exclusive lease end prevents new prepare, and upload at task expiry never queues', async () => {
   const f = fixture(); f.state.now = f.lease.validTo; await assert.rejects(f.prepare(), /LEASE_REQUIRED/);
   const g = fixture(), p = await g.prepare(); g.state.now += 600000;
-  const row = await g.handle({ action: 'create', taskId: p.taskId, fileId: `cloud://${p.storageNamespace}/${p.cloudPath}`, consent: true });
-  assert.equal(row.status, 'EXPIRED');
+  const row = await g.handle({ action: 'create', profileId: p.profileId, fileId: `cloud://${p.storageNamespace}/${p.cloudPath}`, consent: true });
+  assert.equal(row.tasks[0].status, 'EXPIRED');
 });
 test('revoked after begin preserves confirmed API receipt and creates pending cleanup, not removal success', async () => {
   const f = fixture(), { answer } = await f.begun(), j = answer.job;
@@ -162,14 +163,14 @@ test('model outbox bridge is idempotent and keeps original external cleanup pend
   const f = fixture(), p = await f.queued();
   await f.store.put('resident_access_outbox', 'outbox_1', { kind: 'resident-access-revocation', status: 'PENDING_EXTERNAL',
     userId: 'u_1', leaseId: 'l_1', revokedGrantRevision: 1, actions: ['face-revoke', 'lock-password-revoke'] });
-  const event = { action: 'prepareCleanup', outboxId: 'outbox_1', taskId: p.taskId };
+  const event = { action: 'prepareCleanup', outboxId: 'outbox_1', taskId: p.tasks[0].taskId };
   const result = await f.worker(event); assert.equal(result.status, 'PENDING_EXTERNAL'); assert.equal(result.externalRemovalVerified, false);
   assert.deepEqual(await f.worker(event), result); assert.equal((await f.store.get('resident_access_outbox', 'outbox_1')).status, 'PENDING_EXTERNAL');
-  assert.equal((await f.store.get('resident_face_tasks', p.taskId)).status, 'INVALIDATED');
+  assert.equal((await f.store.get('resident_face_tasks', p.tasks[0].taskId)).status, 'INVALIDATED');
 });
 test('public error sanitization never leaks internal exception text', async () => {
   const main = createMain({ store: { get() { throw Error('SYNTHETIC_SECRET'); }, find() { throw Error('SYNTHETIC_SECRET'); }, transaction() {} }, cloud: { getWXContext: () => wx } });
-  const answer = await main({ action: 'prepare', deviceId: 'gate_1' }); assert.equal(answer.code, 'FACE_SERVICE_UNAVAILABLE');
+  const answer = await main({ action: 'prepare' }); assert.equal(answer.code, 'FACE_SERVICE_UNAVAILABLE');
   assert.doesNotMatch(JSON.stringify(answer), /SYNTHETIC_SECRET/);
 });
 test('bridge converts UTC to confirmed device local time and conservatively bounds inclusive seconds', async () => {
@@ -224,13 +225,13 @@ test('old-revision cleanup cannot target a newly confirmed face generation', asy
   await f.update('tenancy_contracts', 'contract_1', { revision: 2 });
   await f.update('resident_access_heads', 'u_1', { revision: 2 });
   const current = await f.prepare();
-  assert.notEqual(old.taskId, current.taskId);
-  const oldTask = await f.store.get('resident_face_tasks', old.taskId), newTask = await f.store.get('resident_face_tasks', current.taskId);
-  assert.notEqual(oldTask.employeeNo, newTask.employeeNo);
+  assert.notEqual(old.tasks[0].taskId, current.tasks[0].taskId);
+  const oldTask = await f.store.get('resident_face_tasks', old.tasks[0].taskId), newTask = await f.store.get('resident_face_tasks', current.tasks[0].taskId);
+  assert.equal(oldTask.employeeNo, newTask.employeeNo);
   await f.store.put('resident_access_outbox', 'outbox_old', { kind: 'resident-access-revocation', status: 'PENDING_EXTERNAL',
     userId: 'u_1', leaseId: 'l_1', revokedGrantRevision: 1, actions: ['face-revoke'] });
-  await assert.rejects(f.worker({ action: 'prepareCleanup', taskId: current.taskId, outboxId: 'outbox_old' }), /CLEANUP_SOURCE_INVALID/);
-  const result = await f.worker({ action: 'prepareCleanup', taskId: old.taskId, outboxId: 'outbox_old' });
+  await assert.rejects(f.worker({ action: 'prepareCleanup', taskId: current.tasks[0].taskId, outboxId: 'outbox_old' }), /CLEANUP_SOURCE_INVALID/);
+  const result = await f.worker({ action: 'prepareCleanup', taskId: old.tasks[0].taskId, outboxId: 'outbox_old' });
   assert.equal(result.status, 'PENDING_EXTERNAL');
 });
 test('old-device-binding outbox only targets the old face generation and retains its target snapshot', async () => {
@@ -239,10 +240,10 @@ test('old-device-binding outbox only targets the old face generation and retains
   const current = await f.prepare();
   await f.store.put('resident_access_outbox', 'outbox_device', { kind: 'resident-device-revocation', status: 'PENDING_EXTERNAL',
     deviceDocId: 'd_1', deviceId: 'gate_1', revokedBindingRevision: 1, actions: ['face-revoke'] });
-  await assert.rejects(f.worker({ action: 'prepareCleanup', taskId: current.taskId, outboxId: 'outbox_device' }), /CLEANUP_SOURCE_INVALID/);
-  const result = await f.worker({ action: 'prepareCleanup', taskId: old.taskId, outboxId: 'outbox_device' });
+  await assert.rejects(f.worker({ action: 'prepareCleanup', taskId: current.tasks[0].taskId, outboxId: 'outbox_device' }), /CLEANUP_SOURCE_INVALID/);
+  const result = await f.worker({ action: 'prepareCleanup', taskId: old.tasks[0].taskId, outboxId: 'outbox_device' });
   const cleanup = await f.store.get('resident_face_cleanup', result.cleanupId);
-  assert.equal(cleanup.revokedBindingRevision, 1); assert.deepEqual(cleanup.deviceSnapshot, (await f.store.get('resident_face_tasks', old.taskId)).device);
+  assert.equal(cleanup.revokedBindingRevision, 1); assert.deepEqual(cleanup.deviceSnapshot, (await f.store.get('resident_face_tasks', old.tasks[0].taskId)).device);
   assert.equal(cleanup.status, 'PENDING_EXTERNAL');
 });
 
@@ -250,8 +251,8 @@ async function preparedCleanup(f, outboxId = 'outbox_1') {
   const p = await f.queued();
   await f.store.put('resident_access_outbox', outboxId, { kind: 'resident-access-revocation', status: 'PENDING_EXTERNAL',
     userId: 'u_1', leaseId: 'l_1', revokedGrantRevision: 1, actions: ['face-revoke', 'lock-password-revoke'] });
-  const prepared = await f.worker({ action: 'prepareCleanup', outboxId, taskId: p.taskId });
-  return { taskId: p.taskId, cleanupId: prepared.cleanupId, outboxId };
+  const prepared = await f.worker({ action: 'prepareCleanup', outboxId, taskId: p.tasks[0].taskId });
+  return { taskId: p.tasks[0].taskId, cleanupId: prepared.cleanupId, outboxId };
 }
 test('reportCleanup records device-confirmed removal only from an explicit removed receipt', async () => {
   const f = fixture(), { taskId, cleanupId, outboxId } = await preparedCleanup(f);

@@ -603,53 +603,55 @@ async function getLockCredentialStatus(commandId) {
 const RESIDENT_FACE_STATES = ['AWAITING_UPLOAD','QUEUED','CLAIMED','EXECUTING','DEVICE_ENROLLMENT_CONFIRMED',
   'FAILED','UNKNOWN_NO_RETRY','INVALIDATED','EXPIRED'];
 function residentFaceView(data) {
-  if (!data || !residentId(data.taskId) || !RESIDENT_FACE_STATES.includes(data.status)
-      || !Number.isSafeInteger(data.validFrom) || !Number.isSafeInteger(data.validTo) || data.validTo <= data.validFrom
-      || !Number.isFinite(new Date(data.validFrom).getTime()) || !Number.isFinite(new Date(data.validTo).getTime())
-      || !Number.isSafeInteger(data.expiresAt) || data.expiresAt < data.validFrom || data.expiresAt > data.validTo
-      || data.dailyHours !== '24x7') throw new Error('人脸登记状态格式异常');
-  return { taskId: data.taskId, status: data.status, validFrom: data.validFrom, validTo: data.validTo,
-    expiresAt: data.expiresAt,
-    dailyHours: '24x7', siteVerification: 'PENDING', biometricIdentityVerified: false, retryAllowed: false,
-    revocationRequested: data.revocationRequested === true };
+  if (!data || !residentId(data.profileId) || !RESIDENT_FACE_STATES.includes(data.status)
+      || !Array.isArray(data.tasks)) throw new Error('人脸登记状态格式异常');
+  const tasks = data.tasks.map(task => {
+    if (!task || !residentId(task.taskId) || !RESIDENT_FACE_STATES.includes(task.status)
+        || !Number.isSafeInteger(task.validFrom) || !Number.isSafeInteger(task.validTo) || task.validTo <= task.validFrom
+        || !Number.isSafeInteger(task.expiresAt)) throw new Error('人脸登记状态格式异常');
+    return { taskId: task.taskId, deviceId: task.deviceId || '', status: task.status,
+      validFrom: task.validFrom, validTo: task.validTo, expiresAt: task.expiresAt,
+      siteVerification: 'PENDING', biometricIdentityVerified: false, retryAllowed: false,
+      deviceRegistrationConfirmed: task.deviceRegistrationConfirmed === true };
+  });
+  return { profileId: data.profileId, status: data.status, fileIdUploaded: data.fileIdUploaded === true,
+    tasks, dailyHours: '24x7', siteVerification: 'PENDING', biometricIdentityVerified: false, retryAllowed: false };
 }
-async function prepareResidentFace(input) {
+async function prepareResidentFace() {
   const stamp = residentMutationGate();
-  const payload = residentInput(input, ['deviceId']);
-  if (!residentId(payload.deviceId)) throw new Error('请选择已授权的大门');
-  const result = await privateCall('residentFaceAccess', { action: 'prepare', deviceId: payload.deviceId });
+  const result = await privateCall('residentFaceAccess', { action: 'prepare' });
   assertSameLogin(stamp);
   const view = residentFaceView(result.data);
   if (view.status === 'AWAITING_UPLOAD') {
     const data = result.data;
-    if (typeof data.cloudPath !== 'string' || !/^resident-face\/[a-f0-9]{64}\/[A-Za-z0-9_-]{1,128}\/portrait\.jpg$/.test(data.cloudPath)
-        || data.cloudPath.split('/')[2] !== view.taskId || typeof data.storageNamespace !== 'string'
-        || !/^[A-Za-z0-9._-]{1,200}$/.test(data.storageNamespace)) throw new Error('人脸上传配置无效');
-    residentFacePreparations.set(view.taskId, { stamp, cloudEnv: config.cloudEnv, cloudPath: data.cloudPath,
-      storageNamespace: data.storageNamespace, validTo: Math.min(view.expiresAt, view.validTo), fileId: '' });
+    if (typeof data.cloudPath !== 'string' || !/^resident-face\/[a-f0-9]{64}\/portrait\.jpg$/.test(data.cloudPath)
+        || typeof data.storageNamespace !== 'string' || !/^[A-Za-z0-9._-]{1,200}$/.test(data.storageNamespace)) throw new Error('人脸上传配置无效');
+    residentFacePreparations.set(view.profileId, { stamp, cloudEnv: config.cloudEnv, cloudPath: data.cloudPath,
+      storageNamespace: data.storageNamespace, expiresAt: data.expiresAt, fileId: '' });
     view.cloudPath = data.cloudPath;
-  } else residentFacePreparations.delete(view.taskId);
+    view.storageNamespace = data.storageNamespace;
+  } else residentFacePreparations.delete(view.profileId);
   return view;
 }
-function residentFacePreparation(taskId, stamp) {
+function residentFacePreparation(profileId, stamp) {
   assertSameLogin(stamp);
-  const prepared = residentFacePreparations.get(taskId);
+  const prepared = residentFacePreparations.get(profileId);
   if (!prepared || prepared.cloudEnv !== config.cloudEnv || prepared.stamp.generation !== stamp.generation
-      || prepared.validTo <= Date.now()) throw new Error('请重新确认本次登录的人脸登记资格');
+      || (Number.isSafeInteger(prepared.expiresAt) && prepared.expiresAt <= Date.now())) throw new Error('请重新确认本次登录的人脸登记资格');
   return prepared;
 }
-function cancelResidentFacePreparation(taskId) { residentFacePreparations.delete(taskId); }
+function cancelResidentFacePreparation(profileId) { residentFacePreparations.delete(profileId); }
 async function uploadResidentFace(input) {
   const stamp = residentMutationGate();
-  const payload = residentInput(input, ['taskId','filePath']);
-  const prepared = residentFacePreparation(payload.taskId, stamp);
+  const payload = residentInput(input, ['profileId','filePath']);
+  const prepared = residentFacePreparation(payload.profileId, stamp);
   if (typeof payload.filePath !== 'string' || !payload.filePath || payload.filePath.length > 4096
       || /[\x00-\x1f\x7f]/.test(payload.filePath)) throw new Error('照片路径无效');
   if (!wx.cloud || typeof wx.cloud.uploadFile !== 'function') throw new Error('当前环境不支持照片上传');
   if (prepared.uploadAttempted) throw new Error('本次照片上传已发起，请先查询状态，不要重复上传');
   prepared.uploadAttempted = true;
   const response = await wx.cloud.uploadFile({ cloudPath: prepared.cloudPath, filePath: payload.filePath, config: { env: config.cloudEnv } });
-  residentFacePreparation(payload.taskId, stamp);
+  residentFacePreparation(payload.profileId, stamp);
   const fileId = response && (response.fileID || response.fileId);
   if (fileId !== `cloud://${prepared.storageNamespace}/${prepared.cloudPath}`) throw new Error('照片返回标识与本次登记不一致');
   prepared.fileId = fileId;
@@ -657,21 +659,21 @@ async function uploadResidentFace(input) {
 }
 async function createResidentFaceTask(input) {
   const stamp = residentMutationGate();
-  const payload = residentInput(input, ['taskId','fileId','consent']);
-  const prepared = residentFacePreparation(payload.taskId, stamp);
+  const payload = residentInput(input, ['profileId','fileId','consent']);
+  const prepared = residentFacePreparation(payload.profileId, stamp);
   if (payload.consent !== true || !prepared.fileId || payload.fileId !== prepared.fileId) throw new Error('请确认本人照片用途并完成本次照片上传');
-  const result = await privateCall('residentFaceAccess', { action: 'create', taskId: payload.taskId, fileId: payload.fileId, consent: true });
+  const result = await privateCall('residentFaceAccess', { action: 'create', profileId: payload.profileId, fileId: payload.fileId, consent: true });
   assertSameLogin(stamp);
   const view = residentFaceView(result.data);
-  if (view.taskId !== payload.taskId) throw new Error('人脸登记结果与请求不一致');
-  residentFacePreparations.delete(payload.taskId);
+  if (view.profileId !== payload.profileId) throw new Error('人脸登记结果与请求不一致');
+  residentFacePreparations.delete(payload.profileId);
   return view;
 }
-async function getResidentFaceTask(taskId) {
-  if (!residentId(taskId) || isDemo()) throw new Error('人脸任务标识无效');
-  const result = await privateCall('residentFaceAccess', { action: 'get', taskId });
+async function getResidentFaceTask(profileId) {
+  if (!residentId(profileId) || isDemo()) throw new Error('人脸档案标识无效');
+  const result = await privateCall('residentFaceAccess', { action: 'get', profileId });
   const view = residentFaceView(result.data);
-  if (view.taskId !== taskId) throw new Error('人脸登记结果与请求不一致');
+  if (view.profileId !== profileId) throw new Error('人脸登记结果与请求不一致');
   return view;
 }
 async function listViewingSlots(houseId) {

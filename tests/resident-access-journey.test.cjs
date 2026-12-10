@@ -70,14 +70,14 @@ test('same lease drives physical PIN dates and the later face task; software exp
   const f = await fixture(); assert.equal((await f.confirm()).code, 0);
   const password = await f.pin({ action: 'add', deviceId: 'unit', requestId: 'pin-add', pin: '654321' });
   assert.equal(password.code, 0, JSON.stringify(password)); assert.equal(password.data.status, 'COMMAND_ACCEPTED'); assert.equal(f.calls.pin, 1);
-  const prepared = await f.face({ action: 'prepare', deviceId: 'gate' }); assert.equal(prepared.code, 0, JSON.stringify(prepared));
+  const prepared = await f.face({ action: 'prepare' }); assert.equal(prepared.code, 0, JSON.stringify(prepared));
   assert.equal(prepared.data.validFrom, START); assert.equal(prepared.data.validTo, START + 60000); assert.equal(prepared.data.dailyHours, '24x7');
   f.clock.now = START + 60000;
   assert.deepEqual((await f.devices({})).data.devices, []);
   assert.notEqual((await f.unit({ deviceId: 'unit', requestId: 'expired-room' })).code, 0);
   assert.notEqual((await f.gate({ action: 'request', deviceId: 'gate', requestId: 'expired-gate' })).code, 0);
   assert.notEqual((await f.pin({ action: 'add', deviceId: 'unit', requestId: 'expired-pin', pin: '765432' })).code, 0);
-  assert.notEqual((await f.face({ action: 'prepare', deviceId: 'gate' })).code, 0);
+  assert.notEqual((await f.face({ action: 'prepare' })).code, 0);
   assert.deepEqual(f.calls, { unit: 0, pin: 1 });
 });
 test('revocation invalidates queued gate work and creates cleanup facts, never claims device deletion', async () => {

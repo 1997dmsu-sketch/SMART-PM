@@ -254,7 +254,9 @@ export async function runInMemoryEnrollment(request, deps = {}) {
     else if (phase === "enroll" && error instanceof HttpError && error.status === 400)
       result = failure(new AdapterError("ENROLLMENT_INPUT_INVALID", "人员参数未通过设备能力校验，未开始业务写入。"));
     else if (enrollmentStarted) result = failure(new AdapterError("ENROLLMENT_STATE_UNCERTAIN", stoppedMessage, 5, normalized?.mode === "device"));
-    else result = failure(new AdapterError(phase === "connect" ? "DEVICE_CONNECTION_FAILED" : "COMMAND_FAILED", "执行已停止，未自动重试。", 5));
+    else if (phase === "connect") result = failure(new AdapterError(error?.code || "DEVICE_CONNECTION_FAILED",
+      error?.message || "执行已停止，未自动重试。", 5));
+    else result = failure(new AdapterError("COMMAND_FAILED", "执行已停止，未自动重试。", 5));
   } finally {
     let closeFailed = false;
     try { await service?.close(); }

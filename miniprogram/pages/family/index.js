@@ -10,8 +10,9 @@ function chooseDocument() {
   });
 }
 function viewMember(member) {
-  return { ...member, statusText: member.status === 'auto_approved' ? '资料审核已通过' : '待人工审核',
-    statusTone: member.status === 'auto_approved' ? 'approved' : 'pending' };
+  return { ...member, statusText: member.status === 'auto_approved' ? '资料审核已通过'
+    : member.status === 'owner' ? '房主' : '待人工审核',
+    statusTone: member.status === 'auto_approved' || member.status === 'owner' ? 'approved' : 'pending' };
 }
 
 Page({
@@ -68,8 +69,10 @@ Page({
       const oldHouse = this.data.rooms[this.data.roomIndex];
       let roomIndex = oldHouse ? rooms.findIndex(room => room.houseId === oldHouse.houseId) : 0;
       if (roomIndex < 0) { roomIndex = 0; this.clearForm(); }
+      const members = (Array.isArray(result.members) ? result.members : []).map(viewMember);
+      if (result.self && typeof result.self === 'object') members.unshift(viewMember(result.self));
       this.setData({ rooms, roomNames: rooms.map(room => room.name), roomIndex,
-        members: (Array.isArray(result.members) ? result.members : []).map(viewMember),
+        members,
         uploadConfigured: result.uploadConfigured === true, reviewConfigured: result.reviewConfigured === true });
     } catch (error) {
       if (!canActNow(api) && version === this._requestVersion) this.clearPrivate();

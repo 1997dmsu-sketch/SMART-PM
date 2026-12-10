@@ -238,6 +238,16 @@ export async function runInMemoryEnrollment(request, deps = {}) {
     if (typeof actualPlan?.fingerprint !== "string" || actualPlan.fingerprint !== normalized.accessPlanFingerprint) {
       throw new AdapterError("ACCESS_PLAN_MISMATCH", "设备每天24小时计划与获准任务不一致，未开始业务写入。", 5);
     }
+    // 设备有效期物理上限：租约「长期」可能超过门禁机支持的最远日期（如 2037），
+    // 设备侧截断到其能力上限，不因超限拒绝下发（cloud 侧租约语义保持不变）。
+    if (normalized.mode === "device" && normalized.validityMode === "fixed") {
+      const capEnd = state?.capabilities?.timeRangeEnd;
+      if (typeof capEnd === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(capEnd)) {
+        const normalizedCapEnd = capEnd.length === 16 ? capEnd + ":00" : capEnd;
+        const currentValidTo = normalized.validTo.length === 16 ? normalized.validTo + ":00" : normalized.validTo;
+        if (currentValidTo > normalizedCapEnd) normalized.validTo = normalizedCapEnd;
+      }
+    }
     phase = "enroll";
     enrollmentStarted = true;
     const row = await service.enroll({

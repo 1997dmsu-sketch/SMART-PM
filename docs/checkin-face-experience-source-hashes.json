@@ -1,6 +1,6 @@
 {
   "revisionBaseCommit": "3147eae544ff6047f6ee681bcc1d269dbacd8608",
-  "revisionReason": "2026-12-02 fixed base plus verified 30-file uncommitted resident draft; reviewed corrections and expanded source/import closure; no deployment approval. 2026-12-02 client rc.4: customer door actions, own-room/default-gate display, unavailable-service copy, exact source/test additions; no backend deployment or permission grant. 2026-12-02 rc.5: login returns only to the trusted source page, never replays an operation; door-page control/layout cleanup; old unmapped garage record never substituted for the community barrier. 2026-12-02 offline device binding planner and separate ordinary-open adapter prototype; existing cloud opening entry, face worker, client opening flag and all real bindings unchanged; existing CloudBase read AUTH_FAILED. 2026-12-02 isolated door relay offline candidate: independent cloud request/claim/begin/report/status, durable send journal, locked CLI and customer status observation; original 60-file draft retained. No cloud deployment, device connection or dispatch activation. 2026-12-08: resident eligibility, lease and device binding enforcement, physical PIN and face lifecycle; offline-only uncommitted candidate. 2026-12-11 face 下发经 Device Gateway：所有 ISAPI 请求带 devIndex 路由到门禁机 DS-K1T671BM（此前直连 Gateway 返回 DS-GWAS0101 导致型号不符）。",
+  "revisionReason": "2026-12-02 fixed base plus verified 30-file uncommitted resident draft; reviewed corrections and expanded source/import closure; no deployment approval. 2026-12-02 client rc.4: customer door actions, own-room/default-gate display, unavailable-service copy, exact source/test additions; no backend deployment or permission grant. 2026-12-02 rc.5: login returns only to the trusted source page, never replays an operation; door-page control/layout cleanup; old unmapped garage record never substituted for the community barrier. 2026-12-02 offline device binding planner and separate ordinary-open adapter prototype; existing cloud opening entry, face worker, client opening flag and all real bindings unchanged; existing CloudBase read AUTH_FAILED. 2026-12-02 isolated door relay offline candidate: independent cloud request/claim/begin/report/status, durable send journal, locked CLI and customer status observation; original 60-file draft retained. No cloud deployment, device connection or dispatch activation. 2026-12-08: resident eligibility, lease and device binding enforcement, physical PIN and face lifecycle; offline-only uncommitted candidate. 2026-12-11 face 下发经 Device Gateway：所有 ISAPI 请求带 devIndex 路由到门禁机 DS-K1T671BM（此前直连 Gateway 返回 DS-GWAS0101 导致型号不符）。 2026-12-11 设备侧 validTo 截断到门禁机有效期上限 2037（租约 2099 长期在设备侧落到其物理上限）。",
   "schema": "checkin-face-experience-source-hashes/v1",
   "baselineCommit": "67051b2bacfc68363dd2c424f5b9686d6ac787b5",
   "branch": "feat/hikvision-cloud-relay-2026-12-02",
@@ -1275,8 +1275,8 @@
     },
     {
       "path": "tools/checkin-face-worker/enrollment-adapter.mjs",
-      "sha256": "b8b7a9f96ec865afb492ab20874a5bd7df21219d34293630b6fb1ec89efa55e6",
-      "purpose": "人脸登记适配层：validityMode 缺省或 unlimited 一律拒绝，只接受显式 fixed（移除旧 unlimited 回退）。 适配层透传 devIndex（可选，缺省直连不路由）。",
+      "sha256": "f06cd0e7285e969ce430e82ff3d95f597ff722f355ed301354ee1fa36dc13ac4",
+      "purpose": "人脸登记适配层：validityMode 缺省或 unlimited 一律拒绝，只接受显式 fixed（移除旧 unlimited 回退）。 适配层透传 devIndex（可选，缺省直连不路由）。 设备侧 validTo 截断到设备能力上限（租约长期不因超限被拒）。",
       "baselineSha256": null
     },
     {

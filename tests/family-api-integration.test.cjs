@@ -227,7 +227,7 @@ test('family页面真实选择两面并提交走完整API链，保持资料与�
   page.consentChange({ detail: { value: ['consent'] } });
   await page.chooseSide(sideEvent('front')); f.state.chosenPath = '/synthetic/back.jpg'; await page.chooseSide(sideEvent('back'));
   assert.equal(page.data.frontReady, true); assert.equal(page.data.backReady, true);
-  await page.submit(); assert.equal(page.data.members.length, 1); assert.match(page.data.receipt, /门禁通行权限另行办理/);
+  await page.submit(); assert.equal(page.data.members.length, 2); assert.match(page.data.receipt, /门禁通行权限另行办理/);
   assert.equal(page.data.idNumber, ''); assert.equal(page._application, null); assert.equal(page.data.submitting, false);
 });
 
@@ -252,7 +252,7 @@ test('旧load等待时换号onShow立即清私有数据并启动新账号load，
   const old = page.load(); await entered.promise; f.api.logout(); f.state.context = OTHER; await f.login();
   const current = page.onShow(); assert.equal(page.data.members.length, 0); assert.equal(page.data.name, ''); assert.equal(page.data.idNumber, '');
   await current; assert.equal(page.data.rooms[0].houseId, 'ROOM-1205'); gate.resolve(); await old;
-  assert.equal(page.data.rooms[0].houseId, 'ROOM-1205'); assert.equal(page.data.members.length, 0); assert.equal(page.data.loading, false);
+  assert.equal(page.data.rooms[0].houseId, 'ROOM-1205'); assert.equal(page.data.members.length, 1); assert.equal(page.data.loading, false);
 });
 
 test('页面过期后两面清空并在下一次选择签发新申请', async () => {

@@ -16,6 +16,8 @@ function createMain(deps = {}) {
       return { code: 0, data: await service.handle(sdk.getWXContext(), event), msg: '' };
     } catch (error) {
       if (error instanceof FamilyError) return { code: error.code, data: null, msg: error.message };
+      // Safe diagnostics only: error class/message, never user identity, files or OCR contents.
+      console.error('familyService error:', error && (error.code ?? error.errCode), error && error.message);
       return { code: 'FAMILY_SERVICE_UNAVAILABLE', data: null, msg: '家庭成员服务暂不可用，请稍后重试' };
     }
   };

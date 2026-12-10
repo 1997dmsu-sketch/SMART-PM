@@ -273,7 +273,7 @@
     },
     {
       "path": "cloudfunctions/familyService/index.js",
-      "sha256": "66ef018f6281187edeb3e04298201b7a46a1101eff4cfd87616372106627564e",
+      "sha256": "b3b6d90c80fe122bafcdb303ff154e1c39e60520c028fd802f53934f1c852b44",
       "purpose": "2026-12-02 七项需求草稿及限定修复：已核对固定基础提交和原始草稿，审阅执行源、接口、测试或说明；仅离线来源登记，非部署放行。",
       "baselineSha256": null
     },
@@ -285,7 +285,7 @@
     },
     {
       "path": "cloudfunctions/familyService/lib/service.js",
-      "sha256": "c051fcca31f96455e74c1af7c0691c00996d2575a80047ce6a62088c8439da4b",
+      "sha256": "b5d58b91d816e09aa62c7880f68ba372df8fd7aa300d5c9c89e81878ff7ccc9a",
       "purpose": "2026-12-02 七项需求草稿及限定修复：已核对固定基础提交和原始草稿，审阅执行源、接口、测试或说明；仅离线来源登记，非部署放行。",
       "baselineSha256": null
     },
@@ -867,7 +867,7 @@
     },
     {
       "path": "miniprogram/pages/family/index.js",
-      "sha256": "fe1b10b7390dacc8e1c240a7d6d3baf1268bad288ed6e941b35d97c0414ac8b2",
+      "sha256": "5d1d4f2343f37ebb9cb73ee0ff38433dfc7318087821d98070818c3647f43279",
       "purpose": "2026-12-02 七项需求草稿及限定修复：已核对固定基础提交和原始草稿，审阅执行源、接口、测试或说明；仅离线来源登记，非部署放行。",
       "baselineSha256": null
     },
@@ -1185,7 +1185,7 @@
     },
     {
       "path": "tests/family-api-integration.test.cjs",
-      "sha256": "6ccae3fe2dfcd4e2d95432f4b7dd93c4313a9ff78539e7c0ca35f2ff27cb34de",
+      "sha256": "44697e5644f92ab00ebc917a3259f3c6900a32431cfb3dd02d85d0cd5007425f",
       "purpose": "2026-12-02 七项需求草稿及限定修复：已核对固定基础提交和原始草稿，审阅执行源、接口、测试或说明；仅离线来源登记，非部署放行。",
       "baselineSha256": null
     },

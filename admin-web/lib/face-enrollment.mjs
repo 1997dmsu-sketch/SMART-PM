@@ -11,7 +11,6 @@ const opt = (value) => {
   const raw = value?.["@opt"] ?? value;
   return (Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(",") : []).map(String);
 };
-const xmlValue = (text, key) => new RegExp(`<(?:(?:[\\w-]+):)?${key}(?:\\s[^>]*)?>([^<]*)<`, "i").exec(text)?.[1]?.trim();
 function jsonResponse(response) {
   if (response.status < 200 || response.status >= 300) invalid(`设备请求失败（HTTP ${response.status}）`, 502);
   let value;
@@ -96,14 +95,20 @@ export function faceMultipart(person, photo) {
 
 export class HikvisionFaceProvider {
   #planTemplateNo;
-  constructor(client, { planTemplateNo = "1" } = {}) { this.client = client; this.#planTemplateNo = planTemplateNo; }
+  #devIndex;
+  constructor(client, { planTemplateNo = "1", devIndex } = {}) { this.client = client; this.#planTemplateNo = planTemplateNo; this.#devIndex = devIndex; }
+  // The face gate is an ISUP device (DS-K1T671BM) reached through a Hikvision
+  // Device Gateway (DS-GWAS0101). Every ISAPI call must carry devIndex so the
+  // gateway routes it to the target gate instead of answering for itself.
+  #route(path) {
+    if (typeof this.#devIndex !== 'string' || !this.#devIndex) return path;
+    return `${path}${path.includes('?') ? '&' : '?'}devIndex=${this.#devIndex}`;
+  }
   async json(method, path, data) {
-    return jsonResponse(await this.client.request({ method, path, body: data === undefined ? undefined : Buffer.from(JSON.stringify(data)), contentType: data === undefined ? undefined : "application/json" }));
+    return jsonResponse(await this.client.request({ method, path: this.#route(path), body: data === undefined ? undefined : Buffer.from(JSON.stringify(data)), contentType: data === undefined ? undefined : "application/json" }));
   }
   async describe() {
-    const device = await this.client.request({ method: "GET", path: "/ISAPI/System/deviceInfo" });
-    if (device.status !== 200) invalid(`读取设备信息失败（HTTP ${device.status}）`, 502);
-    const text = device.body.toString("utf8");
+    const deviceInfo = (await this.json("GET", "/ISAPI/System/deviceInfo?format=json")).DeviceInfo ?? {};
     const user = (await this.json("GET", "/ISAPI/AccessControl/UserInfo/capabilities?format=json")).UserInfo;
     if (!user || typeof user !== "object") invalid("设备没有返回人员能力", 502);
     const faceResponse = await this.json("GET", "/ISAPI/Intelligent/FDLib/capabilities?format=json");
@@ -116,7 +121,7 @@ export class HikvisionFaceProvider {
     let minDoor = Number(user.RightPlan?.doorNo?.["@min"]);
     let maxDoor = Number(user.RightPlan?.doorNo?.["@max"]);
     if (!Number.isInteger(minDoor) || !Number.isInteger(maxDoor)) {
-      const response = await this.client.request({ method: "GET", path: "/ISAPI/AccessControl/RemoteControl/door/capabilities" });
+      const response = await this.client.request({ method: "GET", path: this.#route("/ISAPI/AccessControl/RemoteControl/door/capabilities") });
       if (response.status !== 200) invalid("设备未返回可确认的门编号范围", 502);
       const node = /<(?:[\w-]+:)?doorNo\b([^>]*)>/i.exec(response.body.toString("utf8"))?.[1] || "";
       minDoor = Number(/\bmin=["'](\d+)["']/.exec(node)?.[1]);
@@ -127,7 +132,7 @@ export class HikvisionFaceProvider {
     if (functions.length && !["get", "post", "put"].every((method) => functions.includes(method))) invalid("设备人员能力缺少查询、新增或修改", 502);
     const allDayPlan = await loadAllDayPlan(path => this.json("GET", path), this.#planTemplateNo);
     return {
-      device: { model: xmlValue(text, "model") || "未返回型号", firmware: xmlValue(text, "firmwareVersion") || "" },
+      device: { model: (typeof deviceInfo.model === "string" && deviceInfo.model) || "未返回型号", firmware: typeof deviceInfo.firmwareVersion === "string" ? deviceInfo.firmwareVersion : "" },
       capabilities: {
         allDayPlan,
         libraries, doorNumbers: Array.from({ length: Math.min(maxDoor - minDoor + 1, 64) }, (_, index) => minDoor + index),
@@ -157,7 +162,7 @@ export class HikvisionFaceProvider {
   }
   async putFace(person, photo) {
     const multipart = faceMultipart(person, photo);
-    try { jsonResponse(await this.client.request({ method: "PUT", path: "/ISAPI/Intelligent/FDLib/FDSetUp?format=json", ...multipart })); }
+    try { jsonResponse(await this.client.request({ method: "PUT", path: this.#route("/ISAPI/Intelligent/FDLib/FDSetUp?format=json"), ...multipart })); }
     finally { multipart.body.fill(0); }
   }
   async grantAccess(person) {
@@ -185,7 +190,7 @@ export class HikvisionFaceProvider {
     // reported as unknown and stays unverified, never a pretend confirmation.
     const response = await this.client.request({
       method: "DELETE",
-      path: "/ISAPI/Intelligent/FDLib/FaceDataRecord?format=json",
+      path: this.#route("/ISAPI/Intelligent/FDLib/FaceDataRecord?format=json"),
       contentType: "application/json",
       body: Buffer.from(JSON.stringify({ faceLibType: person.faceLibType, FDID: person.FDID, FPID: person.employeeNo })),
     });
@@ -226,7 +231,7 @@ export class FaceEnrollmentService {
   #canonicalUnlimitedRows = new WeakSet();
   #observedUnlimitedCanonicalization = false;
   #state = { mode: "simulation", connected: false, device: {}, capabilities: { libraries: [], doorNumbers: [], maxPhotoBytes: FACE_PHOTO_LIMIT } };
-  constructor({ providerFactory = (config) => new HikvisionFaceProvider(new HikvisionClient(config), { planTemplateNo: config.planTemplateNo }) } = {}) { this.#providerFactory = providerFactory; }
+  constructor({ providerFactory = (config) => new HikvisionFaceProvider(new HikvisionClient(config), { planTemplateNo: config.planTemplateNo, devIndex: config.devIndex }) } = {}) { this.#providerFactory = providerFactory; }
   state() { return copy({ ...this.#state, busy: this.#busy, enrollments: [...this.#rows.values()] }); }
   async #exclusive(action) {
     if (this.#closed) invalid("设备会话已关闭，请重新登录", 409);

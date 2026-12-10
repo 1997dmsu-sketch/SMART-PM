@@ -1,6 +1,6 @@
 {
   "revisionBaseCommit": "3147eae544ff6047f6ee681bcc1d269dbacd8608",
-  "revisionReason": "2026-12-02 fixed base plus verified 30-file uncommitted resident draft; reviewed corrections and expanded source/import closure; no deployment approval. 2026-12-02 client rc.4: customer door actions, own-room/default-gate display, unavailable-service copy, exact source/test additions; no backend deployment or permission grant. 2026-12-02 rc.5: login returns only to the trusted source page, never replays an operation; door-page control/layout cleanup; old unmapped garage record never substituted for the community barrier. 2026-12-02 offline device binding planner and separate ordinary-open adapter prototype; existing cloud opening entry, face worker, client opening flag and all real bindings unchanged; existing CloudBase read AUTH_FAILED. 2026-12-02 isolated door relay offline candidate: independent cloud request/claim/begin/report/status, durable send journal, locked CLI and customer status observation; original 60-file draft retained. No cloud deployment, device connection or dispatch activation. 2026-12-08: resident eligibility, lease and device binding enforcement, physical PIN and face lifecycle; offline-only uncommitted candidate.",
+  "revisionReason": "2026-12-02 fixed base plus verified 30-file uncommitted resident draft; reviewed corrections and expanded source/import closure; no deployment approval. 2026-12-02 client rc.4: customer door actions, own-room/default-gate display, unavailable-service copy, exact source/test additions; no backend deployment or permission grant. 2026-12-02 rc.5: login returns only to the trusted source page, never replays an operation; door-page control/layout cleanup; old unmapped garage record never substituted for the community barrier. 2026-12-02 offline device binding planner and separate ordinary-open adapter prototype; existing cloud opening entry, face worker, client opening flag and all real bindings unchanged; existing CloudBase read AUTH_FAILED. 2026-12-02 isolated door relay offline candidate: independent cloud request/claim/begin/report/status, durable send journal, locked CLI and customer status observation; original 60-file draft retained. No cloud deployment, device connection or dispatch activation. 2026-12-08: resident eligibility, lease and device binding enforcement, physical PIN and face lifecycle; offline-only uncommitted candidate. 2026-12-11 face 下发经 Device Gateway：所有 ISAPI 请求带 devIndex 路由到门禁机 DS-K1T671BM（此前直连 Gateway 返回 DS-GWAS0101 导致型号不符）。",
   "schema": "checkin-face-experience-source-hashes/v1",
   "baselineCommit": "67051b2bacfc68363dd2c424f5b9686d6ac787b5",
   "branch": "feat/hikvision-cloud-relay-2026-12-02",
@@ -1083,9 +1083,9 @@
     },
     {
       "path": "tests/action-login-private-pages.test.cjs",
-      "purpose": "业务操作登录提示、退登/代次边界及8位密码规则的离线实现或验证。",
+      "purpose": "业务操作登录提示、退登/代次边界及8位密码规则的离线实现或验证。 openFamily 已改用 getFamilyOverview（含 self），测试同步断言。",
       "baselineSha256": null,
-      "sha256": "7899d6719d7c30a00828f17f915ba36c35ebea70805b58b5e184f170e8704087"
+      "sha256": "9a10d11cc6c9aeacb7dfdb5ef4adf549a9159db11af14a09a96d08b86267e3ef"
     },
     {
       "path": "tests/action-login-public-pages.test.cjs",
@@ -1275,8 +1275,8 @@
     },
     {
       "path": "tools/checkin-face-worker/enrollment-adapter.mjs",
-      "sha256": "24031ef4d3617e348df6636477d5fd259e0db188256429814a8b9fb83dd0306b",
-      "purpose": "人脸登记适配层：validityMode 缺省或 unlimited 一律拒绝，只接受显式 fixed（移除旧 unlimited 回退）。",
+      "sha256": "b8b7a9f96ec865afb492ab20874a5bd7df21219d34293630b6fb1ec89efa55e6",
+      "purpose": "人脸登记适配层：validityMode 缺省或 unlimited 一律拒绝，只接受显式 fixed（移除旧 unlimited 回退）。 适配层透传 devIndex（可选，缺省直连不路由）。",
       "baselineSha256": null
     },
     {
@@ -1563,9 +1563,9 @@
     },
     {
       "path": "cloudfunctions/residentFaceAccess/lib/service.js",
-      "sha256": "d1da9a85e9d06a30db37548e3fc5546cb78d17c55e39a282228cc4aae38f9688",
+      "sha256": "ff30c44acc7d17847adf77b8575c66680034e1933a7bb4443cfa56c1a5a3d494",
       "baselineSha256": null,
-      "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
+      "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation. plan() 增加 devIndex 绑定校验并随 job 下发。"
     },
     {
       "path": "cloudfunctions/residentFaceAccess/lib/store.js",
@@ -1671,9 +1671,9 @@
     },
     {
       "path": "tests/resident-access-journey.test.cjs",
-      "sha256": "2b988a27b9c0569faf7afb4e9289d25539b3d83b4e0c40289aff013052dd18dd",
+      "sha256": "87e551a245aae2734226c56ed4891d3850b9efbcc940e13c0d338a1ad8c337c1",
       "baselineSha256": null,
-      "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
+      "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation. fixture 补 devIndex 绑定字段。"
     },
     {
       "path": "tests/resident-access-model.test.cjs",
@@ -1683,9 +1683,9 @@
     },
     {
       "path": "tests/resident-face-access.test.cjs",
-      "sha256": "f3bb4978874479eae96faba091f1e79c28cddd479bfe3007d20a4fbb0e8b9d8d",
+      "sha256": "e270f63a40d519e2dcc2c18835fe5010667a9a99aa152185cff72a1558669473",
       "baselineSha256": null,
-      "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
+      "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation. fixture 补 devIndex 绑定字段。"
     },
     {
       "path": "tests/resident-legacy-access.test.cjs",
@@ -1707,9 +1707,9 @@
     },
     {
       "path": "tools/resident-face-access/bridge.mjs",
-      "sha256": "48dedc0012968ed67160e4f318fbda50cd80442992f4706bed1f26145bf8a63c",
+      "sha256": "9b961c2c9b986862f378c4fde5c2423e076e5189669e6e4074c8f5791aa1c5ef",
       "baselineSha256": null,
-      "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
+      "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation. buildEnrollmentInput 校验/透传 devIndex 并传入 HikvisionFaceProvider。"
     },
     {
       "path": "cloudfunctions/viewingAppointment/index.js",

@@ -5,7 +5,7 @@ import { runFaceWorkerOnce } from '../worker.mjs';
 const TOKEN = 'SYNTHETIC-FACE-RELAY-TOKEN-0000000000000000';
 const WORKER = 'face-worker-01';
 const DEVICE = { deviceId: 'gate_1', relayKey: 'relay_1', bindingRevision: 1, doorNo: 1, expectedModel: 'DS-K1T671BM',
-  planTemplateNo: '1', accessPlanFingerprint: 'a'.repeat(64), timeZoneOffsetMinutes: 480 };
+  planTemplateNo: '1', accessPlanFingerprint: 'a'.repeat(64), timeZoneOffsetMinutes: 480, devIndex: 'D31B2485-32A0-424D-8ED0-47F1602E6904' };
 const JOB = { taskId: 'task_1', claimId: 'claim_1', revision: 1, status: 'EXECUTING', grant: { validFrom: 1, validTo: Date.now() + 600000 },
   device: DEVICE, employeeNo: 'R1', name: '合成', room: 'house_1', fileId: 'cloud://ns/resident-face/abc/portrait.jpg',
   expiresAt: Date.now() + 600000, claimExpiresAt: Date.now() + 30000, validityMode: 'fixed', dailyHours: '24x7' };

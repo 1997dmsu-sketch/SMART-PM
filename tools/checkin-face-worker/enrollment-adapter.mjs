@@ -116,7 +116,9 @@ function normalizeInput(input, platform) {
     const planTemplateNo = input.planTemplateNo === undefined ? "1" : input.planTemplateNo;
     if (typeof developmentTls !== "boolean" || typeof planTemplateNo !== "string" || !/^[1-9]\d{0,9}$/.test(planTemplateNo)) invalidInput();
     const expectedModel = text(input.expectedModel === undefined ? "DS-K1T671BM" : input.expectedModel, 128);
-    connection = { origin, username: input.username, password: input.password, certificatePath, developmentTls, planTemplateNo, expectedModel };
+    const devIndex = input.devIndex;
+    if (devIndex !== undefined && (typeof devIndex !== "string" || !/^[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$/.test(devIndex))) invalidInput();
+    connection = { origin, username: input.username, password: input.password, certificatePath, developmentTls, planTemplateNo, expectedModel, ...(devIndex ? { devIndex } : {}) };
   }
   return { mode, name, room, employeeNo, doorNo, validityMode, validFrom, validTo, accessPlanFingerprint, FDID, faceLibType, connection };
 }
@@ -222,7 +224,8 @@ export async function runInMemoryEnrollment(request, deps = {}) {
     service = await createService();
     const state = await service.connect(normalized.mode === "device"
       ? { mode: "device", origin: normalized.connection.origin, username: normalized.connection.username, password: normalized.connection.password,
-        certificate, developmentTls: normalized.connection.developmentTls, planTemplateNo: normalized.connection.planTemplateNo }
+        certificate, developmentTls: normalized.connection.developmentTls, planTemplateNo: normalized.connection.planTemplateNo,
+        devIndex: normalized.connection.devIndex }
       : { mode: "simulation" });
     context.device = safeDevice(state?.device, [normalized.connection?.username, normalized.connection?.password]);
     if (normalized.mode === "device" && state?.device?.model !== normalized.connection.expectedModel)

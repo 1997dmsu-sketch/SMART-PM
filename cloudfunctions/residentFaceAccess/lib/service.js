@@ -66,8 +66,9 @@ function plan(device) {
     || typeof device.expectedModel !== 'string' || !/^[A-Za-z0-9_.()-]{1,64}$/.test(device.expectedModel)
     || typeof device.planTemplateNo !== 'string' || !/^[1-9]\d{0,9}$/.test(device.planTemplateNo)
     || typeof device.accessPlanFingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(device.accessPlanFingerprint)
-    || !Number.isSafeInteger(device.timeZoneOffsetMinutes) || device.timeZoneOffsetMinutes < -720 || device.timeZoneOffsetMinutes > 840) fail('PLAN_BINDING_INVALID');
-  return Object.fromEntries(['deviceId', 'relayKey', 'bindingRevision', 'doorNo', 'expectedModel', 'planTemplateNo', 'accessPlanFingerprint', 'timeZoneOffsetMinutes'].map(k => [k, device[k]]));
+    || !Number.isSafeInteger(device.timeZoneOffsetMinutes) || device.timeZoneOffsetMinutes < -720 || device.timeZoneOffsetMinutes > 840
+    || typeof device.devIndex !== 'string' || !/^[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$/.test(device.devIndex)) fail('PLAN_BINDING_INVALID');
+  return Object.fromEntries(['deviceId', 'relayKey', 'bindingRevision', 'doorNo', 'expectedModel', 'planTemplateNo', 'accessPlanFingerprint', 'timeZoneOffsetMinutes', 'devIndex'].map(k => [k, device[k]]));
 }
 function view(task) {
   return { taskId: task._id, deviceId: task.device && task.device.deviceId, status: task.status,
@@ -182,15 +183,32 @@ function createService({ store, now = Date.now, randomId = randomUUID } = {}) {
           employeeNo, cloudPath, storageNamespace: config.storageNamespace, configRevision: config.revision,
           status: 'AWAITING_UPLOAD', revision: 1, taskIds: [], expiresAt: profileExpiresAt, createdAt: t, updatedAt: t };
         await tx.put(C.profiles, profileId, profile);
+      } else if (profile.status === 'AWAITING_UPLOAD' && profile.expiresAt <= t) {
+        // Reopened an expired-but-not-uploaded profile: refresh the upload window.
+        profile = { ...profile, expiresAt: profileExpiresAt, updatedAt: t };
+        await tx.put(C.profiles, profileId, profile);
       }
       const taskIds = [];
       const tasks = [];
+      let reprepared = false;
       for (const { device, target, grant } of gates) {
         const taskId = taskIdFor(user._id, grant, device.deviceId);
         let task = await tx.get(C.tasks, taskId);
         if (task) {
           if (task.userId !== user._id) fail('TASK_CONFLICT');
           task = await expire(tx, task);
+          if (['EXPIRED', 'INVALIDATED', 'UNKNOWN_NO_RETRY', 'FAILED'].includes(task.status)) {
+            task = { ...task, status: 'AWAITING_UPLOAD', revision: task.revision + 1,
+              grant, device: target, employeeNo, configRevision: config.revision,
+              storageNamespace: config.storageNamespace,
+              expiresAt: Math.min(t + config.taskTtlMs, grant.validTo), updatedAt: t, createdAt: t,
+              fileId: undefined, consentRecordedAt: undefined,
+              claimId: undefined, claimExpiresAt: undefined, workerId: undefined, workerRevision: undefined,
+              executionRevision: undefined, executionConsumedAt: undefined, executionPermitId: undefined,
+              executionBlocked: undefined, expiryRecorded: undefined, receipt: undefined };
+            await save(tx, task, 'reprepare');
+            reprepared = true;
+          }
         } else {
           task = { _id: taskId, schemaVersion: 1, profileId, userId: user._id, openid: identity.openid, appid: identity.appid,
             deviceDocId: device._id, device: target, grant, employeeNo, configRevision: config.revision,
@@ -201,6 +219,13 @@ function createService({ store, now = Date.now, randomId = randomUUID } = {}) {
         }
         taskIds.push(taskId);
         tasks.push(view(task));
+      }
+      // If the profile claims uploaded but no task is actually in flight or
+      // confirmed, reset it so the owner can upload again.
+      const anyActive = tasks.some(task => ['QUEUED', 'CLAIMED', 'EXECUTING', 'DEVICE_ENROLLMENT_CONFIRMED'].includes(task.status));
+      if (profile.status === 'QUEUED' && !anyActive) {
+        profile = { ...profile, status: 'AWAITING_UPLOAD', fileId: undefined, consentRecordedAt: undefined,
+          expiresAt: profileExpiresAt, updatedAt: t };
       }
       const nextProfile = { ...profile, taskIds, updatedAt: t };
       await tx.put(C.profiles, profileId, nextProfile);

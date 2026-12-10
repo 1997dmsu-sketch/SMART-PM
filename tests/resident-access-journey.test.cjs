@@ -28,7 +28,7 @@ async function fixture() {
     devices: [{ _id: 'unit-doc', deviceId: 'unit', platform: 'ttlock', type: 'unit', houseId: 'house', lockId: 123, gatewayId: 456 },
       { _id: 'gate-doc', deviceId: 'gate', platform: 'hikvision', type: 'main', houseId: 'public', relayKey: 'relay',
         doorNo: 1, expectedModel: 'DS-K1T671BM', bindingRevision: 1, planTemplateNo: '1',
-        accessPlanFingerprint: 'a'.repeat(64), timeZoneOffsetMinutes: 480 }],
+        accessPlanFingerprint: 'a'.repeat(64), timeZoneOffsetMinutes: 480, devIndex: 'D31B2485-32A0-424D-8ED0-47F1602E6904' }],
     resident_access_config: [{ _id: 'main', enabled: true, remoteUnlockEnabled: true, passwordDispatchEnabled: true, revision: 1,
       passwordContracts: { ttlock: 'ttlock-keyboardpwd-v3-gateway-v1' } }],
     door_command_config: [{ _id: 'main', enabled: true, dispatchEnabled: true, revision: 1 }],

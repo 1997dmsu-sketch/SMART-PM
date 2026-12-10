@@ -21,7 +21,7 @@ function fixture() {
     phone: '10000000001', name: '合成测试', houses: ['h_1'] };
   const device = { _id: 'd_1', deviceId: 'gate_1', platform: 'hikvision', type: 'main', houseId: 'public',
     relayKey: 'r_1', bindingRevision: 1, doorNo: 1, expectedModel: 'DS-K1T671BM', planTemplateNo: '1',
-    accessPlanFingerprint: 'a'.repeat(64), timeZoneOffsetMinutes: 480 };
+    accessPlanFingerprint: 'a'.repeat(64), timeZoneOffsetMinutes: 480, devIndex: 'D31B2485-32A0-424D-8ED0-47F1602E6904' };
   const lease = { _id: 'l_1', userId: user._id, roomId: 'room_1', houseId: 'h_1', communityId: 'community_1',
     contractId: 'contract_1', contractRevision: 1, status: 'active', qualification: 'signed',
     validFrom: state.now - 1000, validTo: state.now + 86400000, revision: 1 };

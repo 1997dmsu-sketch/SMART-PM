@@ -26,7 +26,7 @@ export function buildEnrollmentInput(job, local, now) {
   if (!target || !Number.isSafeInteger(target.timeZoneOffsetMinutes)
     || target.timeZoneOffsetMinutes < -720 || target.timeZoneOffsetMinutes > 840
     || typeof target.accessPlanFingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(target.accessPlanFingerprint)
-    || !['deviceId', 'relayKey', 'bindingRevision', 'doorNo', 'expectedModel', 'planTemplateNo', 'accessPlanFingerprint', 'timeZoneOffsetMinutes']
+    || !['deviceId', 'relayKey', 'bindingRevision', 'doorNo', 'expectedModel', 'planTemplateNo', 'accessPlanFingerprint', 'timeZoneOffsetMinutes', 'devIndex']
       .every(key => Object.hasOwn(local, key) && target[key] === local[key])) fail('FACE_LOCAL_BINDING_MISMATCH');
   // Existing ISAPI service accepts second-resolution *local* times. Do not label
   // UTC text as local, and do not extend an exclusive lease end by rounding up.
@@ -38,7 +38,7 @@ export function buildEnrollmentInput(job, local, now) {
     employeeNo: job.employeeNo, name: job.name, room: job.room,
     validFrom: localTime(start, target.timeZoneOffsetMinutes), validTo: localTime(end, target.timeZoneOffsetMinutes),
     doorNo: target.doorNo, expectedModel: target.expectedModel, planTemplateNo: target.planTemplateNo,
-    accessPlanFingerprint: target.accessPlanFingerprint,
+    accessPlanFingerprint: target.accessPlanFingerprint, devIndex: target.devIndex,
     origin: local.origin, username: local.username, password: local.password,
     certificatePath: local.certificatePath, developmentTls: local.developmentTls === true,
   };
@@ -79,7 +79,7 @@ export function createResidentFaceBridge({ local, consumeExecution, verifyExecut
     return runner(input, { photoBuffer: photoBytes, createService: () => new FaceEnrollmentService({
       providerFactory: config => {
         const client = new HikvisionClient({ ...config, beforeHttpSend: verify });
-        return new HikvisionFaceProvider(guardDeviceClient(client, verify), { planTemplateNo: config.planTemplateNo });
+        return new HikvisionFaceProvider(guardDeviceClient(client, verify), { planTemplateNo: config.planTemplateNo, devIndex: config.devIndex });
       },
     }) });
   } });

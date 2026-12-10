@@ -271,7 +271,7 @@ function describedClient(overrides = {}) {
   return {
     async request({ path }) {
       let value;
-      if (path === "/ISAPI/System/deviceInfo") return { status: 200, body: Buffer.from(`<DeviceInfo><model>${overrides.model || "SYNTHETIC"}</model><firmwareVersion>${overrides.firmware || "V0.0"}</firmwareVersion></DeviceInfo>`) };
+      if (path === "/ISAPI/System/deviceInfo?format=json") return { status: 200, body: Buffer.from(JSON.stringify({ DeviceInfo: { model: overrides.model || "SYNTHETIC", firmwareVersion: overrides.firmware || "V0.0" } })) };
       if (path.includes("UserInfo/capabilities")) value = { UserInfo: { supportFunction: { "@opt": "post,put,get" }, employeeNo: { "@max": 32 }, name: { "@max": 128 }, userType: { "@opt": "normal,visitor" }, Valid: { timeType: { "@opt": "local" } }, RightPlan: { doorNo: { "@min": 1, "@max": 1 } }, ...overrides.user } };
       else if (path.includes("FDLib/capabilities")) value = { statusCode: 1, supportFDFunction: "post,delete,get,put,setUp", isSuportFDSearch: false, ...overrides.face };
       else if (path === "/ISAPI/Intelligent/FDLib?format=json") value = { FDLib: [{ FDID: "ACTUAL_SHAPE_A", faceLibType: "blackFD" }, { FDID: "ACTUAL_SHAPE_B", faceLibType: "infraredFD" }] };

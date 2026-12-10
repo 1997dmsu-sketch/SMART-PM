@@ -8,7 +8,7 @@
     <view class="pin-head"><text class="pin-label">临时开门密码</text><text class="pin-hide" bindtap="hidePin">隐藏</text></view>
     <text class="pin-value">{{pin}}</text>
     <text class="pin-valid">有效时段：{{pinValidText}}</text>
-    <text class="pin-tip">仅在预约时段前后 10 分钟内有效；离开页面后不再显示，可重新生成。</text>
+    <text class="pin-tip">仅在预约时段内有效（按整点计算）；离开页面后不再显示，可重新获取。</text>
   </view>
 
   <view wx:if="{{myAppointments.length}}" class="panel">
@@ -19,7 +19,7 @@
         <text class="row-meta">{{item.lock.lockName || '房间门锁'}} · {{item.statusText}} · 密码{{item.pinStatusText}}</text>
       </view>
       <view class="row-actions">
-        <button wx:if="{{item.canReissue}}" data-id="{{item.appointmentId}}" bindtap="reissue" size="mini">重新生成密码</button>
+        <button wx:if="{{item.canReissue}}" data-id="{{item.appointmentId}}" bindtap="reissue" size="mini">重新获取密码</button>
         <button wx:if="{{item.canCancel}}" data-id="{{item.appointmentId}}" bindtap="cancel" size="mini">取消预约</button>
       </view>
     </view>
@@ -33,10 +33,10 @@
       <button wx:for="{{item.slots}}" wx:for-item="slot" wx:key="slotId" class="slot"
         data-id="{{slot.slotId}}" bindtap="book" loading="{{booking}}" disabled="{{booking || slot.remaining <= 0}}">
         <text class="slot-time">{{slot.timeText}}</text>
-        <text class="slot-left">{{slot.remaining > 0 ? '可预约' : '已约满'}}</text>
+        <text class="slot-left">{{slot.inProgress ? '当前时段' : (slot.remaining > 0 ? '可预约' : '已约满')}}</text>
       </button>
     </view>
   </view>
 
-  <view class="footnote">预约成功后，系统会为房间门锁下发仅在该时段有效的临时密码。请勿转发给他人。</view>
+  <view class="footnote">预约成功后，系统会为该房间生成仅在预约时段内有效的临时密码。请勿转发给他人。</view>
 </view>

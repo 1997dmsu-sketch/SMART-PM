@@ -8,7 +8,7 @@
 
 | action | 允许字段 | 说明 |
 | --- | --- | --- |
-| openSlots | roomId、slots[{startAt,endAt,capacity?}] | 物业开放时段；startAt/endAt 为 UTC 毫秒，15 分钟–4 小时，容量 1–10 |
+| openSlots | roomId、slots[{startAt,endAt,capacity?}] | 物业开放时段；startAt/endAt 为 UTC 毫秒，必须整点对齐，15 分钟–4 小时，容量 1–10 |
 | disableSlot | slotId | 关闭时段 |
 | listSlots | houseId | 列出未来可用时段（公开） |
 | book | slotId、requestId | 访客预约；同一用户同一房间仅一个有效预约 |
@@ -21,8 +21,8 @@
 
 ## 临时密码
 
-- 服务端用 `node:crypto` 生成 6 位数字密码；有效期 = 预约开始前 10 分钟至结束后 10 分钟。
-- TTLock Open API：`POST https://api.sciener.com/v3/keyboardPwd/add`（`keyboardPwdType=2`、`addType=2`），取消/重发对应 `keyboardPwd/delete`。
+- TTLock 云端算法密码：`POST https://api.sciener.com/v3/keyboardPwd/get`（`keyboardPwdType=3` 限期密码，`startDate`/`endDate` 为整点毫秒）。该接口**不需要网关**，锁端离线校验；有效期严格等于预约时段。
+- 密码由 TTLock 生成并返回，服务端不再自造 PIN；取消/重发对应 `keyboardPwd/delete`。无网关时删除可能无法即时到达锁端，密码仍会在时段结束后自动失效。
 - 凭据从既有 `sys_config` 记录运行时读取（`ttlock_client_id`、`ttlock_client_secret`、`ttlock_username`、`ttlock_password_md5`、`ttlock_token` 缓存），与 `listTtlockLocks` 使用同一套配置；凭据、密码明文、token 均不写入预约/审计记录或日志。
 - 明文密码只在 `book`/`reissuePin` 的成功响应中返回一次；预约详情只显示掩码、有效期与状态。
 
@@ -36,5 +36,6 @@
 
 - 需要 `sys_config` 中有效的 TTLock 开放平台配置；缺失时预约仍创建，但密码状态为 `FAILED`，可重发。
 - 房间必须且仅有一条启用的 TTLock 单户门锁设备记录（`devices`，`platform=ttlock,type=unit`）。A102 为 `dev-36141641`（lockId 36141641）。
-- `COMMAND_ACCEPTED` 仅表示 TTLock 接口受理，不证明锁内密码已生效或现场开门；未知结果不自动重发。
+- `COMMAND_ACCEPTED`/`ACCEPTED` 仅表示 TTLock 接口受理并生成了离线密码，不证明锁端已同步；未知结果不自动重发。
+- 离线密码按整点生效，预约时段必须整点对齐（如 10:00–11:00）。
 - 未接入短信/订阅消息，密码默认在小程序预约页展示。

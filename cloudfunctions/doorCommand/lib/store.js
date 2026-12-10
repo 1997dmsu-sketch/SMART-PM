@@ -3,8 +3,11 @@
 // the existing CloudBase transaction contract rather than emulating a serial DB.
 const clone = value => value === undefined ? undefined : structuredClone(value);
 function missing(error) {
-  return error && (['NOT_FOUND', 'DOCUMENT_NOT_EXISTS', 'DATABASE_DOCUMENT_NOT_EXIST'].includes(error.code)
-    || ['NOT_FOUND', 'DOCUMENT_NOT_EXISTS', 'DATABASE_DOCUMENT_NOT_EXIST'].includes(error.errCode));
+  if (!error) return false;
+  const code = error.code || error.errCode;
+  if (['NOT_FOUND', 'DOCUMENT_NOT_EXISTS', 'DATABASE_DOCUMENT_NOT_EXIST', 'DOCUMENT_NOT_FOUND'].includes(code)) return true;
+  const message = typeof error.message === 'string' ? error.message : '';
+  return /does not exist|document not exist|not found/i.test(message);
 }
 function createCloudStore(db) {
   if (!db || typeof db.collection !== 'function' || typeof db.runTransaction !== 'function') throw Error('TRANSACTION_UNAVAILABLE');
@@ -23,7 +26,10 @@ function createCloudStore(db) {
   return Object.freeze({
     ...points(db),
     async find(collection, filter, limit = 20) {
-      const result = await db.collection(collection).where(filter).limit(limit).get();
+      // CloudBase rejects an empty where({}); an empty filter means all rows.
+      let query = db.collection(collection);
+      if (filter && Object.keys(filter).length) query = query.where(filter);
+      const result = await query.limit(limit).get();
       if (!result || !Array.isArray(result.data)) throw Error('DATABASE_RESULT_INVALID');
       return result.data;
     },

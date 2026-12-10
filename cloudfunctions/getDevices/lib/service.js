@@ -30,6 +30,7 @@ function createDeviceService({ store, now = Date.now } = {}) {
         let grant;
         try { grant = await authorizeAccess({ store: tx, user, device: candidate, now: now() }); }
         catch (error) {
+          console.error('getDevices candidate skip:', candidate.deviceId, error && error.code);
           if (['ACCESS_DENIED','DEVICE_BINDING_INVALID','LEASE_REQUIRED'].includes(error.code)) return null;
           throw error;
         }

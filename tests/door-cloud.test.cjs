@@ -142,6 +142,13 @@ test('client-supplied worker identity/target/HTTP overrides are rejected', async
 test('empty claim is exactly job:null and does not fabricate a target', async () => {
   const f = fixture(); const result = await f.claim(); assert.equal(result.code, 0); assert.deepEqual(result.data, { job: null });
 });
+test('CloudBase SDK platform metadata is ignored, not treated as request input', async () => {
+  const f = fixture();
+  const result = await f.call('claim', { relayKey: RELAY, token: TOKEN,
+    userInfo: { appId: 'synthetic-app', openId: 'synthetic-owner' },
+    tcbContext: { openId: 'synthetic-owner', appId: 'synthetic-app' } });
+  assert.equal(result.code, 0); assert.deepEqual(result.data, { job: null });
+});
 test('claim job contains exactly the eight snapshot fields without identity or secrets', async () => {
   const f = fixture(); await f.request(); const result = await f.claim(); assert.equal(result.code, 0);
   assert.deepEqual(Object.keys(result.data.job).sort(), [...JOB_FIELDS].sort());

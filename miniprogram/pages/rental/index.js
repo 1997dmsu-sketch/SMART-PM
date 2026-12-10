@@ -133,7 +133,10 @@ Page({
     if (!(await requireLogin(api, '预约看房')) || !canActNow(api)) return;
     if (this.bookingUnavailable()) return;
     const title = this.data.house ? this.data.house.title : '预约看房';
-    wx.navigateTo({ url: `/pages/appointment/index?houseId=${encodeURIComponent(this.houseId)}&title=${encodeURIComponent(title)}` });
+    // viewing_slots are keyed by the house business id (`house.houseId`), not the
+    // houses document `_id`; keep the document id as a fallback for legacy rows.
+    const houseId = (this.data.house && this.data.house.houseId) || this.houseId;
+    wx.navigateTo({ url: `/pages/appointment/index?houseId=${encodeURIComponent(houseId)}&title=${encodeURIComponent(title)}` });
   },
   closeAppointment() { this.setData({ appointmentOpen: false }); },
   stopPropagation() {},

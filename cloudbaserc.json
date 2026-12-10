@@ -4,6 +4,8 @@
   "functionRoot": "cloudfunctions",
   "functions": [
     { "name": "viewingAppointment", "runtime": "Nodejs20.19", "timeout": 10, "installDependency": true },
+    { "name": "familyService", "runtime": "Nodejs20.19", "timeout": 30, "installDependency": true,
+      "envVariables": { "FAMILY_STORAGE_NAMESPACE": "cloud1-d6gs08jbb8aa7a138.636c-cloud1-d6gs08jbb8aa7a138-1511338740" } },
     { "name": "residentAccess", "runtime": "Nodejs20.19", "timeout": 10, "installDependency": true },
     { "name": "lockCredentials", "runtime": "Nodejs20.19", "timeout": 10, "installDependency": true },
     { "name": "residentFaceAccess", "runtime": "Nodejs20.19", "timeout": 10, "installDependency": true },

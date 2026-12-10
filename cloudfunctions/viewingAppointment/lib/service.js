@@ -2,10 +2,10 @@
 const { createHash, randomInt, randomUUID } = require('node:crypto');
 
 const COLLECTIONS = Object.freeze({ slots: 'viewing_slots', appointments: 'viewing_appointments',
-  audit: 'viewing_access_audit', devices: 'devices', rooms: 'rooms', users: 'users' });
-const GRACE_MS = 10 * 60 * 1000;
+  audit: 'viewing_access_audit', devices: 'devices', rooms: 'rooms', users: 'users', houses: 'houses' });
 const MIN_SLOT_MS = 15 * 60 * 1000;
 const MAX_SLOT_MS = 4 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
 const FIELDS = Object.freeze({
   openSlots: ['action', 'roomId', 'slots'],
   disableSlot: ['action', 'slotId'],
@@ -92,6 +92,9 @@ function createViewingService({ store, ttlock, now = Date.now, randomPin } = {})
       const startAt = item.startAt, endAt = item.endAt;
       const capacity = item.capacity === undefined ? 1 : item.capacity;
       if (!ts(startAt) || !ts(endAt) || endAt - startAt < MIN_SLOT_MS || endAt - startAt > MAX_SLOT_MS) fail('INVALID_SLOT');
+      // TTLock offline passcodes are hour-granular; a misaligned slot would
+      // widen or shift the real validity window.
+      if (startAt % HOUR_MS !== 0 || endAt % HOUR_MS !== 0) fail('SLOT_NOT_HOURLY');
       if (!Number.isSafeInteger(capacity) || capacity < 1 || capacity > 10) fail('INVALID_CAPACITY');
       if (startAt <= clock()) fail('SLOT_IN_PAST');
       const slotId = slotIdFor(event.roomId, startAt);
@@ -111,9 +114,20 @@ function createViewingService({ store, ttlock, now = Date.now, randomPin } = {})
     await store.put(COLLECTIONS.slots, event.slotId, { ...slot, enabled: false, updatedAt: clock() });
     return { slotId: event.slotId, enabled: false };
   }
+  // Slots are keyed by the house business id (`houseId`). Clients may pass either
+  // that id or the houses document `_id`; resolve the latter through the houses
+  // collection so both links work.
+  async function resolveSlotHouseId(value) {
+    const direct = await store.find(COLLECTIONS.slots, { houseId: value }, 1);
+    if (direct.length) return value;
+    const house = await store.get(COLLECTIONS.houses, value);
+    if (house && id(house.houseId)) return house.houseId;
+    return value;
+  }
   async function listSlots(event) {
     if (!id(event.houseId)) fail('INVALID_INPUT');
-    const rows = await store.find(COLLECTIONS.slots, { houseId: event.houseId }, 200);
+    const houseId = await resolveSlotHouseId(event.houseId);
+    const rows = await store.find(COLLECTIONS.slots, { houseId }, 200);
     const slots = rows.filter(slot => slot && slot.enabled === true && slot.endAt > clock())
       .sort((a, b) => a.startAt - b.startAt).map(sanitizeSlot);
     return { slots };
@@ -121,7 +135,9 @@ function createViewingService({ store, ttlock, now = Date.now, randomPin } = {})
   async function book(event, user) {
     const slot = await store.get(COLLECTIONS.slots, event.slotId);
     if (!slot || slot.enabled !== true) fail('SLOT_NOT_FOUND');
-    if (slot.startAt <= clock()) fail('SLOT_STARTED');
+    // A walk-in may book a slot that is already in progress; the offline
+    // passcode is valid for the remainder of the slot window.
+    if (slot.endAt <= clock()) fail('SLOT_ENDED');
     const existing = await store.find(COLLECTIONS.appointments, { userId: user._id, roomId: slot.roomId, status: 'BOOKED' }, 5);
     if (existing.some(item => item && item.endAt > clock())) fail('ALREADY_BOOKED');
     if (slot.booked >= slot.capacity) fail('SLOT_FULL');
@@ -132,14 +148,17 @@ function createViewingService({ store, ttlock, now = Date.now, randomPin } = {})
         pinStatus: prior.pin && prior.pin.status ? prior.pin.status : 'UNKNOWN', replayed: true };
     }
     const device = await findLock(slot.houseId);
-    const pin = makePin();
-    if (!pinOk(pin)) fail('PIN_GENERATION_FAILED');
-    const validFrom = slot.startAt - GRACE_MS;
-    const validTo = slot.endAt + GRACE_MS;
+    const fallbackPin = makePin();
+    if (!pinOk(fallbackPin)) fail('PIN_GENERATION_FAILED');
+    // TTLock's offline passcode is hour-granular; slots are already aligned to
+    // whole hours, so there is no extra grace window.
+    const validFrom = slot.startAt;
+    const validTo = slot.endAt;
     let result;
-    try { result = await ttlock.addPin({ lockId: device.lockId, pin, validFrom, validTo }); }
+    try { result = await ttlock.addPin({ lockId: device.lockId, validFrom, validTo }); }
     catch (error) { result = { outcome: error && error.code === 'TTLOCK_NOT_CONFIGURED' ? 'NOT_CONFIGURED' : 'UNKNOWN_NO_RETRY' }; }
     const accepted = result && result.outcome === 'ACCEPTED';
+    const pin = accepted ? (result.keyboardPwd || fallbackPin) : null;
     const appointment = { _id: appointmentId, slotId: event.slotId, roomId: slot.roomId, houseId: slot.houseId,
       communityId: slot.communityId, userId: user._id, openid: user._openid, phone: user.phone,
       startAt: slot.startAt, endAt: slot.endAt, status: 'BOOKED',
@@ -150,18 +169,19 @@ function createViewingService({ store, ttlock, now = Date.now, randomPin } = {})
     try {
       await store.transaction(async tx => {
         const current = await tx.get(COLLECTIONS.slots, event.slotId);
-        if (!current || current.enabled !== true || current.booked >= current.capacity || current.startAt <= clock()) fail('SLOT_UNAVAILABLE');
+        if (!current || current.enabled !== true || current.booked >= current.capacity || current.endAt <= clock()) fail('SLOT_UNAVAILABLE');
         await tx.put(COLLECTIONS.slots, event.slotId, { ...current, booked: current.booked + 1, updatedAt: clock() });
         await tx.put(COLLECTIONS.appointments, appointmentId, appointment);
         await tx.put(COLLECTIONS.audit, auditIdFor(), { appointmentId, action: 'book',
           outcome: accepted ? 'ACCEPTED' : (result && result.outcome) || 'UNKNOWN_NO_RETRY',
+          errcode: result && result.errcode, errmsg: result && result.errmsg,
           keyboardPwdId: appointment.pin.keyboardPwdId, at: clock() });
       });
     } catch (error) {
       if (accepted) { try { await ttlock.deletePin({ lockId: device.lockId, keyboardPwdId: result.keyboardPwdId }); } catch (_) {} }
       throw error;
     }
-    return { appointment: sanitizeAppointment(appointment), pin: accepted ? pin : null, pinStatus: appointment.pin.status };
+    return { appointment: sanitizeAppointment(appointment), pin, pinStatus: appointment.pin.status };
   }
   async function myAppointments(user) {
     const rows = await store.find(COLLECTIONS.appointments, { userId: user._id }, 50);
@@ -199,16 +219,18 @@ function createViewingService({ store, ttlock, now = Date.now, randomPin } = {})
     if (appointment.pin && appointment.pin.keyboardPwdId) {
       try { await ttlock.deletePin({ lockId: appointment.lock.lockId, keyboardPwdId: appointment.pin.keyboardPwdId }); } catch (_) {}
     }
-    const pin = makePin();
-    if (!pinOk(pin)) fail('PIN_GENERATION_FAILED');
-    const result = await ttlock.addPin({ lockId: appointment.lock.lockId, pin,
+    const fallbackPin = makePin();
+    if (!pinOk(fallbackPin)) fail('PIN_GENERATION_FAILED');
+    const result = await ttlock.addPin({ lockId: appointment.lock.lockId,
       validFrom: appointment.pin.validFrom, validTo: appointment.pin.validTo });
     if (!result || result.outcome !== 'ACCEPTED') fail('PIN_ISSUE_FAILED');
+    const pin = result.keyboardPwd || fallbackPin;
     const next = { ...appointment, pin: { status: 'ISSUED', keyboardPwdId: result.keyboardPwdId,
       validFrom: appointment.pin.validFrom, validTo: appointment.pin.validTo, issuedAt: clock() }, updatedAt: clock() };
     await store.put(COLLECTIONS.appointments, event.appointmentId, next);
     await store.put(COLLECTIONS.audit, auditIdFor(), { appointmentId: event.appointmentId, action: 'reissue',
-      outcome: 'ACCEPTED', keyboardPwdId: result.keyboardPwdId, at: clock() });
+      outcome: 'ACCEPTED', errcode: result.errcode, errmsg: result.errmsg,
+      keyboardPwdId: result.keyboardPwdId, at: clock() });
     return { appointment: sanitizeAppointment(next), pin };
   }
   async function adminList(event) {

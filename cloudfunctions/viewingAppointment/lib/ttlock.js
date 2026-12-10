@@ -42,21 +42,27 @@ async function getAccessToken(store, fetchImpl) {
   await saveToken(store, data.access_token);
   return { token: data.access_token, cfg };
 }
-async function addPin({ store, fetchImpl, lockId, pin, validFrom, validTo }) {
+async function addPin({ store, fetchImpl, lockId, validFrom, validTo }) {
   if (!Number.isSafeInteger(lockId) || lockId < 1) fail('DEVICE_LOCK_REQUIRED');
-  if (typeof pin !== 'string' || !/^\d{6,10}$/.test(pin)) fail('INVALID_PIN');
   if (!Number.isSafeInteger(validFrom) || !Number.isSafeInteger(validTo) || validFrom >= validTo) fail('INVALID_WINDOW');
   const { token, cfg } = await getAccessToken(store, fetchImpl);
+  // keyboardPwd/get is the gateway-free path: TTLock generates an offline
+  // passcode that the lock validates itself. keyboardPwdType=3 is a period
+  // password (2 would be permanent). The API's time granularity is one hour.
   const body = new URLSearchParams({ clientId: cfg.ttlock_client_id, accessToken: token, lockId: String(lockId),
-    keyboardPwd: pin, startDate: String(validFrom), endDate: String(validTo - 1),
-    keyboardPwdType: '2', addType: '2', date: String(Date.now()) });
-  const res = await fetchImpl(`${API_URL}/v3/keyboardPwd/add`, { method: 'POST',
+    keyboardPwdType: '3', startDate: String(validFrom), endDate: String(validTo), date: String(Date.now()) });
+  const res = await fetchImpl(`${API_URL}/v3/keyboardPwd/get`, { method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString() });
   const data = await res.json().catch(() => null);
   if (!res || res.status < 200 || res.status >= 300 || !data) return { outcome: 'UNKNOWN_NO_RETRY' };
-  if (data.errcode !== 0) return { outcome: 'DEVICE_REJECTED', errcode: data.errcode };
-  if (!data.keyboardPwdId) return { outcome: 'UNKNOWN_NO_RETRY' };
-  return { outcome: 'ACCEPTED', keyboardPwdId: String(data.keyboardPwdId) };
+  // keyboardPwd/get omits errcode on success (unlike keyboardPwd/add).
+  if (data.errcode !== undefined && data.errcode !== null && Number(data.errcode) !== 0) {
+    return { outcome: 'DEVICE_REJECTED', errcode: data.errcode, errmsg: data.errmsg };
+  }
+  if (!data.keyboardPwdId || typeof data.keyboardPwd !== 'string' || !/^\d{4,10}$/.test(data.keyboardPwd)) {
+    return { outcome: 'UNKNOWN_NO_RETRY' };
+  }
+  return { outcome: 'ACCEPTED', keyboardPwdId: String(data.keyboardPwdId), keyboardPwd: data.keyboardPwd };
 }
 async function deletePin({ store, fetchImpl, lockId, keyboardPwdId }) {
   if (!Number.isSafeInteger(lockId) || lockId < 1 || keyboardPwdId === undefined || keyboardPwdId === null) fail('CREDENTIAL_STATE_INVALID');

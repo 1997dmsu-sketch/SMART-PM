@@ -4,7 +4,7 @@ const { getNavigationLayout } = require('../../utils/layout');
 
 const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
 const STATUS_TEXT = { BOOKED: '已预约', CANCELLED: '已取消', EXPIRED: '已过期', COMPLETED: '已完成' };
-const PIN_TEXT = { ISSUED: '已下发', FAILED: '下发失败', REVOKED: '已撤销', REVOKE_PENDING: '撤销待确认', NONE: '无' };
+const PIN_TEXT = { ISSUED: '已生成', FAILED: '生成失败', REVOKED: '已撤销', REVOKE_PENDING: '撤销待确认', NONE: '无' };
 function pad(value) { return String(value).padStart(2, '0'); }
 function dayKey(ms) { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
 function dayLabel(ms) { const d = new Date(ms); return `${d.getMonth() + 1}月${d.getDate()}日 周${WEEK[d.getDay()]}`; }
@@ -31,10 +31,12 @@ Page({
       const data = await api.listViewingSlots(this.houseId);
       const groups = [];
       const index = new Map();
+      const now = Date.now();
       for (const slot of data.slots || []) {
         const key = dayKey(slot.startAt);
         if (!index.has(key)) { index.set(key, { key, label: dayLabel(slot.startAt), slots: [] }); groups.push(index.get(key)); }
-        index.get(key).slots.push({ ...slot, timeText: `${timeLabel(slot.startAt)}–${timeLabel(slot.endAt)}` });
+        index.get(key).slots.push({ ...slot, inProgress: slot.startAt <= now && now < slot.endAt,
+          timeText: `${timeLabel(slot.startAt)}–${timeLabel(slot.endAt)}` });
       }
       this.setData({ groups, loading: false });
     } catch (error) {
@@ -65,7 +67,7 @@ Page({
         pinValidText: data.appointment && data.appointment.pin ? rangeText(data.appointment.pin.validFrom, data.appointment.pin.validTo) : '',
         pinStatusText: PIN_TEXT[data.pinStatus] || data.pinStatus || '',
         notice: pin ? '预约成功。临时密码只显示这一次，请立即记录。'
-          : (data.pinStatus === 'FAILED' ? '预约已创建，但临时密码下发失败；可稍后重新生成或联系物业。' : '预约已创建。') });
+          : (data.pinStatus === 'FAILED' ? '预约已创建，但临时密码生成失败；可稍后重新获取或联系物业。' : '预约已创建。') });
       await this.load();
     } catch (error) {
       this.setData({ error: error.message || '预约失败，请稍后重试' });
@@ -78,7 +80,7 @@ Page({
       const data = await api.reissueViewingPin(appointmentId);
       this.setData({ pin: data.pin, pinVisible: true, appointment: data.appointment,
         pinValidText: data.appointment && data.appointment.pin ? rangeText(data.appointment.pin.validFrom, data.appointment.pin.validTo) : '',
-        pinStatusText: '已下发', notice: '已重新生成临时密码，仅显示这一次。' });
+        pinStatusText: '已生成', notice: '已重新获取临时密码，仅显示这一次。' });
     } catch (error) { this.setData({ error: error.message || '重新生成失败' }); }
   },
   async cancel(event) {
@@ -88,8 +90,9 @@ Page({
       success: async result => {
         if (!result.confirm) return;
         try {
-          await api.cancelViewing(appointmentId);
-          this.setData({ notice: '预约已取消，临时密码已撤销。' });
+          const data = await api.cancelViewing(appointmentId);
+          this.setData({ notice: data && data.pinRevoked ? '预约已取消，临时密码已撤销。'
+            : '预约已取消；临时密码会在预约时段结束后自动失效。' });
           await this.loadMy();
         } catch (error) { this.setData({ error: error.message || '取消失败' }); }
       } });

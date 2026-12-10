@@ -399,3 +399,42 @@ test('missing room metadata has an explicit label rather than a guessed room num
   const f = pageFixture(); f.state.overview.residences = []; f.state.overview.residencesUnavailable = true;
   await f.page.onLoad({}); assert.match(f.page.data.residenceSummary, /房间/); assert.doesNotMatch(f.page.data.residenceSummary, /1203/);
 });
+test('getDevices store never sends an empty where({}) to CloudBase', async () => {
+  const wheres = [];
+  const db = {
+    collection() {
+      const query = {
+        filterSet: false,
+        where(filter) {
+          wheres.push(filter);
+          if (!filter || Object.keys(filter).length === 0) throw new Error('CloudBase rejects empty where({})');
+          this.filterSet = true;
+          return this;
+        },
+        limit() { return this; },
+        async get() { return { data: [{ _id: 'dev-1', deviceId: 'dev-1' }] }; },
+      };
+      return query;
+    },
+    async runTransaction(work) { return work(db); },
+  };
+  const store = require('../cloudfunctions/getDevices/lib/store').createCloudStore(db);
+  const all = await store.find('devices', {}, 10);
+  assert.equal(all.length, 1);
+  assert.equal(wheres.length, 0, 'an empty filter must not call where()');
+  const filtered = await store.find('devices', { platform: 'ttlock' }, 10);
+  assert.equal(filtered.length, 1);
+  assert.deepEqual(wheres, [{ platform: 'ttlock' }]);
+});
+test('cloud store treats a -1 does-not-exist document error as a missing optional document', async () => {
+  const db = {
+    collection() { return { doc() { return { async get() {
+      const error = new Error('document.get:fail document with _id main does not exist');
+      error.code = -1;
+      throw error;
+    } }; } }; },
+    async runTransaction(work) { return work(db); },
+  };
+  const store = require('../cloudfunctions/getDevices/lib/store').createCloudStore(db);
+  assert.equal(await store.get('resident_face_config', 'main'), null);
+});

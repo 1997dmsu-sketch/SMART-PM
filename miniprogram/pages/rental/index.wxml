@@ -105,7 +105,7 @@
 
     <view class="bottom-actions">
       <button class="minor-action {{favorite ? 'is-favorite' : ''}}" bindtap="toggleFavorite"><image src="/assets/rental-follow.png" /><text>{{favorite ? '已关注' : '关注'}}</text></button>
-      <button class="minor-action" disabled="{{!house.canBook}}" bindtap="openAppointment"><image src="/assets/rental-appointment.png" /><text>{{house.canBook ? '预约' : '暂不可预约'}}</text></button>
+      <button class="minor-action appointment-action {{house.canBook ? 'bookable' : ''}}" disabled="{{!house.canBook}}" bindtap="openAppointment"><image src="/assets/rental-appointment.png" /><text>{{house.canBook ? '预约看房' : '暂不可预约'}}</text></button>
       <button class="contact-action phone" bindtap="contactPhone"><image src="/assets/rental-phone.png" />电话联系</button>
       <button class="contact-action chat" bindtap="consult"><text class="chat-bubble">•••</text>在线咨询</button>
     </view>

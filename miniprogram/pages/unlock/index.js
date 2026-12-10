@@ -288,7 +288,11 @@ Page({
               : rejected ? '本次请求未完成，请联系物业；如门锁已有响应，请勿重复操作。' : '请确认门锁实际响应。'), showCancel: false });
           await this.load();
         } catch (err) {
-          if (version === (this._viewVersion || 0) && !this._destroyed && this.canUsePrivate(loginEpoch)) wx.showModal({ title: '开门未完成', content: '暂时无法完成开门，请稍后重试或联系物业；如门锁已有响应，请勿重复操作。', showCancel: false });
+          if (version === (this._viewVersion || 0) && !this._destroyed && this.canUsePrivate(loginEpoch)) {
+            const reason = err && typeof err.message === 'string' && err.message.trim() ? err.message.trim().slice(0, 120) : '';
+            wx.showModal({ title: '开门未完成', content: reason ? `原因：${reason}\n如门锁已有响应，请勿重复操作。`
+              : '暂时无法完成开门，请稍后重试或联系物业；如门锁已有响应，请勿重复操作。', showCancel: false });
+          }
         } finally {
           if (version === (this._viewVersion || 0) && !this._destroyed) this.setData({ pendingId: '' });
         }

@@ -60,7 +60,8 @@ Page({
       if (requestId !== this.requestId) return;
       const list = Array.isArray(result) ? result : (result.houses || []);
       this.houses = list.map((item,index) => ({
-        id:String(item._id || item.id || `house-${index}`), title:item.title || item.name || '社区房源',
+        id:String(item._id || item.id || `house-${index}`), houseId:item.houseId || item.id || item._id || '',
+        title:item.title || item.name || '社区房源',
         cover:item.cover || item.image || item.coverImage || (item.images && item.images[0]) || '',
         area:item.isTestPreset === true ? item.area : (item.area || item.buildingArea || ''),
         areaText:item.isTestPreset === true && item.area === null ? '待配置' : ((item.area || item.buildingArea) ? `${item.area || item.buildingArea}㎡` : ''),
@@ -118,5 +119,13 @@ Page({
     this.loadHouses();
   },
   openHouse(event) { wx.navigateTo({ url:`/pages/rental/index?id=${encodeURIComponent(event.currentTarget.dataset.id)}` }); },
+  async bookHouse(event) {
+    if (!(await requireLogin(api, '预约看房')) || !canActNow(api)) return;
+    const house = (this.houses || []).find(item => item.id === event.currentTarget.dataset.id);
+    const houseId = event.currentTarget.dataset.houseId || (house && house.houseId);
+    if (!houseId) return;
+    const title = house ? house.title : '预约看房';
+    wx.navigateTo({ url:`/pages/appointment/index?houseId=${encodeURIComponent(houseId)}&title=${encodeURIComponent(title)}` });
+  },
   showCommunity() { openCommunityMap(wx); },
 });

@@ -32,7 +32,11 @@ const FIELDS = Object.freeze({
 });
 function input(event) {
   const result = data(event);
-  if (!Object.hasOwn(FIELDS, result.action) || Object.keys(result).some(key => !FIELDS[result.action].includes(key))) fail('INVALID_INPUT');
+  // CloudBase SDK invocations inject platform metadata; it never establishes
+  // identity for this function and must not be treated as request fields.
+  const platform = ['userInfo', 'tcbContext'];
+  if (!Object.hasOwn(FIELDS, result.action)
+    || Object.keys(result).some(key => !FIELDS[result.action].includes(key) && !platform.includes(key))) fail('INVALID_INPUT');
   for (const key of ['deviceId', 'requestId', 'commandId', 'claimId', 'relayKey']) {
     if (Object.hasOwn(result, key) && !id(result[key])) fail('INVALID_INPUT');
   }

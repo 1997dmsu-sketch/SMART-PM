@@ -22,9 +22,17 @@ function validJob(job) {
 function cloudCallbacks(cloud, workerId, token) {
   const call = (action, job, extra = {}) => cloud.callFunction('residentFaceAccess',
     { action, workerId, token, taskId: job.taskId, claimId: job.claimId, revision: job.revision, ...extra });
+  const permit = { id: null };
   return {
-    consumeExecution: job => call('consumeExecution', job),
+    consumeExecution: async job => {
+      const result = await call('consumeExecution', job);
+      const body = own(result, 'result') ?? result;
+      const returnedJob = own(own(body, 'data'), 'job');
+      if (returnedJob && typeof own(returnedJob, 'executionPermitId') === 'string') permit.id = own(returnedJob, 'executionPermitId');
+      return result;
+    },
     verifyExecution: job => call('verifyExecution', job, { executionPermitId: job.executionPermitId }),
+    permit,
   };
 }
 
@@ -33,6 +41,10 @@ function classify(result) {
   if (!result || !Number.isInteger(own(result, 'exitCode'))) return { outcome: 'UNKNOWN_NO_RETRY' };
   const exit = own(result, 'exitCode');
   const output = own(result, 'output') || {};
+  const error = own(output, 'error') || {};
+  const diagnostic = {};
+  if (typeof error.code === 'string') diagnostic.errorCode = error.code;
+  if (typeof error.message === 'string') diagnostic.errorMessage = error.message.slice(0, 160);
   if (exit === 0) {
     const enrollment = own(output, 'enrollment') || {};
     const payload = { outcome: 'DEVICE_ENROLLMENT_CONFIRMED' };
@@ -40,8 +52,8 @@ function classify(result) {
     if (typeof enrollment.faceLibType === 'string') payload.faceLibType = enrollment.faceLibType;
     return payload;
   }
-  if (exit === 2 || exit === 4) return { outcome: 'FAILED' };
-  return { outcome: 'UNKNOWN_NO_RETRY' };
+  if (exit === 2 || exit === 4) return { outcome: 'FAILED', ...diagnostic };
+  return { outcome: 'UNKNOWN_NO_RETRY', ...diagnostic };
 }
 
 async function downloadPhoto(cloud, fileId) {
@@ -89,15 +101,17 @@ export async function runFaceWorkerOnce({ cloud, workerId, token, local, now = D
     const bridgeLocal = { ...begun.device, allowDeviceOperations: true,
       origin: local.origin, username: local.username, password: local.password,
       certificatePath: local.certificatePath, developmentTls: local.developmentTls === true };
-    const bridge = bridgeFactory({ local: bridgeLocal, now,
-      ...cloudCallbacks(cloud, workerId, token) });
+    const { consumeExecution, verifyExecution, permit } = cloudCallbacks(cloud, workerId, token);
+    const bridge = bridgeFactory({ local: bridgeLocal, now, consumeExecution, verifyExecution });
     let result;
     try { result = await bridge.executeOnce(begun, photo); }
     catch { result = { exitCode: 5 }; }
 
     const report = classify(result);
+    // Only fields the server accepts may go into the report payload.
     const reportFields = { action: 'report', workerId, token, taskId: begun.taskId, claimId: begun.claimId,
-      revision: begun.revision, executionPermitId: begun.executionPermitId, ...report };
+      revision: begun.revision, executionPermitId: permit.id, outcome: report.outcome,
+      ...(report.FDID ? { FDID: report.FDID } : {}), ...(report.faceLibType ? { faceLibType: report.faceLibType } : {}) };
     let reported = false;
     try {
       const response = await cloud.callFunction('residentFaceAccess', reportFields);
@@ -107,7 +121,9 @@ export async function runFaceWorkerOnce({ cloud, workerId, token, local, now = D
     const outcome = report.outcome;
     return { exitCode: outcome === 'DEVICE_ENROLLMENT_CONFIRMED' ? 0 : 4, outcome,
       code: reported ? 'REPORTED' : 'REPORT_UNCONFIRMED', taskId: begun.taskId, ...(report.FDID ? { FDID: report.FDID } : {}),
-      ...(report.faceLibType ? { faceLibType: report.faceLibType } : {}), reported };
+      ...(report.faceLibType ? { faceLibType: report.faceLibType } : {}),
+      ...(report.errorCode ? { errorCode: report.errorCode } : {}),
+      ...(report.errorMessage ? { errorMessage: report.errorMessage } : {}), reported };
   } catch {
     return { exitCode: 5, outcome: 'UNKNOWN_NO_RETRY', code: 'WORKER_RESULT_UNCONFIRMED' };
   }

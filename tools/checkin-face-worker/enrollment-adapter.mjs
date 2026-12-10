@@ -88,7 +88,8 @@ function normalizeInput(input, platform) {
   if (!input || typeof input !== "object" || Array.isArray(input)) invalidInput();
   const mode = input.mode === undefined ? "simulation" : input.mode;
   if (!["simulation", "device"].includes(mode) || input.consent !== true) invalidInput();
-  if (mode === "device" && platform !== "win32") throw new AdapterError("LOCAL_WINDOWS_REQUIRED", "现场设备登记仅支持本机 Windows 执行。");
+  // Device enrollment is HTTPS + ISAPI (cross-platform); Windows is no longer
+  // a hard requirement, so the Linux relay host can issue it directly.
   const name = text(input.name, 128), room = text(input.room, 128);
   const doorNo = input.doorNo === undefined ? 1 : input.doorNo;
   if (!Number.isSafeInteger(doorNo) || doorNo < 1 || doorNo > 65535) invalidInput();

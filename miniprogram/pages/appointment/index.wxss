@@ -1,0 +1,26 @@
+.appointment-page{min-height:100vh;background:#f7f7f7;padding-bottom:40rpx;box-sizing:border-box;}
+.navigation{display:flex;align-items:center;gap:16rpx;padding:16rpx 24rpx;background:#ffffff;}
+.navigation button{font-size:28rpx;color:#333;background:transparent;border:none;padding:0;line-height:1.4;}
+.navigation text{font-size:32rpx;font-weight:600;color:#111;}
+.notice{margin:20rpx 24rpx 0;padding:20rpx 24rpx;border-radius:16rpx;background:#fff0f3;color:#c2183a;font-size:26rpx;line-height:1.6;}
+.notice.error{background:#fff4e5;color:#a35b00;}
+.panel{margin:20rpx 24rpx 0;padding:24rpx;border-radius:20rpx;background:#ffffff;}
+.panel-title{display:block;font-size:28rpx;font-weight:600;color:#111;margin-bottom:16rpx;}
+.pin-card{margin:20rpx 24rpx 0;padding:28rpx 24rpx;border-radius:20rpx;background:#111;color:#fff;}
+.pin-head{display:flex;justify-content:space-between;align-items:center;}
+.pin-label{font-size:26rpx;color:#ffd7de;}
+.pin-hide{font-size:24rpx;color:#ffb3c0;}
+.pin-value{display:block;font-size:72rpx;letter-spacing:12rpx;font-weight:700;margin:16rpx 0 8rpx;color:#ffffff;}
+.pin-valid{display:block;font-size:26rpx;color:#eeeeee;}
+.pin-tip{display:block;margin-top:12rpx;font-size:22rpx;color:#bbbbbb;line-height:1.6;}
+.slot-grid{display:flex;flex-wrap:wrap;gap:16rpx;}
+.slot{width:46%;margin:0;padding:18rpx 0;border-radius:16rpx;background:#fff5f7;border:1rpx solid #ffd0da;display:flex;flex-direction:column;align-items:center;}
+.slot-time{font-size:30rpx;color:#c2183a;font-weight:600;}
+.slot-left{font-size:22rpx;color:#888;}
+.appointment-row{display:flex;justify-content:space-between;gap:16rpx;padding:16rpx 0;border-top:1rpx solid #f0f0f0;}
+.row-main{flex:1;display:flex;flex-direction:column;gap:6rpx;}
+.row-range{font-size:28rpx;color:#111;font-weight:600;}
+.row-meta{font-size:22rpx;color:#888;}
+.row-actions{display:flex;flex-direction:column;gap:8rpx;}
+.row-actions button{margin:0;font-size:22rpx;}
+.footnote{margin:24rpx;font-size:22rpx;color:#999;line-height:1.7;}

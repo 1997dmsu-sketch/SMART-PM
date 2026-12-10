@@ -1,0 +1,14 @@
+<view class="account-page" style="padding-top:{{statusBarHeight}}px;">
+  <view class="account-nav" style="height:{{navHeight}}px;"><button class="back" bindtap="back" aria-label="返回">‹</button><text class="nav-title" style="left:{{navSideWidth}}px;right:{{navSideWidth}}px;">账号密码登录</text></view>
+  <view class="account-card">
+    <text class="heading">登录小程序账号</text>
+    <text class="hint">账号由管理员开通，并关联您本人的微信。首次使用请先在「我的」页面用微信手机号登录完成注册，再由管理员在后台为您开通账号密码。这里使用小程序账号，不是后台管理账号。</text>
+    <text class="field-label">账号</text>
+    <input class="text-input" value="{{username}}" bindinput="onUsernameInput" maxlength="32" placeholder="4–32位字母、数字或._-" disabled="{{submitting}}" />
+    <text class="field-label">密码</text>
+    <input class="text-input" value="{{password}}" bindinput="onPasswordInput" bindconfirm="submit" password="{{true}}" maxlength="128" placeholder="请输入管理员开通时设置的密码" disabled="{{submitting}}" confirm-type="done" />
+    <view wx:if="{{error}}" class="error" role="alert">{{error}}</view>
+    <button class="primary" bindtap="submit" loading="{{submitting}}" disabled="{{submitting}}">登录</button>
+    <text class="hint">密码至少8位，不会保存；登录未完成或离开页面后需重新填写。</text>
+  </view>
+</view>

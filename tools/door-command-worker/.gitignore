@@ -1,0 +1,7 @@
+node_modules/
+*.local.json
+*.pem
+*.der
+*.key
+.env*
+journal/

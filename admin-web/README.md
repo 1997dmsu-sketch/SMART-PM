@@ -33,6 +33,12 @@
 
 详见仓库中的 [docs/ADMIN-WEB.md](../docs/ADMIN-WEB.md)。真实模式需要在服务端配置云访问凭据、创建独立后台管理员，并准备 `admin_audit` 集合。本次未执行真实云连接或部署。
 
+## 人脸门禁联调
+
+管理员侧边栏新增“人脸门禁”。本地演示可验证建人、传脸、授权门和查询四阶段；切换“现场设备”才会使用独立的海康设备连接。它不需要云账号，也不会把设备凭据或照片存入云数据库。详细操作、设备写入边界与尚未完成的现场验证见 [人脸联调说明](../docs/HIKVISION-FACE-ENROLLMENT.md)。
+
+后续新增也可通过 [参数化登记入口](../docs/HIKVISION-FACE-ENROLLMENT-COMMAND.md) 调用同一业务模块，默认长期有效、每天24小时。人员资料、照片路径和凭据经内存stdin传入，使用 `node admin-web/face-enroll.mjs` 或 Windows 原生启动器，不再为每人修改脚本。
+
 ## 开发检查
 
 ```sh

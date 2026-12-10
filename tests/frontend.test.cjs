@@ -7,7 +7,7 @@ const {createRequire}=require('node:module');
 const config=require('../miniprogram/config/runtime');
 let api, calls,storage;
 beforeEach(()=>{
- config.mode='demo';config.cloudEnv='';config.allowDeviceOperations=false;
+ config.mode='demo';config.cloudEnv='';config.allowDeviceOperations=false;delete config.testPropertyPreset;
  delete require.cache[require.resolve('../miniprogram/services/api')];api=require('../miniprogram/services/api');
  calls=[];storage=new Map();
  global.wx={getStorageSync:k=>storage.get(k),setStorageSync:(k,v)=>storage.set(k,v),showToast:x=>calls.push(['toast',x]),showModal:x=>calls.push(['modal',x]),switchTab:x=>calls.push(['tab',x]),navigateTo:x=>calls.push(['navigate',x]),stopPullDownRefresh(){},cloud:{callFunction:async x=>{calls.push(x);throw Error('unexpected cloud request');}}};
@@ -16,6 +16,11 @@ function page(name){
  let definition;const file=path.resolve(__dirname,'../miniprogram/pages',name,'index.js');
  vm.runInNewContext(fs.readFileSync(file,'utf8'),{require:createRequire(file),Page:d=>definition=d,wx:global.wx,getApp:()=>({globalData:{statusBarHeight:24}}),getCurrentPages:()=>[{},{}],console,Date,setTimeout,clearTimeout});
  const p={...definition,data:structuredClone(definition.data),setData(values){for(const [key,value]of Object.entries(values)){const keys=key.split('.');let o=this.data;for(const k of keys.slice(0,-1))o=o[k];o[keys.at(-1)]=value;}},getTabBar:()=>({setData(){}})};return p;
+}
+async function establishLogin() {
+ const previous=wx.cloud.callFunction;
+ wx.cloud.callFunction=async()=>({result:{code:0,userInfo:{_id:'synthetic-user',role:'user',houses:[],points:0}}});
+ await api.loginWithPhone('synthetic-phone-code');wx.cloud.callFunction=previous;calls.length=0;
 }
 test('demo read workflows use zero cloud calls and missing house stays missing',async()=>{
  const r=await api.listHouses({priceMin:1500,priceMax:3000,roomType:'1'});assert.equal(r.houses.length,1);assert.equal(r.houses[0].price,1750);
@@ -32,23 +37,42 @@ test('live cloud failures never silently fall back to demo',async()=>{
  wx.cloud.callFunction=async()=>({result:{code:403,msg:'无权访问'}});await assert.rejects(api.listHouses(),/无权访问/);
 });
 test('live device list calls permission-filtered getDevices and maps location',async()=>{
- config.mode='live';config.cloudEnv='test-env';wx.cloud.callFunction=async r=>{calls.push(r);return{result:{code:0,data:{devices:[{deviceId:'D1',name:'门',location:'A栋'}]}}};};
+ config.mode='live';config.cloudEnv='test-env';await establishLogin();wx.cloud.callFunction=async r=>{calls.push(r);return{result:{code:0,data:{devices:[{deviceId:'D1',name:'门',location:'A栋'}]}}};};
  const rows=await api.listLocks();assert.equal(calls[0].name,'getDevices');assert.equal(rows[0].id,'D1');assert.equal(rows[0].address,'A栋');
 });
-test('unlock requires opt-in and login, sends only deviceId, suppresses duplicates',async()=>{
- config.mode='live';config.cloudEnv='test-env';await assert.rejects(api.unlockDevice({deviceId:'D1'}),/尚未启用/);config.allowDeviceOperations=true;await assert.rejects(api.unlockDevice({deviceId:'D1'}),/登录/);
- wx.cloud.callFunction=async()=>({result:{code:0,userInfo:{name:'测试'}}});await api.loginWithPhone('code');let finish;
+test('unlock requires opt-in and login, sends only deviceId and an idempotency key, suppresses duplicates',async()=>{
+ config.mode='live';config.cloudEnv='test-env';await assert.rejects(api.unlockDevice({deviceId:'D1'}),/暂时无法开门/);config.allowDeviceOperations=true;await assert.rejects(api.unlockDevice({deviceId:'D1'}),/登录/);
+ wx.cloud.callFunction=async()=>({result:{code:0,userInfo:{_id:'synthetic-user',role:'user',houses:[],points:0,name:'测试'}}});await api.loginWithPhone('code');let finish;
  wx.cloud.callFunction=r=>{calls.push(r);return new Promise(resolve=>finish=resolve);};
- const first=api.unlockDevice({deviceId:'D1',lockId:'untrusted'});await assert.rejects(api.unlockDevice({deviceId:'D1'}),/重复/);assert.deepEqual(calls[0].data,{deviceId:'D1',method:'remote'});finish({result:{code:0}});await first;
+ const first=api.unlockDevice({deviceId:'D1',lockId:'untrusted'});await assert.rejects(api.unlockDevice({deviceId:'D1'}),/重复/);assert.deepEqual(Object.keys(calls[0].data).sort(),['deviceId','requestId']);assert.equal(calls[0].data.deviceId,'D1');assert.match(calls[0].data.requestId,/^[A-Za-z0-9_-]{1,128}$/);finish({result:{code:0}});await first;
 });
-test('missing family/property and unscoped meter operations are explicit',async()=>{
- config.mode='live';await assert.rejects(api.listFamily(),/未提供/);await assert.rejects(api.getProperty(),/未提供/);await assert.rejects(api.listMeters('water'),/过滤/);assert.equal(calls.length,0);
+test('live family list uses the connected familyService and preserves its members',async()=>{
+ config.mode='live';config.cloudEnv='test-env';await establishLogin();
+ const members=[{id:'synthetic-member',name:'合成成员',idNumberMasked:'110***********001X',authorized:false}];
+ wx.cloud.callFunction=async request=>{calls.push(request);return {result:{code:0,data:{rooms:[],members,reviewConfigured:false,uploadConfigured:false}}};};
+ assert.deepEqual(await api.listFamily(),members);assert.deepEqual(calls,[{name:'familyService',data:{action:'list'},config:{env:'test-env'}}]);
+});
+test('live family list reports connection and permission failures without demo fallback',async()=>{
+ config.mode='live';config.cloudEnv='test-env';await establishLogin();
+ wx.cloud.callFunction=async request=>{calls.push(request);throw Error('synthetic transport failure');};
+ await assert.rejects(api.listFamily(),/\[familyService\] 服务连接失败/);
+ wx.cloud.callFunction=async request=>{calls.push(request);return {result:{code:'ROOM_FORBIDDEN',msg:'无权读取家庭成员'}};};
+ await assert.rejects(api.listFamily(),error=>error.code==='ROOM_FORBIDDEN'&&error.message==='无权读取家庭成员');
+ assert.equal(calls.length,2);assert.ok(calls.every(request=>request.name==='familyService'&&request.data.action==='list'));
+});
+test('live family list rejects malformed backend data',async()=>{
+ config.mode='live';config.cloudEnv='test-env';await establishLogin();
+ wx.cloud.callFunction=async request=>{calls.push(request);return {result:{code:0,data:{members:[]}}};};
+ await assert.rejects(api.listFamily(),/家庭成员数据格式异常/);assert.equal(calls.length,1);
+});
+test('missing property and unscoped meter operations stay explicit without cloud calls',async()=>{
+ config.mode='live';config.cloudEnv='test-env';await establishLogin();await assert.rejects(api.getProperty(),/未提供/);await assert.rejects(api.listMeters('water'),/过滤/);assert.equal(calls.length,0);
 });
 test('rental favorite appears in profile favorites and toggles off',async()=>{
- const rental=page('rental');rental.houseId='demo-house-1';await rental.load();rental.toggleFavorite();const profile=page('profile');profile.openMenu({currentTarget:{dataset:{id:'favorite'}}});assert.equal(profile.data.favorites[0].id,'demo-house-1');rental.toggleFavorite();assert.equal(storage.get('favorites').length,0);
+ const rental=page('rental');rental.houseId='demo-house-1';await rental.load();await rental.toggleFavorite();const profile=page('profile');await profile.openMenu({currentTarget:{dataset:{id:'favorite'}}});assert.equal(profile.data.favorites[0].id,'demo-house-1');await rental.toggleFavorite();assert.equal(storage.get('favorites').length,0);
 });
 test('home search produces a meaningful empty result',async()=>{
- const home=page('home');await home.loadContent();assert.equal(home.data.columns.flat().length,4);home.onSearch({detail:{value:'不存在的内容'}});assert.equal(home.data.empty,true);
+ const home=page('home');await home.loadContent();assert.equal(home.data.columns.flat().length,4);await home.onSearch({detail:{value:'不存在的内容'}});assert.equal(home.data.empty,true);
 });
 test('life rental filter reaches adapter and only matching houses display',async()=>{
  const life=page('life');life.data.filters={community:'',price:'middle',roomType:'1',rentType:'whole'};await life.loadHouses();assert.equal(life.data.columns.flat().length,1);assert.equal(life.data.columns.flat()[0].price,1750);
@@ -62,7 +86,7 @@ test('phone login cancellation never calls backend',async()=>{
 test('phone login suppresses duplicates, authenticates and logs out',async()=>{
  config.mode='live';config.cloudEnv='test-env';let finish;wx.cloud.callFunction=r=>{calls.push(r);return new Promise(resolve=>finish=resolve);};
  const p=page('profile');const pending=p.login({detail:{code:'temporary-code'}});await p.login({detail:{code:'second-code'}});assert.equal(calls.length,1);assert.equal(calls[0].name,'phoneLogin');assert.equal(calls[0].config.env,'test-env');assert.equal(p.data.loggingIn,true);
- finish({result:{code:0,userInfo:{name:'测试用户',phone:'test-phone',houses:[]}}});await pending;assert.equal(p.data.authenticated,true);assert.equal(p.data.loggingIn,false);
+ finish({result:{code:0,userInfo:{_id:'synthetic-user',role:'user',points:0,name:'测试用户',phone:'test-phone',houses:[]}}});await pending;assert.equal(p.data.authenticated,true);assert.equal(p.data.loggingIn,false);
  await api.logout();await p.loadProfile();assert.equal(p.data.authenticated,false);
 });
 test('phone login backend rejection clears busy state and permits retry',async()=>{

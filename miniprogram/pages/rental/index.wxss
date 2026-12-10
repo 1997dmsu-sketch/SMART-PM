@@ -84,6 +84,8 @@ button::after { border: none; }
 .minor-action { flex: 0 0 72rpx; color: #666; font-size: 22rpx; }
 .minor-action image { display: block; width: 42rpx; height: 42rpx; margin: 0 auto 8rpx; }
 .minor-action.is-favorite { color: #ff2448; }
+.appointment-action { flex: 0 0 96rpx; font-size: 20rpx; }
+.appointment-action.bookable { color: #ff2448; }
 .contact-action { flex: 1; display: flex; align-items: center; justify-content: center; height: 86rpx; border-radius: 60rpx; font-size: 28rpx; white-space: nowrap; }
 .contact-action.phone { background: #ffe5e9; color: #ff2448; }
 .contact-action.phone image { width: 32rpx; height: 32rpx; margin-right: 10rpx; }

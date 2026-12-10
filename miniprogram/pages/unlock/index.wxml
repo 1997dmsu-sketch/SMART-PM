@@ -23,10 +23,9 @@
       </view>
     </view>
 
-    <view wx:if="{{passwordDoors.length || faceGates.length}}" class="resident-actions">
+    <view wx:if="{{passwordDoors.length}}" class="resident-actions">
       <text class="record-caption">以下功能按服务端有效租期及设备绑定开放；上传人脸不是远程开门前置。</text>
       <button wx:for="{{passwordDoors}}" wx:key="deviceId" data-id="{{item.deviceId}}" bindtap="manageLockPassword">{{item.name}} · 开锁密码</button>
-      <button wx:for="{{faceGates}}" wx:key="deviceId" data-id="{{item.deviceId}}" bindtap="enrollResidentFace">{{item.name}} · 本人人脸登记</button>
     </view>
 
     <view class="section-heading recent-heading"><text>平台开门记录</text><button class="view-all" bindtap="showRecords">{{showAllRecords ? '收起记录' : '查看全部'}} ›</button></view>
@@ -53,10 +52,12 @@
       <view wx:elif="{{!family.length}}" class="family-empty">暂无家庭成员</view>
       <scroll-view wx:else class="family-list" scroll-y>
         <view class="member-row" wx:for="{{family}}" wx:key="id">
-          <image wx:if="{{item.avatar}}" class="member-avatar" src="{{item.avatar}}" mode="aspectFill" />
-          <view wx:else class="member-avatar avatar-fallback">{{item.name}}</view>
+          <image class="member-avatar" src="{{item.avatar || '/assets/profile-avatar.png'}}" mode="aspectFill" />
           <view class="member-info"><text class="member-name">{{item.name}}</text><text class="member-meta">{{item.relationship}}{{item.phone ? ' | ' + item.phone : ''}}</text></view>
-          <text class="member-badge {{item.authorized ? 'authorized' : ''}}">{{item.authorized ? '已授权' : '未授权'}}</text>
+          <view wx:if="{{item.faceStatus === 'unregistered'}}" class="face-upload" data-id="{{item.id}}" catchtap="openFaceUpload">上传</view>
+          <view wx:elif="{{item.faceStatus === 'pending'}}" class="face-pending" data-id="{{item.id}}" catchtap="openFaceUpload">审核中 ›</view>
+          <view wx:elif="{{item.faceStatus === 'registered'}}" class="face-done" data-id="{{item.id}}" catchtap="openFaceUpload">人脸已登记 ›</view>
+          <text wx:else class="member-badge {{item.authorized ? 'authorized' : ''}}">{{item.authorized ? '已授权' : '未授权'}}</text>
         </view>
       </scroll-view>
       <button class="add-member" bindtap="addFamily"><text class="add-symbol">＋</text>添加家庭成员</button>

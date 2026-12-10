@@ -235,8 +235,6 @@ test('unlock management navigation requires unique actual server capability and 
   page.data.locks=[row];
   page.data.locks.push({...row});
   await page.manageLockPassword({currentTarget:{dataset:{id:'room_lock'}}});assert.equal(navigations.length,1);
-  page.data.locks=[{id:'gate',deviceId:'gate',platform:'hikvision',houseId:'public',canEnrollFace:true}];
-  await page.enrollResidentFace({currentTarget:{dataset:{id:'gate'}}});assert.equal(navigations[1],'/pages/resident-face/index?id=gate');
 });
 test('new client pages registered and physical PIN is masked, never stored or logged',()=>{
   const config=JSON.parse(fs.readFileSync(path.join(ROOT,'miniprogram/app.json')));

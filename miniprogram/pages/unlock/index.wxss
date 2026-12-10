@@ -4,3 +4,5 @@ page{background:#f7f7f7;color:#171717}.unlock-page{padding-bottom:calc(150rpx + 
 
 .permission-label{flex-shrink:0;min-width:100rpx;text-align:center;color:#888;background:#f2f2f2;padding:8rpx 14rpx;border-radius:24rpx;font-size:24rpx;line-height:32rpx}.lock-row+.lock-row{border-top:1rpx solid #f5f5f5}.unlock-content{max-width:1120px;margin-left:auto;margin-right:auto}
 .resident-actions{background:#fff;border-radius:20rpx;padding:24rpx;margin-top:22rpx}.resident-actions button{font-size:27rpx;margin:14rpx 0}.resident-actions .record-caption{margin:0}
+.face-upload{flex-shrink:0;width:56rpx;height:56rpx;border-radius:50%;background:#ff2450;color:#fff;font-size:20rpx;line-height:56rpx;text-align:center;padding:0;margin:0;box-sizing:border-box}.face-done{flex-shrink:0;font-size:22rpx;color:#2b8a4b;background:#e9f7ed;padding:4rpx 16rpx;border-radius:24rpx}
+.face-pending{flex-shrink:0;font-size:20rpx;line-height:1.7;padding:2rpx 12rpx;border-radius:14rpx;background:#fff3df;color:#9b6a16}

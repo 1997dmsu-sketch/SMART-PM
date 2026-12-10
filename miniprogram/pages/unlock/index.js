@@ -107,12 +107,10 @@ Page({
         const valid = lock => lock && resolveAuthorizedLock(locks, lock.deviceId) === lock;
         const passwordDoors = locks.filter(lock => valid(lock) && lock.platform === 'ttlock'
           && lock.houseId !== 'public' && lock.canManagePassword === true);
-        const faceGates = locks.filter(lock => valid(lock) && lock.platform === 'hikvision'
-          && lock.houseId === 'public' && lock.canEnrollFace === true);
-        this.setData({ locks, passwordDoors, faceGates, residences, ownHouseIds: ownProfile.ownHouseIds, accessCards,
+        this.setData({ locks, passwordDoors, residences, ownHouseIds: ownProfile.ownHouseIds, accessCards,
           address: accessCards[0].address, residenceSummary: getResidenceSummary(residences) });
       }).catch(() => {
-        if (version === (this._viewVersion || 0) && !this._destroyed) this.setData({ locks: [], passwordDoors: [], faceGates: [], residences: [], ownHouseIds: [],
+        if (version === (this._viewVersion || 0) && !this._destroyed) this.setData({ locks: [], passwordDoors: [], residences: [], ownHouseIds: [],
           accessCards: buildAccessCards({ defaultGate: this.data.defaultGate }), residenceSummary: '我的房间',
           error: '门锁暂时无法加载，请重试' });
       }),
@@ -166,15 +164,6 @@ Page({
       wx.showToast({ title: '无可用的房门密码管理资格', icon: 'none' }); return;
     }
     wx.navigateTo({ url: `/pages/lock-password/index?id=${encodeURIComponent(id)}` });
-  },
-  async enrollResidentFace(event) {
-    if (!await this.requirePrivate('登记本人门禁人脸') || !this.canUsePrivate()) return;
-    const id = event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.id;
-    const lock = resolveAuthorizedLock(this.data.locks, id);
-    if (!lock || lock.platform !== 'hikvision' || lock.houseId !== 'public' || lock.canEnrollFace !== true) {
-      wx.showToast({ title: '无可用的大门人脸登记资格', icon: 'none' }); return;
-    }
-    wx.navigateTo({ url: `/pages/resident-face/index?id=${encodeURIComponent(id)}` });
   },
   cancelDoorCommandWatch() {
     const watch = this._doorCommandWatch;
@@ -312,11 +301,14 @@ Page({
     const tab = this.getTabBar && this.getTabBar();
     if (tab) tab.setData({ modalOpen: true });
     try {
-      const family = await api.listFamily();
+      const overview = await api.getFamilyOverview();
       if (version !== (this._viewVersion || 0) || this._destroyed) return;
       if (!await this.requirePrivate('查看家庭成员') || !this.canUsePrivate()) return;
       if (version !== (this._viewVersion || 0) || this._destroyed) return;
-      this.setData({ family: family || [] });
+      const family = (Array.isArray(overview.members) ? overview.members : []).map(member => ({
+        ...member, authorized: false, accessStatus: '未申请门禁权限' }));
+      if (overview.self && typeof overview.self === 'object') family.unshift({ ...overview.self, authorized: true });
+      this.setData({ family });
     } catch (err) {
       if (version === (this._viewVersion || 0) && !this._destroyed) this.setData({ family: [], familyError: '家庭成员暂时无法加载，请稍后重试或联系物业。' });
     } finally {
@@ -337,5 +329,10 @@ Page({
     if (!this.canUsePrivate(loginEpoch) || this._destroyed) return;
     this.closeFamily();
     wx.navigateTo({ url: '/pages/family/index' });
+  },
+  async openFaceUpload() {
+    if (!await this.requirePrivate('登记本人人脸') || !this.canUsePrivate()) return;
+    this.closeFamily();
+    wx.navigateTo({ url: '/pages/resident-face/index' });
   },
 });

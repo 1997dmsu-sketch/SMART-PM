@@ -24,6 +24,7 @@ function fixture(name, overrides = {}, { afterGate } = {}) {
     listLocks: async () => { count('listLocks'); return [{ id: 'lock-1', deviceId: 'lock-1', name: 'synthetic lock', address: 'synthetic-private-address' }]; },
     listUnlockRecords: async () => { count('listUnlockRecords'); return [{ id: 'record-1', status: '成功' }]; },
     listFamily: async () => { count('listFamily'); return [{ id: 'member-1' }]; },
+    getFamilyOverview: async () => { count('getFamilyOverview'); return { members: [{ id: 'member-1' }], self: { id: 'synthetic-user', name: '房主' } }; },
     unlockDevice: async () => { count('unlockDevice'); return { message: 'synthetic-only' }; },
     ...overrides,
   };
@@ -204,8 +205,8 @@ test('开门确认期间注销会重新门禁而零设备调用，合法假执�
   await second.success({ confirm: true });
   assert.equal(f.calls.private.unlockDevice, 1, '仅合成假API，证明拒绝计数器也连着可执行正例');
   await f.page.openFamily();
-  assert.equal(f.calls.private.listFamily, 1);
-  assert.equal(f.page.data.family.length, 1);
+  assert.equal(f.calls.private.getFamilyOverview, 1);
+  assert.equal(f.page.data.family.length, 2);
 });
 
 test('开门确认不能跨账号或同账号的退出重登代次', async () => {

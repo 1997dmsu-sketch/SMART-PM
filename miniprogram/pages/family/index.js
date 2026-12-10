@@ -153,5 +153,9 @@ Page({
       }
     } finally { if (this.valid(epoch) && formVersion === this._formVersion) this.setData({ submitting: false }); }
   },
+  async openFace() {
+    if (!(await requireLogin(api, '登记本人人脸')) || !canActNow(api)) return;
+    wx.navigateTo({ url: '/pages/resident-face/index' });
+  },
   back() { if (getCurrentPages().length > 1) wx.navigateBack(); else wx.switchTab({ url: '/pages/profile/index' }); },
 });

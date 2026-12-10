@@ -55,13 +55,11 @@ function memberView(member) {
     authorized: false, accessStatus: '未申请门禁权限' };
 }
 // The logged-in owner themselves, shown first so the member list is never empty.
-function selfView(user, rooms) {
+function selfView(user, rooms, faceStatus = 'unregistered') {
   const room = rooms[0] || {};
-  const phone = typeof user.phone === 'string' ? user.phone : '';
-  const name = (typeof user.name === 'string' && user.name.trim()) ? user.name.trim()
-    : (phone.length >= 7 ? `${phone.slice(0, 3)}****${phone.slice(-4)}` : '房主');
-  return { id: user._id, name, relationship: '房主', houseId: room.houseId || '',
-    roomName: room.name || '', idNumberMasked: '—', status: 'owner', authorized: true, accessStatus: '本人' };
+  return { id: user._id, name: '房主', relationship: '房主', houseId: room.houseId || '',
+    roomName: room.name || '', idNumberMasked: '—', status: 'owner', authorized: true, accessStatus: '本人',
+    faceStatus };
 }
 function dateKey(value) {
   if (typeof value !== 'string' || !/^\d{4}[./-]\d{2}[./-]\d{2}$/.test(value)) return null;
@@ -139,7 +137,14 @@ class FamilyService {
       const rooms = await this.rooms(identity);
       const rows = (await this.db.collection(COLLECTIONS.members).where({ owner: identity.owner }).limit(100).get()).data || [];
       const roomViews = rooms.map(roomView);
-      return { rooms: roomViews, members: rows.map(memberView), self: selfView(identity.user, roomViews),
+      const faceProfile = await get(this.db, 'resident_face_profiles', `pf_${identity.user._id}`);
+      let faceStatus = 'unregistered';
+      if (faceProfile && faceProfile.fileId) {
+        const taskRows = (await this.db.collection('resident_face_tasks').where({ profileId: faceProfile._id }).limit(100).get()).data || [];
+        const confirmed = taskRows.length > 0 && taskRows.every(task => task && task.status === 'DEVICE_ENROLLMENT_CONFIRMED');
+        faceStatus = confirmed ? 'registered' : 'pending';
+      }
+      return { rooms: roomViews, members: rows.map(memberView), self: selfView(identity.user, roomViews, faceStatus),
         uploadConfigured: this.storageConfigured(), reviewConfigured: this.ocr.configured === true,
         accessNotice: '资料审核与门禁授权分别办理，资料通过不会自动获得通行权限' };
     }

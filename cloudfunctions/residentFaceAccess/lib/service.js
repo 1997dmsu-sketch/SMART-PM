@@ -5,7 +5,7 @@ const { types } = require('node:util');
 const { authorizeAccess } = require('./access-policy');
 const C = Object.freeze({ config: 'resident_face_config', tasks: 'resident_face_tasks', profiles: 'resident_face_profiles',
   workers: 'resident_face_workers', audit: 'resident_face_audit', cleanup: 'resident_face_cleanup', outbox: 'resident_access_outbox',
-  users: 'users', devices: 'devices' });
+  users: 'users', devices: 'devices', rooms: 'rooms' });
 const ACTIVE = new Set(['AWAITING_UPLOAD', 'QUEUED', 'CLAIMED', 'EXECUTING']);
 const OUTCOMES = ['DEVICE_ENROLLMENT_CONFIRMED', 'FAILED', 'UNKNOWN_NO_RETRY'];
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -84,7 +84,14 @@ function job(task) {
 }
 // One photo source per resident, one stable employee number across every gate.
 const profileIdFor = userId => `pf_${userId}`;
-const employeeNoFor = userId => `R${hash(userId).slice(0, 31)}`;
+// 房号 + 3位序号顺延：同一房号住户依次 001/002/...，房号清洗为设备可接受的纯字母数字。
+function sanitizeRoomNo(value) {
+  const cleaned = String(value || '').replace(/[^A-Za-z0-9]/g, '');
+  return cleaned || 'R';
+}
+function employeeNoFor(roomNo, seq) {
+  return `${roomNo}${String(seq).padStart(3, '0')}`;
+}
 const taskIdFor = (userId, grant, deviceId) => `f_${hash(`${userId}\0${grant.leaseId}\0${grant.leaseRevision}\0${grant.headRevision}\0${grant.contractRevision}\0${grant.bindingRevision}\0${deviceId}`)}`;
 // Candidate main gates are enumerated outside the transaction (CloudBase
 // transactions expose point reads only); each is re-read and re-authorized
@@ -156,6 +163,7 @@ function createService({ store, now = Date.now, randomId = randomUUID } = {}) {
   }
   async function prepare(event, identity) {
     const candidates = await candidateGates(store);
+    const existingProfiles = await store.find(C.profiles, {}, 501);
     return store.transaction(async tx => {
       const config = cfg(await tx.get(C.config, 'main'));
       const user = boundUser(await tx.get(C.users, identity.user._id), identity);
@@ -174,7 +182,16 @@ function createService({ store, now = Date.now, randomId = randomUUID } = {}) {
       }
       if (!gates.length) fail('LEASE_REQUIRED');
       const profileId = profileIdFor(user._id);
-      const employeeNo = employeeNoFor(user._id);
+      const firstGrant = gates[0].grant;
+      const room = await tx.get(C.rooms, firstGrant.roomId);
+      const roomNo = sanitizeRoomNo(room && typeof room.roomNo === 'string' ? room.roomNo : firstGrant.houseId);
+      let seq = 1;
+      for (const p of existingProfiles) {
+        if (!p || p.userId === user._id || typeof p.employeeNo !== 'string') continue;
+        const m = new RegExp(`^${roomNo}(\\d{3})$`).exec(p.employeeNo);
+        if (m) seq = Math.max(seq, Number(m[1]) + 1);
+      }
+      const employeeNo = employeeNoFor(roomNo, seq);
       const cloudPath = `resident-face/${hash(user._id)}/portrait.jpg`;
       const profileExpiresAt = Math.min(t + config.taskTtlMs, ...gates.map(g => g.grant.validTo));
       let profile = await tx.get(C.profiles, profileId);
@@ -183,10 +200,13 @@ function createService({ store, now = Date.now, randomId = randomUUID } = {}) {
           employeeNo, cloudPath, storageNamespace: config.storageNamespace, configRevision: config.revision,
           status: 'AWAITING_UPLOAD', revision: 1, taskIds: [], expiresAt: profileExpiresAt, createdAt: t, updatedAt: t };
         await tx.put(C.profiles, profileId, profile);
-      } else if (profile.status === 'AWAITING_UPLOAD' && profile.expiresAt <= t) {
-        // Reopened an expired-but-not-uploaded profile: refresh the upload window.
-        profile = { ...profile, expiresAt: profileExpiresAt, updatedAt: t };
-        await tx.put(C.profiles, profileId, profile);
+      } else {
+        const reopen = profile.status === 'AWAITING_UPLOAD' && profile.expiresAt <= t;
+        const renumber = profile.employeeNo !== employeeNo;
+        if (reopen || renumber) {
+          profile = { ...profile, employeeNo, expiresAt: reopen ? profileExpiresAt : profile.expiresAt, updatedAt: t };
+          await tx.put(C.profiles, profileId, profile);
+        }
       }
       const taskIds = [];
       const tasks = [];

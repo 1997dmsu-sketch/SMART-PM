@@ -173,14 +173,17 @@ function safeEnrollment(row, input, library) {
     const source = rowSteps.find(step => step?.key === key);
     const state = ["pending", "running", "success", "failed"].includes(source?.state) ? source.state : "pending";
     let message = "";
-    if (state === "failed") message = stoppedMessage;
+    if (state === "failed") message = (typeof source?.message === "string" && source.message.trim() && !/[\x00-\x1f\x7f]/.test(source.message)) ? source.message : stoppedMessage;
     else if (state === "success") message = {
       person: "人员记录已建立", face: "照片已提交设备", access: "门权限及每天24小时计划已提交",
       verify: row.status === "ready" ? "人员、人脸建模和门权限已查询确认，待现场刷脸" : "人员、门权限和人脸关联已确认，建模状态需现场核验",
     }[key];
     return { key, label, state, message };
   });
-  if (row.status === "failed") output.error = stoppedMessage;
+  if (row.status === "failed") {
+    const detail = typeof row.error === "string" && row.error.trim() && !/[\x00-\x1f\x7f]/.test(row.error) ? row.error : stoppedMessage;
+    output.error = detail;
+  }
   return output;
 }
 
@@ -257,7 +260,7 @@ export async function runInMemoryEnrollment(request, deps = {}) {
     });
     context.enrollment = safeEnrollment(row, normalized, library);
     result = row.status === "failed"
-      ? failure(new AdapterError("ENROLLMENT_FAILED", stoppedMessage, 4, normalized.mode === "device"))
+      ? failure(new AdapterError("ENROLLMENT_FAILED", (typeof context.enrollment?.error === "string" && context.enrollment.error) ? context.enrollment.error : stoppedMessage, 4, normalized.mode === "device"))
       : { exitCode: 0, output: { ...context, outcome: normalized.mode === "device" ? "device-enrollment-confirmed-pending-site" : "simulation-completed" } };
   } catch (error) {
     if (error instanceof AdapterError) result = failure(error);

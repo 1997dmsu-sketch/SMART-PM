@@ -1275,8 +1275,8 @@
     },
     {
       "path": "tools/checkin-face-worker/enrollment-adapter.mjs",
-      "sha256": "f06cd0e7285e969ce430e82ff3d95f597ff722f355ed301354ee1fa36dc13ac4",
-      "purpose": "人脸登记适配层：validityMode 缺省或 unlimited 一律拒绝，只接受显式 fixed（移除旧 unlimited 回退）。 适配层透传 devIndex（可选，缺省直连不路由）。 设备侧 validTo 截断到设备能力上限（租约长期不因超限被拒）。",
+      "sha256": "5e4d55785fa1411ab2c88c8ca588471fbab24ea64364d2b4792e3882de94b325",
+      "purpose": "人脸登记适配层：validityMode 缺省或 unlimited 一律拒绝，只接受显式 fixed（移除旧 unlimited 回退）。 适配层透传 devIndex（可选，缺省直连不路由）。 设备侧 validTo 截断到设备能力上限（租约长期不因超限被拒）。 透出设备登记失败的具体错误。",
       "baselineSha256": null
     },
     {
@@ -1563,9 +1563,9 @@
     },
     {
       "path": "cloudfunctions/residentFaceAccess/lib/service.js",
-      "sha256": "ff30c44acc7d17847adf77b8575c66680034e1933a7bb4443cfa56c1a5a3d494",
+      "sha256": "f619d1d5718816636c5c4e482b7ba09d31ddad1aa431ce7c7469d9b8fa790b48",
       "baselineSha256": null,
-      "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation. plan() 增加 devIndex 绑定校验并随 job 下发。"
+      "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation. plan() 增加 devIndex 绑定校验并随 job 下发。 员工编号改为房号+3位序号顺延。"
     },
     {
       "path": "cloudfunctions/residentFaceAccess/lib/store.js",

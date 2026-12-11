@@ -346,7 +346,14 @@ export class FaceEnrollmentService {
       await this.#verify(row);
       return copy(row);
     } catch (error) {
-      row.status = "failed"; row.error = error instanceof HttpError ? error.message : "设备同步失败，请查询结果后继续";
+      row.status = "failed";
+      let detail = "设备同步失败，请查询结果后继续";
+      if (error instanceof HttpError) detail = error.message;
+      else if (error && typeof error.code === 'string' && error.code) {
+        detail = `设备连接失败（${error.code}）`;
+        if (typeof error.message === 'string' && error.message && error.message !== error.code) detail += `：${error.message}`;
+      }
+      row.error = detail;
       this.#step(row, stage, "failed", row.error); return copy(row);
     }
   }

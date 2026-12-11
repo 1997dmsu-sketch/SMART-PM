@@ -1683,7 +1683,7 @@
     },
     {
       "path": "tests/resident-face-access.test.cjs",
-      "sha256": "e270f63a40d519e2dcc2c18835fe5010667a9a99aa152185cff72a1558669473",
+      "sha256": "5d2f299ddfdbe9989af85cbd75da9be0829f0d0c2483c31a013aefd362505887",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation. fixture 补 devIndex 绑定字段。"
     },
@@ -1707,7 +1707,7 @@
     },
     {
       "path": "tools/resident-face-access/bridge.mjs",
-      "sha256": "9b961c2c9b986862f378c4fde5c2423e076e5189669e6e4074c8f5791aa1c5ef",
+      "sha256": "c287ea1fec25aa207b80cbac4c0846565a8d37b0f6e8d9b6d887c0e3f46bbdd9",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation. buildEnrollmentInput 校验/透传 devIndex 并传入 HikvisionFaceProvider。"
     },

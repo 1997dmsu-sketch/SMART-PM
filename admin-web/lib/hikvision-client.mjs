@@ -263,14 +263,15 @@ export class HikvisionClient {
     }
   }
 
-  async request({ method, path, body, contentType } = {}) {
+  async request({ method, path, body, contentType, timeoutMs = this.#timeoutMs } = {}) {
     if (this.#closed) throw failure('HIKVISION_CLOSED', 'Hikvision client is closed.');
     if (typeof method !== 'string' || !/^[A-Za-z]+$/.test(method) || typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//') || /[\x00-\x20\x7f-\uffff\\#]/.test(path)) throw failure('HIKVISION_REQUEST', 'Invalid Hikvision request.');
     if (body !== undefined && !Buffer.isBuffer(body) && typeof body !== 'string') throw failure('HIKVISION_REQUEST', 'Invalid Hikvision request body.');
     if (contentType !== undefined && (typeof contentType !== 'string' || !contentType || /[\x00-\x1f\x7f-\uffff]/.test(contentType))) throw failure('HIKVISION_REQUEST', 'Invalid Hikvision content type.');
+    if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2147483647) throw failure('HIKVISION_REQUEST', 'Invalid Hikvision request timeout.');
     const bytes = body === undefined ? undefined : Buffer.from(body);
     const verb = method.toUpperCase();
-    const deadline = Date.now() + this.#timeoutMs;
+    const deadline = Date.now() + timeoutMs;
     const initial = await this.#send({ method: verb, path, body: bytes, contentType, deadline });
     if (initial.status !== 401) return initial;
     const challenge = parseChallenge(initial.headers['www-authenticate']);

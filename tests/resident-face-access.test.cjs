@@ -219,6 +219,22 @@ test('per-device-request guard prevents mutation after revocation between steps'
   assert.equal(calls.length, 1);
   assert.equal((await f.store.get('resident_face_tasks', j.taskId)).status, 'UNKNOWN_NO_RETRY');
 });
+test('only face uploads get a longer budget and no request can exceed the remaining authorization time', async () => {
+  const { guardDeviceClient } = await import('../tools/resident-face-access/bridge.mjs');
+  const calls = [];
+  let remaining = 30000, checks = 0;
+  const client = guardDeviceClient({ request: async request => { calls.push(request); }, close() {} },
+    async () => { checks++; }, () => remaining);
+  const upload = { method: 'PUT', path: '/ISAPI/Intelligent/FDLib/FDSetUp?format=json&devIndex=synthetic' };
+  await client.request(upload);
+  await client.request({ method: 'GET', path: '/ISAPI/Intelligent/FDLib/capabilities?format=json' });
+  remaining = 1250;
+  await client.request(upload);
+  remaining = 0;
+  await assert.rejects(client.request(upload), { code: 'FACE_EXECUTION_UNAUTHORIZED' });
+  assert.deepEqual(calls.map(request => request.timeoutMs), [20000, 5000, 1250]);
+  assert.equal(checks, 4);
+});
 test('old-revision cleanup cannot target a newly confirmed face generation', async () => {
   const f = fixture(), old = await f.prepare();
   await f.update('resident_leases', 'l_1', { revision: 2, contractRevision: 2 });
@@ -367,7 +383,7 @@ async function syntheticHttp(t, { pinMismatch = false, challenge = false, before
       if (req.destroyed || socket.destroyed) return;
       const bytes = Buffer.from(body || '');
       // This is the simulated HTTP serialization boundary; no original target is called.
-      state.serialized.push({ authorization: !!options.headers.Authorization, body: Buffer.from(bytes) });
+      state.serialized.push({ authorization: !!options.headers.Authorization, body: Buffer.from(bytes), timeout: options.timeout });
       state.bytes += Buffer.byteLength(JSON.stringify(options.headers)) + bytes.length;
       const response = new EventEmitter(); response.destroy = () => {};
       response.statusCode = challenge && state.serialized.length === 1 ? 401 : 200;
@@ -410,6 +426,18 @@ test('valid hook runs on both Digest sends without weakening strict-TLS option o
   assert.equal(checks, 2); assert.deepEqual(state.serialized.map(row => row.authorization), [false, true]);
   assert.deepEqual(state.serialized.map(row => row.body.toString()), ['synthetic-body', 'synthetic-body']);
   assert.ok(state.tlsOptions.every(value => value.rejectUnauthorized === true && value.checkServerIdentity === true));
+});
+test('Hikvision request timeout override covers both guarded Digest sends', async t => {
+  let checks = 0;
+  const { client, state } = await syntheticHttp(t, { challenge: true, beforeHttpSend: async () => { checks++; } });
+  await assert.rejects(client.request({ method: 'PUT', path: '/synthetic', timeoutMs: 0 }), { code: 'HIKVISION_REQUEST' });
+  assert.equal(state.connections, 0);
+  assert.equal((await client.request({ method: 'PUT', path: '/synthetic', body: 'synthetic-body', timeoutMs: 20000 })).status, 200);
+  assert.equal(checks, 2);
+  assert.deepEqual(state.serialized.map(row => row.authorization), [false, true]);
+  const [first, second] = state.serialized.map(row => row.timeout);
+  assert.ok(first > 5000 && first <= 20000);
+  assert.ok(second > 5000 && second <= first);
 });
 test('mismatched pin never calls authorization hook and produces zero HTTP bytes', async t => {
   let checks = 0;

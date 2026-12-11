@@ -6,11 +6,22 @@ import { HikvisionClient } from '../../admin-web/lib/hikvision-client.mjs';
 const fail = code => { const error = new Error(code); error.code = code; throw error; };
 const integer = value => Number.isSafeInteger(value) && value > 0;
 const localTime = (instant, offset) => new Date(instant + offset * 60000).toISOString().slice(0, 19);
+const FACE_UPLOAD_TIMEOUT_MS = 20000;
+const STANDARD_REQUEST_TIMEOUT_MS = 5000;
 
-export function guardDeviceClient(client, verifyExecution) {
+export function guardDeviceClient(client, verifyExecution, remainingTimeMs) {
   if (!client || typeof client.request !== 'function' || typeof client.close !== 'function' || typeof verifyExecution !== 'function') fail('FACE_BRIDGE_CONFIGURATION');
   return Object.freeze({
-    async request(request) { await verifyExecution(); return client.request(request); },
+    async request(request) {
+      await verifyExecution();
+      if (remainingTimeMs === undefined) return client.request(request);
+      const remaining = remainingTimeMs();
+      if (!integer(remaining)) fail('FACE_EXECUTION_UNAUTHORIZED');
+      const isFaceUpload = request.method === 'PUT'
+        && request.path.split('?', 1)[0] === '/ISAPI/Intelligent/FDLib/FDSetUp';
+      const budget = isFaceUpload ? FACE_UPLOAD_TIMEOUT_MS : STANDARD_REQUEST_TIMEOUT_MS;
+      return client.request({ ...request, timeoutMs: Math.min(budget, remaining) });
+    },
     close() { return client.close(); },
   });
 }
@@ -79,7 +90,9 @@ export function createResidentFaceBridge({ local, consumeExecution, verifyExecut
     return runner(input, { photoBuffer: photoBytes, createService: () => new FaceEnrollmentService({
       providerFactory: config => {
         const client = new HikvisionClient({ ...config, beforeHttpSend: verify });
-        return new HikvisionFaceProvider(guardDeviceClient(client, verify), { planTemplateNo: config.planTemplateNo, devIndex: config.devIndex });
+        const remainingTimeMs = () => Math.min(current.claimExpiresAt, current.expiresAt, current.grant.validTo) - now();
+        return new HikvisionFaceProvider(guardDeviceClient(client, verify, remainingTimeMs),
+          { planTemplateNo: config.planTemplateNo, devIndex: config.devIndex });
       },
     }) });
   } });

@@ -1023,7 +1023,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "fd07c4795c3136d2041a3bd076fc1e158189118511f962e9eece4f0cf21b151a",
+      "sha256": "1e9d8858ceeb3c8846dea335cef921d3b4c10f20eae2478ae89d13015d4d34fe",
       "purpose": "根发布检查入口：check:checkin-face = 静态检查 && 来源校验；新增 check:checkin-face:sources。 2026-12-02 isolated door relay offline integration; default execution lock retained.",
       "baselineSha256": null
     },

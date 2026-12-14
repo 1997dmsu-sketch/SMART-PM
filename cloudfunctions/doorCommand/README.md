@@ -56,9 +56,39 @@ The existing unique database index requirements still apply. QUEUED uniqueness i
 
 Offline regression: `node --require ./tests/support/d-network-guard.cjs --test tests/door-primary-scope.test.cjs tests/door-cloud.test.cjs tests/door-relay-integration.test.cjs`.
 
+## Dedicated original account
+
+The reserved gate and relay require a single server-owned scope. The optional
+pilot remains single use. For ongoing operation `door_command_config/main`
+must instead contain `primaryAccount` with exactly these fields.
+
+- `deviceId`, `deviceDocId`, `relayKey`, `doorNo`, `bindingRevision`, `expectedModel`
+- `userDocId`, `openid`, `appId` from the verified original account
+- `startsAt` in positive epoch milliseconds and a positive integer `revision` matching the configuration revision
+
+The server restricts this profile to the designated gate, dedicated relay,
+model and door 1. It rechecks the binding, requester, current lease and
+contract, authority and relay at the request, claim and begin stages.
+A missing, malformed, revoked or conflicting scope prevents dispatch.
+No operator or new resident receives an implicit grant. Keep identity values
+out of the client, logs and source. Apply both cloud functions from the same
+revision. The list is a hint and does not mint access.
+
+Each new click uses a distinct request. The relay reads only the current
+active marker, its command and the matching request marker. A prior pilot,
+different configuration revision or unresolved result may block a new click.
+Never remove that protection as a side effect of rollout or replay an old
+command. Acknowledgement means the gateway accepted a command. No receipt
+asserts physical release or relocking. Historical results are immutable
+during this rollout. A separate audited decision is needed for an existing
+unknown marker.
+
 ## Deployment and remaining boundaries
 
-The source remains default closed. The mini-program runtime false guard is not changed here. Real CloudBase deployment, database rules/unique indexes, relay provisioning, cloud-worker private material, durable SEND_STARTED journal, VPN and device verification require separate implementation/review. This function alone cannot open a device.
+The server defaults to closed for the reserved gate when its scope is absent.
+The remote-door package enables client requests and keeps face and PIN
+changes disabled. Cloud deployment, database rules, relay configuration and
+the durable journal remain separate release checks.
 
 CloudBase transaction callbacks use point reads/writes only. Device/user uniqueness is observed with a bounded query before the transaction, then the selected document and binding/identity are rechecked by point read. Enforce unique database indexes on `devices.deviceId` and canonical user identity before real dispatch: concurrent creation of a second record between the outer observation and commit is not made atomic by this module. This is an explicit remaining cross-document TOCTOU/deployment condition, not claimed resolved by the synthetic store. The authoritative begin-to-device-send interval is also not a distributed atomic transaction.
 

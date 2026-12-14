@@ -33,9 +33,14 @@ function uniqueRecord(locks, candidates) {
   const record = candidates[0];
   return resolveAuthorizedLock(locks, record.deviceId) === record ? record : null;
 }
+function canOpenRemotely(record) {
+  // Older lists omit this capability. A supplied flag must explicitly allow opening.
+  return Boolean(record) && (!Object.prototype.hasOwnProperty.call(record, 'supportRemote') || record.supportRemote === true);
+}
 function card(key, kind, name, record, extra) {
-  return Object.assign({ key, kind, name, address: addressOf(record), canOpen: Boolean(record),
-    actionLabel: record ? '开门' : '无权限', deviceId: record ? record.deviceId : '' }, extra || {});
+  const canOpen = canOpenRemotely(record);
+  return Object.assign({ key, kind, name, address: addressOf(record), canOpen,
+    actionLabel: canOpen ? '开门' : '无权限', deviceId: canOpen ? record.deviceId : '' }, extra || {});
 }
 function getProfileResidences(profile) {
   const ownHouseIds = [];
@@ -81,4 +86,4 @@ function buildAccessCards(input) {
   result.push(card('barrier', 'barrier', '栖山苑道闸', null));
   return result;
 }
-module.exports = { buildAccessCards, resolveAuthorizedLock, getResidenceSummary, getProfileResidences };
+module.exports = { buildAccessCards, resolveAuthorizedLock, canOpenRemotely, getResidenceSummary, getProfileResidences };

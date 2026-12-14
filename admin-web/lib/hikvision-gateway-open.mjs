@@ -225,10 +225,18 @@ export function parseGatewayOrdinaryAcceptance(response) {
     }
     const unconfirmed = { accepted: null, statusCode, subStatusCode };
     if (statusCode === 1 && subStatusCode === 'ok') {
-      if (Object.hasOwn(body, 'statusString') && body.statusString !== 'OK'
+      // A.110 requires all three status fields. The observed HTTP 200
+      // completion also carries the Appendix D ok code and a nonempty message.
+      // Match only that envelope, never interpret arbitrary text as success.
+      if (!Object.hasOwn(body, 'statusCode') || !Object.hasOwn(body, 'subStatusCode')
+        || !Object.hasOwn(body, 'statusString') || body.statusString !== 'OK'
         || Object.hasOwn(body, 'errorCode') && body.errorCode !== 1
-        || Object.hasOwn(body, 'errorMsg') && body.errorMsg !== ''
         || Object.hasOwn(body, 'rebootRequired') && body.rebootRequired !== 0) return unconfirmed;
+      if (Object.hasOwn(body, 'errorMsg') && body.errorMsg !== '') {
+        const observedCompletion = response.status === 200 && fields.length === 5
+          && Object.hasOwn(body, 'errorCode') && body.errorCode === 1 && body.errorMsg === 'Operation completed.';
+        if (!observedCompletion) return unconfirmed;
+      }
       return { accepted: true, statusCode, subStatusCode };
     }
     if (statusCode === 1 && subStatusCode === 'riskPassword') {

@@ -266,7 +266,7 @@ test('preflight permits only a complete unique online Gateway target before one 
         requests.push(request);
         return request.method === 'POST' ? deviceListReply([onlineDevice({ activeStatus,
           metadata: { caption: 'A string can contain "devStatus":"offline" without creating another key.' } })]) :
-          { status: 200, body: Buffer.from('{"statusCode":1,"subStatusCode":"ok"}') };
+          { status: 200, body: Buffer.from('{"statusCode":1,"statusString":"OK","subStatusCode":"ok"}') };
       }, close() { closes++; } },
     });
     const result = await f.run();

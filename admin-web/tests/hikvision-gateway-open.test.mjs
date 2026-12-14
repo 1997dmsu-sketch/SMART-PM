@@ -198,7 +198,7 @@ test('unknown, malformed, incomplete and contradictory HTTP403 responses stay un
 
 test('non-2xx never accepts a positive device body and only 403 permits the observed offline rejection', async () => {
   for (const status of [401, 403, 404, 500, 503]) {
-    const success = officialResponseProvider(status, Buffer.from(JSON.stringify({ statusCode: 1, subStatusCode: 'ok' })));
+    const success = officialResponseProvider(status, Buffer.from(JSON.stringify({ statusCode: 1, statusString: 'OK', subStatusCode: 'ok' })));
     const result = await success.instance.execute(job);
     assert.equal(result.outcome, 'UNKNOWN_NO_RETRY');
     assert.equal(result.gatewayAccepted, null);
@@ -242,9 +242,8 @@ test('HTTP403 diagnostics retain only bounded status fields', async () => {
   assert.equal(safe.subStatusCode, null);
 });
 
-test('documented normal completion and the existing minimal success remain accepted', async () => {
+test('documented normal completion requires all three status fields', async () => {
   for (const body of [
-    { statusCode: 1, subStatusCode: 'ok' },
     { statusCode: 1, statusString: 'OK', subStatusCode: 'ok' },
     { statusCode: 1, statusString: 'OK', subStatusCode: 'ok', errorCode: 1, errorMsg: '' },
     { statusCode: 1, statusString: 'OK', subStatusCode: 'ok', errorCode: 1, requestURL: '/synthetic/request', rebootRequired: 0 },
@@ -257,9 +256,52 @@ test('documented normal completion and the existing minimal success remain accep
   }
 });
 
+const observedCompletion = {
+  statusCode: 1, subStatusCode: 'ok', statusString: 'OK', errorCode: 1, errorMsg: 'Operation completed.',
+};
+
+test('exact HTTP 200 completion message acknowledges once without exporting the message or inferring release', async () => {
+  const f = officialResponseProvider(200, Buffer.from(JSON.stringify(observedCompletion)));
+  assert.deepEqual(await f.instance.execute(job), {
+    outcome: 'DEVICE_ACCEPTED', reason: 'GATEWAY_ACCEPTED', httpStatus: 200, gatewayAccepted: true,
+    deviceStatusCode: 1, subStatusCode: 'ok', physicalReleaseVerified: false, cleanupStatus: 'OK',
+  });
+  assert.equal((await f.instance.execute(job)).outcome, 'REPLAY');
+  assert.deepEqual(f.calls, { requests: 1, closes: 1 });
+});
+
+test('incomplete, contradictory, non-200 or near-match completion messages cannot confirm success', async () => {
+  const changes = [
+    ...[undefined, 2, '1'].map(statusCode => ({ statusCode })),
+    ...[undefined, 'OK', 'riskPassword'].map(subStatusCode => ({ subStatusCode })),
+    ...[undefined, '', 'ok', 'OK ', 'Device Error'].map(statusString => ({ statusString })),
+    ...[undefined, 0, 2, '1', null].map(errorCode => ({ errorCode })),
+    ...['operation completed.', 'Operation completed', 'Operation completed!', 'Operation completed. ',
+      'Operation completed.\n', 'Operation completed. extra', null].map(errorMsg => ({ errorMsg })),
+    { rebootRequired: 0 }, { rebootRequired: 1 }, { unexpected: true },
+    { requestURL: '/synthetic/request' }, { requestURL: null },
+  ];
+  const cases = [
+    ...changes.map(change => [200, JSON.stringify({ ...observedCompletion, ...change })]),
+    ...[201, 202, 204, 403, 500].map(status => [status, JSON.stringify(observedCompletion)]),
+    [200, JSON.stringify(observedCompletion).replace('{', '{"error\\u004dsg":"conflict",')],
+  ];
+  for (const [status, text] of cases) {
+    const f = officialResponseProvider(status, Buffer.from(text));
+    const result = await f.instance.execute(job);
+    assert.equal(result.outcome, 'UNKNOWN_NO_RETRY');
+    assert.equal(result.gatewayAccepted, null);
+    assert.equal(result.physicalReleaseVerified, false);
+    assert.doesNotMatch(JSON.stringify(result), /errorMsg|Operation completed/);
+    assert.equal((await f.instance.execute(job)).outcome, 'REPLAY');
+    assert.deepEqual(f.calls, { requests: 1, closes: 1 });
+  }
+});
+
 test('contradictory, unknown or malformed normal-completion fields remain unconfirmed', async () => {
-  const normal = { statusCode: 1, subStatusCode: 'ok' };
+  const normal = { statusCode: 1, subStatusCode: 'ok', statusString: 'OK' };
   const objects = [
+    { statusCode: 1, subStatusCode: 'ok' },
     { ...normal, statusString: 'Device Error', errorCode: 805339143, errorMsg: 'The device is offline.' },
     ...[0, 805339143, '1', null].map(errorCode => ({ ...normal, errorCode })),
     ...['Device Error', 'unknown', null, false, {}].map(statusString => ({ ...normal, statusString })),

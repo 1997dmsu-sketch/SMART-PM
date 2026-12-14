@@ -177,6 +177,44 @@ test('real page loads customer gate and explicit own-room cards while keeping ra
   assert.deepEqual(f.page.data.locks, f.state.locks); assert.equal(f.calls.commands.length, 0);
 });
 
+test('remote capability is independent of the device inventory and other resident actions', async () => {
+  const gate = rawGate({ platform: 'hikvision', supportRemote: false, canEnrollFace: true });
+  const f = pageFixture({ locks: [gate, rawRoom({ supportRemote: true })] });
+  f.api.getDefaultGate = () => ({ deviceId: GATE });
+  await f.page.onLoad({});
+  const card = kind(f.page.data.accessCards, 'gate');
+  assert.equal(card.canOpen, false); assert.equal(card.actionLabel, '无权限'); assert.equal(card.deviceId, '');
+  assert.equal(kind(f.page.data.accessCards, 'room').canOpen, true);
+  assert.deepEqual(f.page.data.locks, f.state.locks);
+  assert.deepEqual(f.page.data.faceGates, [gate]);
+  await f.page.primaryUnlock();
+  await f.page.onUnlock({ currentTarget: { dataset: { cardKey: card.key } } });
+  await f.page.onUnlock({ currentTarget: { dataset: { id: GATE } } });
+  await f.page.requestUnlock({ ...gate, supportRemote: true });
+  assert.equal(f.confirmations().length, 0); assert.equal(f.calls.commands.length, 0);
+});
+
+test('legacy lists without a flag retain their binding; invalid flags do not authorize a remote action', () => {
+  assert.equal(kind(cards({ locks: [rawGate()] }), 'gate').canOpen, true);
+  for (const supportRemote of [false, null, 0, 'false', 'true', undefined]) {
+    const result = cards({ locks: [rawGate({ supportRemote }), rawRoom({ supportRemote })], residences: [residence()] });
+    assert.equal(result.some(card => card.canOpen || card.deviceId), false);
+  }
+});
+
+test('revoking or removing remote permission during confirmation prevents sending', async () => {
+  for (const revoke of [lock => { lock.supportRemote = false; }, lock => { delete lock.supportRemote; }]) {
+    const f = pageFixture({ locks: [rawGate({ supportRemote: true })] });
+    await f.page.onLoad({});
+    await f.page.primaryUnlock();
+    assert.equal(f.confirmations().length, 1);
+    revoke(f.page.data.locks[0]);
+    await f.confirmations()[0].success({ confirm: true });
+    assert.equal(f.calls.commands.length, 0); assert.equal(f.page.data.confirming, false);
+    assert.equal(f.calls.toasts.at(-1).title, '开门失败');
+  }
+});
+
 test('real page never relabels a legacy public garage as an executable Qishanyuan barrier', async () => {
   const garage = { id: 'synthetic-legacy-garage', deviceId: 'synthetic-legacy-garage', type: 'garage', houseId: 'public', name: '地下车库入口', address: '幸福花园B1层东入口' };
   const f = pageFixture({ locks: [rawGate(), rawRoom(), garage] }); await f.page.onLoad({});

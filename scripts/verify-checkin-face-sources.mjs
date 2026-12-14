@@ -176,6 +176,7 @@ const ALLOWED_LOCAL = [
   'docs/backend-changes.json',
   'tests/door-readiness.test.cjs',
   'tests/door-primary-scope.test.cjs',
+  'tests/door-primary-account.test.cjs',
   'tests/door-cloud.test.cjs',
   'tests/door-worker.test.cjs',
   'tests/door-journal.test.cjs',

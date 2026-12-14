@@ -3,6 +3,7 @@ const { hasLogin, requireLogin, canActNow, beginLoginReturn, finishLoginReturn, 
 const { getNavigationLayout } = require('../../utils/layout');
 const release = require('../../config/version');
 const runtime = require('../../config/runtime');
+const testProperties = runtime.mode === 'live' && runtime.testPropertyPreset === 'qishanyuan-test-v1';
 const EMPTY_PROFILE = { nickname: '未登录', avatar: '/assets/profile-avatar.png', propertyId: '—', community: '', house: '', points: '—', coupons: '—', orders: '—' };
 
 Page({
@@ -29,7 +30,9 @@ Page({
     this._visible = true;
     this._loginAttempt = 0;
     this._profileVersion = 0;
-    this.setData({ ...getNavigationLayout(), demo: api.isDemo(), checkinFaceEntry: runtime.checkinFaceTestEntry === true });
+    const demo = api.isDemo();
+    const channel = demo ? '设计演示' : testProperties ? '测试房源' : release.channel;
+    this.setData({ ...getNavigationLayout(), demo, release: { ...release, channel }, checkinFaceEntry: runtime.checkinFaceTestEntry === true });
   },
   onResize() { this.setData(getNavigationLayout()); },
   onShow() {
@@ -111,7 +114,9 @@ Page({
   async openMenu(event) {
     const id = event.currentTarget.dataset.id;
     if (id === 'about') {
-      wx.showModal({ title: '宇宙物业智联', content: `版本 v${release.version} · ${release.channel}\n连接社区生活与物业服务。\n演示内容不代表真实房源、账户或设备状态。`, showCancel: false, confirmColor: '#ff2450' }); return;
+      const notice = this.data.demo ? '演示内容不代表真实房源、账户或设备状态。'
+        : testProperties ? '测试房源仅供浏览，不可预约或付款。' : '连接社区生活与物业服务。';
+      wx.showModal({ title: '宇宙物业智联', content: `版本 v${release.version} · ${this.data.release.channel}\n${notice}`, showCancel: false, confirmColor: '#ff2450' }); return;
     }
     if (id === 'coupon') return this.unavailable('优惠券');
     const label = { house: '我的房子', family: '家庭成员', access: '门禁管理', favorite: '我的收藏', checkinTest: '测试入住' }[id];

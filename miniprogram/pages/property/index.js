@@ -116,8 +116,10 @@ Page({
         };
       });
       this.setData({ devices });
-    } catch (error) {
-      if (request === this._deviceRequest && !this._destroyed && version === (this._viewVersion || 0)) this.setData({ error: error.message || '设备加载失败，请重试' });
+    } catch (_) {
+      if (request === this._deviceRequest && !this._destroyed && version === (this._viewVersion || 0)) {
+        this.setData({ error: type === 'locks' ? '门锁暂时无法加载，请重试' : '设备加载失败，请重试' });
+      }
     } finally { if (request === this._deviceRequest && !this._destroyed && version === (this._viewVersion || 0)) this.setData({ loading: false }); }
   },
   changeSection(event) { this.setData({ section: event.currentTarget.dataset.section }); },

@@ -11,10 +11,10 @@ assert.ok(guard, 'Preload the existing network guard');
 const baseline = guard.assertLoadTimeClean();
 test.after(() => guard.assertNoViolations(baseline, 'undeveloped UI remains local'));
 
-function fixture(name, { authenticated = false, favorites = [], storageError = false } = {}) {
+function fixture(name, { authenticated = false, favorites = [], storageError = false, demo = false, testPropertyPreset = false } = {}) {
   const calls = { login: 0, api: 0, modals: [], toasts: [], navigation: [] };
   const api = {
-    isDemo: () => false,
+    isDemo: () => demo,
     propertyDetailsEnabled: () => false,
     meterReadingsEnabled: () => false,
     async getProperty() { calls.api++; throw Error('Unsupported property API must stay unused'); },
@@ -37,8 +37,8 @@ function fixture(name, { authenticated = false, favorites = [], storageError = f
       canActNow() { return authenticated; },
     },
     '../../utils/community-map': { community: { name: 'Synthetic community' }, openCommunityMap() {} },
-    '../../config/version': { version: 'synthetic-version' },
-    '../../config/runtime': { checkinFaceTestEntry: false },
+    '../../config/version': require('../miniprogram/config/version'),
+    '../../config/runtime': { mode: demo ? 'demo' : 'live', checkinFaceTestEntry: false, testPropertyPreset },
   };
   let definition;
   const filename = path.join(root, 'miniprogram/pages', name, 'index.js');
@@ -48,7 +48,7 @@ function fixture(name, { authenticated = false, favorites = [], storageError = f
     getApp: () => ({ globalData: { statusBarHeight: 20 } }),
   }, { filename });
   const page = { ...definition, data: structuredClone(definition.data), setData(values) { Object.assign(this.data, values); } };
-  return { page, calls };
+  return { page, calls, api };
 }
 const event = fields => ({ currentTarget: { dataset: fields } });
 
@@ -87,6 +87,34 @@ test('live property placeholders skip unsupported reads while authorized lock re
   assert.equal(f.calls.api, 1);
   assert.equal(f.page.data.devices[0].id, 'synthetic-lock');
   assert.equal(f.page.data.devicePending, false);
+});
+
+test('profile and About distinguish live, demo and test property data', async () => {
+  for (const [options, channel, notice] of [
+    [{}, '远程开门版', '连接社区生活与物业服务。'],
+    [{ demo: true }, '设计演示', '演示内容不代表真实房源、账户或设备状态。'],
+    [{ testPropertyPreset: 'qishanyuan-test-v1' }, '测试房源', '测试房源仅供浏览，不可预约或付款。'],
+  ]) {
+    const { page, calls } = fixture('profile', options);
+    page.onLoad();
+    await page.openMenu(event({ id: 'about' }));
+    assert.equal(page.data.release.channel, channel);
+    assert.equal(calls.modals[0].content, `版本 v${require('../package.json').version} · ${channel}\n${notice}`);
+  }
+});
+
+test('property lock list hides technical errors and clears the notice after retry', async () => {
+  const { page, api } = fixture('property', { authenticated: true });
+  const listLocks = api.listLocks;
+  api.listLocks = async () => { throw Error('[getDevices] HTTP 403，错误码 -501000'); };
+  await page.changeDeviceType(event({ type: 'locks' }));
+  assert.equal(page.data.error, '门锁暂时无法加载，请重试');
+  assert.equal(page.data.devices.length, 0);
+  assert.equal(page.data.loading, false);
+  api.listLocks = listLocks;
+  await page.loadDevices();
+  assert.equal(page.data.error, '');
+  assert.equal(page.data.devices[0].id, 'synthetic-lock');
 });
 
 test('favorite cache tolerates null entries, old identifiers and a failed storage read', async () => {

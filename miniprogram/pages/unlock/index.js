@@ -1,6 +1,6 @@
 const api = require('../../services/api');
 const { requireLogin, hasLogin, canActNow } = require('../../utils/require-login');
-const { buildAccessCards, resolveAuthorizedLock, getResidenceSummary, getProfileResidences } = require('../../utils/access-cards');
+const { buildAccessCards, resolveAuthorizedLock, canOpenRemotely, getResidenceSummary, getProfileResidences } = require('../../utils/access-cards');
 
 const unlockFailed = '开门失败';
 const pending = status => ['QUEUED', 'CLAIMED', 'EXECUTING'].includes(status);
@@ -239,10 +239,12 @@ Page({
     if (this.data.pendingId || this.data.confirming) return;
     const deviceId = lock && lock.id === lock.deviceId ? lock.deviceId : '';
     const authorizedLock = resolveAuthorizedLock(this.data.locks, deviceId);
-    if (!authorizedLock) { wx.showToast({ title: unlockFailed, icon: 'none' }); return; }
+    if (!canOpenRemotely(authorizedLock)) { wx.showToast({ title: unlockFailed, icon: 'none' }); return; }
+    const supportRemote = authorizedLock.supportRemote;
     const lockSnapshot = JSON.stringify([authorizedLock.id, authorizedLock.deviceId, authorizedLock.houseId,
       authorizedLock.type, authorizedLock.name, authorizedLock.platform]);
     const currentLock = () => resolveAuthorizedLock(this.data.locks, deviceId) === authorizedLock
+      && canOpenRemotely(authorizedLock) && authorizedLock.supportRemote === supportRemote
       && JSON.stringify([authorizedLock.id, authorizedLock.deviceId, authorizedLock.houseId,
         authorizedLock.type, authorizedLock.name, authorizedLock.platform]) === lockSnapshot;
     if (api.isDemo()) {

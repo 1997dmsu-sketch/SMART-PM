@@ -21,11 +21,11 @@ function deferred() {
 const publicPosts = id => [{ _id: id, title: `公开内容 ${id}`, tags: [] }];
 
 function fixture(name, { profile = null, confirm = false, demo = false, loginDuringPrompt = false, omitProfileApi = false,
-  profileError = false, authoritativeAuth, omitAuthCapability = false } = {}) {
+  profileError = false, authoritativeAuth, omitAuthCapability = false, storageErrors = {} } = {}) {
   let currentProfile = copy(profile);
   let loginEpoch = 1;
   const calls = { modals: [], navigation: [], storageReads: [], writes: [], sheets: [],
-    profile: 0, content: 0, houses: [], phoneLogin: [], logout: 0, preview: [], pageEvents: [], dataUpdates: [], refreshStops: 0 };
+    profile: 0, content: 0, houses: [], phoneLogin: [], logout: 0, preview: [], pageEvents: [], dataUpdates: [], refreshStops: 0, toasts: [] };
   const storage = new Map([
     ['smart-pm-followed-posts', ['post-one']],
     ['favorites', [{ id: 'house-one', title: '合成收藏' }]],
@@ -65,11 +65,11 @@ function fixture(name, { profile = null, confirm = false, demo = false, loginDur
       success?.({ eventChannel: { emit: (name, data) => calls.pageEvents.push({ name, data: copy(data) }) } });
     },
     switchTab: ({ url }) => calls.navigation.push({ kind: 'switchTab', url }),
-    getStorageSync(key) { calls.storageReads.push(key); return copy(storage.get(key)); },
-    setStorageSync(key, value) { calls.writes.push({ key, value: copy(value) }); storage.set(key, copy(value)); },
+    getStorageSync(key) { calls.storageReads.push(key); if (storageErrors.read) throw new Error('synthetic-storage-read'); return copy(storage.get(key)); },
+    setStorageSync(key, value) { if (storageErrors.write) throw new Error('synthetic-storage-write'); calls.writes.push({ key, value: copy(value) }); storage.set(key, copy(value)); },
     showActionSheet: (value) => calls.sheets.push(value),
     previewImage: (value) => calls.preview.push(copy(value)),
-    showToast() {}, stopPullDownRefresh() { calls.refreshStops++; },
+    showToast(value) { calls.toasts.push(copy(value)); }, stopPullDownRefresh() { calls.refreshStops++; },
   };
   // This is the actual shared helper, not a permissive fake requireLogin.
   const helperModule = { exports: {} };
@@ -117,9 +117,7 @@ function assertGuestStopped(f, { loginNavigation = false } = {}) {
 
 test('游客个人菜单/服务/设置先经过实际helper：取消后无存储访问、业务导航或服务占位提示', async () => {
   const actions = [
-    ...['house', 'family', 'access', 'favorite', 'checkinTest', 'coupon'].map((id) => (page) => page.openMenu(tap(id))),
-    (page) => page.editProfile(),
-    (page) => page.openService(tap('pending', { name: '我的工单' })),
+    ...['house', 'family', 'access', 'favorite', 'checkinTest'].map((id) => (page) => page.openMenu(tap(id))),
     (page) => page.settings(),
   ];
   for (const action of actions) {
@@ -144,18 +142,22 @@ test('游客关注写与关注tab先提示登录，取消不读写旧关注缓�
   }
 });
 
-test('生活非公开服务：未登录先提示，不先展示尚未开通的业务提示', async () => {
+test('未开发生活服务无需登录且不读取个人数据或导航', async () => {
   for (const id of ['mall', 'clean', 'neighbor', 'parcel', 'repair']) {
     const f = fixture('life');
     await f.page.chooseService(tap(id));
-    assertGuestStopped(f);
+    assert.equal(f.calls.modals.length, 1);
+    assert.match(f.calls.modals[0].content, /未开发/);
+    assert.deepEqual(f.calls.storageReads, []);
+    assert.deepEqual(f.calls.writes, []);
+    assert.deepEqual(f.calls.navigation, []);
+    assert.equal(f.calls.profile, 0);
   }
 });
 
 test('游客确认仅去登录页；即使期间完成登录，也不自动续做原动作', async () => {
   for (const [name, action] of [['profile', (page) => page.openMenu(tap('house'))],
-    ['home', (page) => page.toggleFollow(tap('post-one'))],
-    ['life', (page) => page.chooseService(tap('repair'))]]) {
+    ['home', (page) => page.toggleFollow(tap('post-one'))]]) {
     const f = fixture(name, { confirm: true, loginDuringPrompt: true });
     await action(f.page);
     assertGuestStopped(f, { loginNavigation: true });
@@ -183,7 +185,7 @@ test('已登录个人动作保留原业务：房产/家庭/门禁/测试入住�
   const service = fixture('profile', { profile: USER });
   await service.page.openService(tap('pending', { name: '我的工单' }));
   assert.equal(service.calls.modals[0].title, '我的工单');
-  assert.equal(service.calls.modals[0].content, '该服务暂时无法使用，请联系物业。');
+  assert.equal(service.calls.modals[0].content, '未开发');
   const settings = fixture('profile', { profile: USER });
   await settings.page.settings();
   assert.equal(settings.calls.sheets.length, 1);
@@ -203,7 +205,65 @@ test('登录后主动重试关注可写入；生活服务保持原尚未开放�
   await life.page.chooseService(tap('repair'));
   assert.equal(life.calls.modals.length, 1);
   assert.equal(life.calls.modals[0].title, '便民维修');
-  assert.match(life.calls.modals[0].content, /暂未开放/);
+  assert.match(life.calls.modals[0].content, /未开发/);
+});
+
+test('首页兼容非数组旧关注缓存并可重新保存有效关注', async () => {
+  for (const stored of [undefined, null, 'legacy-cache', 7, { old: true }]) {
+    const f = fixture('home', { profile: USER });
+    f.storage.set('smart-pm-followed-posts', stored);
+    await f.page.loadContent();
+    assert.equal(f.page.data.error, '');
+    assert.equal(f.page.data.columns.flat().length, 2);
+    assert.ok(f.page.data.columns.flat().every(post => post.followed === false));
+    await f.page.toggleFollow(tap('post-one'));
+    assert.deepEqual(f.storage.get('smart-pm-followed-posts'), ['post-one']);
+    assert.equal(f.page.data.columns.flat().find(post => post.id === 'post-one').followed, true);
+  }
+});
+
+test('首页关注存储读取失败保留公开内容，停止写入并允许恢复后重试', async () => {
+  const storageErrors = { read: true };
+  const f = fixture('home', { profile: USER, storageErrors });
+  await f.page.loadContent();
+  assert.equal(f.page.data.error, '');
+  assert.equal(f.page.data.columns.flat().length, 2);
+  assert.match(f.calls.toasts[0].title, /读取失败.*重试/);
+  await f.page.toggleFollow(tap('post-one'));
+  assert.deepEqual(f.calls.writes, []);
+  assert.deepEqual(f.storage.get('smart-pm-followed-posts'), ['post-one']);
+  storageErrors.read = false;
+  await f.page.applyFilter();
+  assert.equal(f.page.data.columns.flat().find(post => post.id === 'post-one').followed, true);
+});
+
+test('首页关注保存失败保留原关注状态并提示重试，存储恢复后正常保存', async () => {
+  const storageErrors = { write: true };
+  const f = fixture('home', { profile: USER, storageErrors });
+  await f.page.loadContent();
+  await f.page.toggleFollow(tap('post-one'));
+  assert.deepEqual(f.calls.writes, []);
+  assert.deepEqual(f.storage.get('smart-pm-followed-posts'), ['post-one']);
+  assert.equal(f.page.data.columns.flat().find(post => post.id === 'post-one').followed, true);
+  assert.match(f.calls.toasts.at(-1).title, /保存失败.*重试/);
+  storageErrors.write = false;
+  await f.page.toggleFollow(tap('post-one'));
+  assert.deepEqual(f.storage.get('smart-pm-followed-posts'), []);
+  assert.equal(f.page.data.columns.flat().find(post => post.id === 'post-one').followed, false);
+});
+
+test('预约标题容错非法编码和缺失参数，正常编码继续显示且启动原加载流程', () => {
+  for (const [options, expected] of [[undefined, '预约看房'], [null, '预约看房'], [{ houseId: 'house-one', title: '%' }, '预约看房'],
+    [{ houseId: 'house-one', title: '%E0%A4%A' }, '预约看房'], [{ title: 123 }, '预约看房'],
+    [{ houseId: 'house-one', title: encodeURIComponent('栖山苑 A102') }, '栖山苑 A102']]) {
+    const f = fixture('appointment');
+    let loads = 0;
+    f.page.load = () => { loads++; };
+    assert.doesNotThrow(() => f.page.onLoad(options));
+    assert.equal(f.page.data.title, expected);
+    assert.equal(f.page.data.houseId, options && options.houseId || '');
+    assert.equal(loads, 1);
+  }
 });
 
 test('公开社区内容/房源/搜索/筛选/详情/VR/关于不弹登录提示，也不读取游客旧关注缓存', async () => {
@@ -470,8 +530,6 @@ test('登录门等待期间microtask退出，关注和个人菜单最终副作�
     ['home', (page) => page.switchTab(tap('', { tab: 'follow' }))],
     ...['house', 'family', 'access', 'favorite', 'checkinTest'].map((id) => ['profile', (page) => page.openMenu(tap(id))]),
     ['profile', (page) => page.settings()],
-    ['profile', (page) => page.editProfile()],
-    ['life', (page) => page.chooseService(tap('repair'))],
   ];
   for (const [name, action] of actions) {
     const f = fixture(name, { profile: USER });

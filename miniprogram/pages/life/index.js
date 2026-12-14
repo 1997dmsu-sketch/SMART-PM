@@ -5,7 +5,7 @@ const { community, openCommunityMap } = require('../../utils/community-map');
 const SERVICES = [
   ['house','在线看房','house'], ['mall','智联商城','mall'], ['clean','家政保洁','clean'],
   ['neighbor','邻里互助','neighbor'], ['parcel','快递代收','parcel'], ['repair','便民维修','repair'], ['community','社区圈子','community'],
-].map(([id,label,icon]) => ({ id, label, icon: `/assets/home-service-${icon}.png` }));
+].map(([id,label,icon]) => ({ id, label, icon: `/assets/home-service-${icon}.png`, unavailable: !['house', 'community'].includes(id) }));
 const PRICE_OPTIONS = [
   { label:'不限', value:'all' }, { label:'1500元以下', value:'low', priceMax:1500 },
   { label:'1500—3000元', value:'middle', priceMin:1500, priceMax:3000 },
@@ -97,8 +97,7 @@ Page({
     const service=SERVICES.find(item=>item.id===event.currentTarget.dataset.id);
     if (!service || service.id==='house') return;
     if (service.id==='community') { wx.switchTab({ url:'/pages/home/index' }); return; }
-    if (!(await requireLogin(api, service.label)) || !canActNow(api)) return;
-    wx.showModal({ title:service.label,content:'该服务暂未开放，敬请期待。',showCancel:false,confirmColor:'#ff2450' });
+    wx.showModal({ title:service.label,content:'未开发',showCancel:false,confirmColor:'#ff2450' });
   },
   openFilter(event) { this.setData({ filterOpen:true,filterKind:event.currentTarget.dataset.kind || 'all',draft:{ ...this.data.filters } }); },
   closeFilter() { this.setData({ filterOpen:false }); },

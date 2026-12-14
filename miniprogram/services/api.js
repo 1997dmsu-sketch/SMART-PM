@@ -551,6 +551,10 @@ function residentInput(value, fields) {
   return copy;
 }
 function residentAccessEnabled() { return config.mode === 'live' && config.allowDeviceOperations === true; }
+function residentFaceEnabled() { return residentAccessEnabled() && config.allowResidentFaceOperations !== false; }
+function lockCredentialEnabled() { return residentAccessEnabled() && config.allowLockCredentialOperations !== false; }
+function propertyDetailsEnabled() { return isDemo(); }
+function meterReadingsEnabled() { return isDemo(); }
 function residentMutationGate(feature) {
   if (!residentAccessEnabled() || config[feature] === false) throw new Error('设备操作暂未开放，请联系物业');
   return requireAuthenticated();
@@ -717,4 +721,4 @@ async function reissueViewingPin(appointmentId) {
   assertSameLogin(stamp);
   return result.data;
 }
-module.exports={isDemo,isAuthenticated,getLoginEpoch,getDefaultGate,listContent,listHouses,getHouse,getAccessOverview,listLocks,unlockDevice,getDoorCommandStatus,listUnlockRecords,listConversations,markRead,getMessages,sendMessage,getProfile,loginWithPhone,loginWithPassword,cancelPasswordLogin,logout,getFamilyOverview,listFamily,prepareFamilyUpload,uploadFamilyDocument,submitFamily,addFamily,getProperty,listMeters,getCheckinFaceConfig,applyTestCheckin,uploadTestFace,createFaceTask,getFaceTask,isReviewChannelCode,REVIEW_CHANNEL_CODES,residentAccessEnabled,listLockCredentials,changeLockCredential,getLockCredentialStatus,prepareResidentFace,uploadResidentFace,createResidentFaceTask,getResidentFaceTask,cancelResidentFacePreparation,listViewingSlots,bookViewing,myViewingAppointments,cancelViewing,reissueViewingPin};
+module.exports={isDemo,isAuthenticated,getLoginEpoch,getDefaultGate,listContent,listHouses,getHouse,getAccessOverview,listLocks,unlockDevice,getDoorCommandStatus,listUnlockRecords,listConversations,markRead,getMessages,sendMessage,getProfile,loginWithPhone,loginWithPassword,cancelPasswordLogin,logout,getFamilyOverview,listFamily,prepareFamilyUpload,uploadFamilyDocument,submitFamily,addFamily,getProperty,listMeters,getCheckinFaceConfig,applyTestCheckin,uploadTestFace,createFaceTask,getFaceTask,isReviewChannelCode,REVIEW_CHANNEL_CODES,residentAccessEnabled,residentFaceEnabled,lockCredentialEnabled,propertyDetailsEnabled,meterReadingsEnabled,listLockCredentials,changeLockCredential,getLockCredentialStatus,prepareResidentFace,uploadResidentFace,createResidentFaceTask,getResidentFaceTask,cancelResidentFacePreparation,listViewingSlots,bookViewing,myViewingAppointments,cancelViewing,reissueViewingPin};

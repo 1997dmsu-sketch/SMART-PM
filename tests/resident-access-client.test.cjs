@@ -275,3 +275,13 @@ test('new client pages registered and physical PIN is masked, never stored or lo
   const sources=['lock-password','resident-face'].map(route=>fs.readFileSync(path.join(ROOT,`miniprogram/pages/${route}/index.js`),'utf8')).join('\n');
   assert.doesNotMatch(sources,/console\.(?:log|warn|error)|setStorage/);
 });
+
+test('release availability labels follow independent face and PIN flags without calling cloud', async () => {
+  for (const options of [{faceEnabled:false,credentialEnabled:false},{faceEnabled:true,credentialEnabled:false},{faceEnabled:false,credentialEnabled:true},{mode:'demo'},{enabled:false}]) {
+    const f=await fixture(options);
+    assert.equal(f.api.residentFaceEnabled(),options.mode !== 'demo' && options.enabled !== false && options.faceEnabled !== false);
+    assert.equal(f.api.lockCredentialEnabled(),options.mode !== 'demo' && options.enabled !== false && options.credentialEnabled !== false);
+    assert.equal(f.calls.length,0);
+    assert.equal(f.uploads.length,0);
+  }
+});

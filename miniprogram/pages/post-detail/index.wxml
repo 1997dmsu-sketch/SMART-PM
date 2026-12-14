@@ -20,7 +20,7 @@
     </view>
     <view class="comments">
       <text class="comments-title">评论</text>
-      <text class="comments-empty">暂无评论</text>
+      <text class="comments-empty">点赞、收藏和评论未开发</text>
     </view>
   </view>
   <view class="reader-footer">
@@ -32,7 +32,7 @@
     <view class="reader-actions">
       <button class="reply-placeholder" disabled>
         <view class="pencil-icon" aria-hidden="true"></view>
-        <text class="reply-label">写评论…</text>
+        <text class="reply-label">互动未开发</text>
       </button>
       <view class="reader-reactions">
         <button class="reaction" disabled aria-label="点赞 {{post.likes}}">

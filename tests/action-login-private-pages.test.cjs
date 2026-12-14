@@ -121,7 +121,12 @@ test('guest私有入口、标记、发送、备注和家庭动作均零副作用
       assert.equal(total(f.calls), 0, name + '.' + method);
       assert.equal(f.calls.storageRead + f.calls.storageWrite, 0, method);
       assert.deepEqual(f.calls.navigation, [], method);
-      assert.equal(f.calls.modals.filter(m => m.title === '请先登录').length, 1, method);
+      const publicPlaceholder = name === 'messages' && ['openCategory','selectCommunity'].includes(method)
+        || name === 'property' && ['openAction','explainUnavailable'].includes(method);
+      if (publicPlaceholder) {
+        assert.equal(f.calls.modals.filter(m => m.title === '请先登录').length, 0, method);
+        assert.ok(f.calls.modals.some(m => /未开发/.test(m.content)), method);
+      } else assert.equal(f.calls.modals.filter(m => m.title === '请先登录').length, 1, method);
     }
   }
   const chat = fixture('chat'); chat.page.input({ detail: { value: 'typed locally' } }); chat.page.back();

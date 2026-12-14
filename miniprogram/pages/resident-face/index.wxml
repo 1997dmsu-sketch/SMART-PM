@@ -1,5 +1,7 @@
 <view class="access-page" style="padding-top:{{statusBarHeight}}px">
   <view class="navigation"><button bindtap="back">返回</button><text>本人刷脸通行</text></view>
+  <view wx:if="{{featureUnavailable}}" class="feature-unavailable"><text class="title">本人刷脸通行 · 未开发</text><text class="hint">该功能尚未开发完成，本版暂不可使用。</text></view>
+  <block wx:else>
   <view class="panel"><text class="title">{{deviceName}}</text><text class="hint">人脸上传不影响有效租期内已具备的远程开门资格。刷脸资格与当前签约住户、房屋和租期关联。</text><text class="hint">有效期：{{leaseText}}</text><text class="hint">租期有效时，每天24小时通行。</text></view>
   <view wx:if="{{loading}}" class="panel">正在核对服务端资格…</view>
   <view wx:if="{{error}}" class="panel error">{{error}}</view>
@@ -12,4 +14,5 @@
   <button wx:if="{{taskId}}" bindtap="refresh" disabled="{{busy || loading}}">查询登记状态</button>
   <button bindtap="load" disabled="{{busy || loading}}">重新核对资格</button>
   <text class="hint">失败、未知或已失效时不会自动重发。到期或撤权后，服务端停止新授权；设备侧清理结果另行核实。</text>
+  </block>
 </view>

@@ -85,6 +85,8 @@ const ALLOWED_LOCAL = [
   'tests/resident-access-journey.test.cjs',
   'tests/resident-face-access.test.cjs',
   'tests/resident-access-client.test.cjs',
+  'tests/unavailable-feature-pages.test.cjs',
+  'tests/undeveloped-ui.test.cjs',
   'tests/resident-legacy-access.test.cjs',
   'tests/lock-credentials.test.cjs',
   'package.json',

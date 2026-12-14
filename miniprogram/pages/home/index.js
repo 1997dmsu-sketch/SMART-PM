@@ -4,6 +4,10 @@ const { getNavigationLayout } = require('../../utils/layout');
 const { community, openCommunityMap } = require('../../utils/community-map');
 const { toCommunityPost } = require('../../utils/community-post');
 const FOLLOW_KEY = 'smart-pm-followed-posts';
+function readFollowedPosts() {
+  const stored = wx.getStorageSync(FOLLOW_KEY);
+  return Array.isArray(stored) ? stored : [];
+}
 Page({
   data: {
     statusBarHeight: 20, navHeight: 44, navSideWidth: 104, contentColumns: 2,
@@ -65,7 +69,11 @@ Page({
     if (this._unloaded || revision !== this._filterRevision) return;
     // Public browsing stays open without a modal; signed-out visitors do not
     // read or display the previous user's personalized follow cache.
-    const followed = authenticated ? (wx.getStorageSync(FOLLOW_KEY) || []) : [];
+    let followed = [];
+    if (authenticated) {
+      try { followed = readFollowedPosts(); }
+      catch (_) { wx.showToast({ title: '关注记录读取失败，请稍后重试', icon: 'none' }); }
+    }
     const keyword = this.data.keyword.trim().toLowerCase();
     const posts = (this.posts || []).map(item => ({ ...item, followed: followed.includes(item.id), displayLikes: item.likes + (followed.includes(item.id) ? 1 : 0) }))
       .filter(item => this.data.activeTab !== 'follow' || item.followed)
@@ -84,8 +92,13 @@ Page({
   async toggleFollow(event) {
     if (!(await requireLogin(api, '关注内容')) || !canActNow(api)) return;
     const id = event.currentTarget.dataset.id;
-    const followed = wx.getStorageSync(FOLLOW_KEY) || [];
-    wx.setStorageSync(FOLLOW_KEY, followed.includes(id) ? followed.filter(item => item !== id) : [...followed, id]);
+    try {
+      const followed = readFollowedPosts();
+      wx.setStorageSync(FOLLOW_KEY, followed.includes(id) ? followed.filter(item => item !== id) : [...followed, id]);
+    } catch (_) {
+      wx.showToast({ title: '关注记录保存失败，请稍后重试', icon: 'none' });
+      return;
+    }
     return this.applyFilter();
   },
   openPost(event) {

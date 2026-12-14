@@ -17,7 +17,7 @@ Page({
     ],
     menus: [
       { id: 'house', name: '我的房子' }, { id: 'family', name: '家庭成员' },
-      { id: 'access', name: '门禁管理' }, { id: 'coupon', name: '优惠券' },
+      { id: 'access', name: '门禁管理' }, { id: 'coupon', name: '优惠券', unavailable: true },
       { id: 'favorite', name: '我的收藏' }, { id: 'about', name: '关于我们' },
     ],
     // 纯 UI 显隐开关；不是服务端审批依据，也不改变 mode / allowDeviceOperations。
@@ -104,8 +104,7 @@ Page({
     } catch (_) { this._openingAccountLogin = false; clearLoginReturn(); }
   },
   async unavailable(title) {
-    if (!(await requireLogin(api, title)) || !canActNow(api)) return;
-    wx.showModal({ title, content: '该服务暂时无法使用，请联系物业。', showCancel: false, confirmColor: '#ff2450' });
+    wx.showModal({ title, content: '未开发', showCancel: false, confirmColor: '#ff2450' });
   },
   editProfile() { return this.unavailable('编辑资料'); },
   openService(event) { return this.unavailable(event.currentTarget.dataset.name || '物业服务'); },
@@ -129,9 +128,21 @@ Page({
       wx.switchTab({ url: '/pages/unlock/index' }); return;
     }
     if (id === 'favorite') {
-      const stored = wx.getStorageSync('favorites') || [];
-      const favorites = (Array.isArray(stored) ? stored : []).map(item => typeof item === 'object' ? { ...item, id: item.id || item._id, title: item.title || item.name || '已收藏房源' } : { id: item, title: `房源 ${item}` });
-      this.setData({ showFavorites: true, favorites }); return;
+      try {
+        const stored = wx.getStorageSync('favorites');
+        const favorites = (Array.isArray(stored) ? stored : []).filter(item => item &&
+          (typeof item === 'string' || typeof item === 'number' || typeof item === 'object' && !Array.isArray(item))).map(item => {
+          const record = typeof item === 'object' ? item : { id: item, title: `房源 ${item}` };
+          const id = record.id || record._id;
+          return { id: typeof id === 'number' && Number.isFinite(id) ? String(id) : id,
+            title: typeof record.title === 'string' && record.title || typeof record.name === 'string' && record.name || '已收藏房源' };
+        }).filter(item => typeof item.id === 'string' && item.id.length > 0 && item.id.length <= 256);
+        this.setData({ showFavorites: true, favorites });
+      } catch (_) {
+        this.setData({ showFavorites: false, favorites: [] });
+        wx.showToast({ title: '收藏暂时无法读取，请重试', icon: 'none' });
+      }
+      return;
     }
   },
   closeFavorites() { this.setData({ showFavorites: false }); },

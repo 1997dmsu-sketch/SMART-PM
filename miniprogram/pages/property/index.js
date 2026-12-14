@@ -10,9 +10,11 @@ Page({
     property: null,
     propertyLoading: true,
     propertyError: '',
+    propertyPending: false,
     devices: [],
     loading: true,
     error: '',
+    devicePending: false,
     noteExpanded: false,
     noteDraft: '',
     noteSaved: false,
@@ -41,7 +43,7 @@ Page({
     this._viewVersion = (this._viewVersion || 0) + 1;
     this._deviceRequest = (this._deviceRequest || 0) + 1;
     this._noteKey = null;
-    this.setData({ property: null, devices: [], noteDraft: '', noteSaved: false, noteExpanded: false,
+    this.setData({ property: null, devices: [], noteDraft: '', noteSaved: false, noteExpanded: false, propertyPending: false, devicePending: false,
       propertyLoading: false, loading: false, propertyError: '', error: '' });
   },
   async requirePrivate(action) {
@@ -60,8 +62,13 @@ Page({
   onPullDownRefresh() { this.loadAll().finally(() => wx.stopPullDownRefresh()); },
   async loadAll() { await Promise.all([this.loadProperty(), this.loadDevices()]); },
   async loadProperty() {
+    if (typeof api.propertyDetailsEnabled === 'function' && !api.propertyDetailsEnabled()) {
+      this._noteKey = null;
+      this.setData({ property: null, propertyLoading: false, propertyError: '', propertyPending: true });
+      return;
+    }
     const version = this._viewVersion || 0;
-    this.setData({ propertyLoading: true, propertyError: '' });
+    this.setData({ propertyLoading: true, propertyError: '', propertyPending: false });
     try {
       if (!await this.requirePrivate('查看我的房屋') || !this.canUsePrivate()) return;
       if (this._destroyed || version !== (this._viewVersion || 0)) return;
@@ -81,7 +88,11 @@ Page({
     const request = this._deviceRequest = (this._deviceRequest || 0) + 1;
     const version = this._viewVersion || 0;
     const type = this.data.deviceType;
-    this.setData({ loading: true, error: '', devices: [] });
+    if (type !== 'locks' && typeof api.meterReadingsEnabled === 'function' && !api.meterReadingsEnabled()) {
+      this.setData({ loading: false, error: '', devices: [], devicePending: true });
+      return;
+    }
+    this.setData({ loading: true, error: '', devices: [], devicePending: false });
     try {
       if (!await this.requirePrivate('查看房屋设备') || !this.canUsePrivate()) return;
       if (request !== this._deviceRequest || this._destroyed || version !== (this._viewVersion || 0)) return;
@@ -127,14 +138,15 @@ Page({
     } catch (_) { wx.showToast({ title: '本地草稿保存失败', icon: 'none' }); }
   },
   async openAction(event) {
-    if (!await this.requirePrivate('查看房屋服务') || !this.canUsePrivate()) return;
-    if (event.currentTarget.dataset.id === 'unlock') { wx.switchTab({ url: '/pages/unlock/index' }); return; }
-    wx.showModal({ title: event.currentTarget.dataset.label, content: '当前后端尚未提供此记录接口，接入后可在此查看。', showCancel: false });
+    if (event.currentTarget.dataset.id === 'unlock') {
+      if (!await this.requirePrivate('查看门锁') || !this.canUsePrivate()) return;
+      wx.switchTab({ url: '/pages/unlock/index' }); return;
+    }
+    wx.showModal({ title: event.currentTarget.dataset.label, content: '未开发', showCancel: false });
   },
   async explainUnavailable(event) {
-    if (!await this.requirePrivate('房源管理') || !this.canUsePrivate()) return;
     const title = event && event.currentTarget && event.currentTarget.dataset.title || '房源管理';
-    wx.showModal({ title, content: '此操作需由物业管理端维护，当前页面尚未接入相应管理接口，不会修改房源或设备。', showCancel: false });
+    wx.showModal({ title, content: '未开发', showCancel: false });
   },
   back() { wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/profile/index' }) }); }
 });

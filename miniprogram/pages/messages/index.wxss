@@ -21,3 +21,5 @@
 .unread-badge{min-width:28rpx;min-height:28rpx;border-radius:20rpx;background:#ff575b;color:#fff;font-size:22rpx;line-height:1.3;text-align:center;padding:0 5rpx}
 .state-panel{display:flex;flex-direction:column;gap:18rpx;text-align:center;align-items:center;padding:70rpx 35rpx;color:#999;font-size:26rpx;overflow-wrap:break-word;word-break:break-all}
 .empty-title{font-size:32rpx;color:#333}.error-panel button{padding:18rpx 35rpx;border-radius:40rpx;background:#fff0f3;color:#ff2450}
+
+.development-label{display:block;padding:0 32rpx 16rpx;font-size:22rpx;color:#999;text-align:center}

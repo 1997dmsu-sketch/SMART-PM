@@ -19,8 +19,9 @@
   <view class="page-body">
     <view wx:if="{{propertyLoading}}" class="property-status">正在加载房源…</view>
     <view wx:elif="{{propertyError}}" class="property-status error-text" bindtap="loadProperty">{{propertyError}} · 点击重试</view>
+    <view wx:elif="{{propertyPending}}" class="state-card">房产详情未开发，可在下方门锁栏查看已授权设备。</view>
     <block wx:if="{{section === 'basic'}}">
-      <view class="note-card">
+      <view wx:if="{{!propertyPending}}" class="note-card">
         <view class="note-row" bindtap="toggleNote">
           <view><view class="note-title">房源备注</view><view class="note-caption">租客信息、押金、维修记录</view></view>
           <view class="note-expand">{{noteExpanded ? '收起备注' : '展开添加备注'}}<text class="chevron {{noteExpanded ? 'up' : ''}}"></text></view>
@@ -35,10 +36,11 @@
       </view>
       <view class="quick-actions">
         <image class="actions-art" src="/assets/property-actions.png" mode="aspectFit" />
-        <view class="action-hotspots"><button wx:for="{{actions}}" wx:key="id" class="action-hotspot" aria-label="{{item.label}}" data-id="{{item.id}}" data-label="{{item.label}}" bindtap="openAction"><text>{{item.label}}</text></button></view>
+        <view class="action-hotspots"><button wx:for="{{actions}}" wx:key="id" class="action-hotspot" aria-label="{{item.label}}" data-id="{{item.id}}" data-label="{{item.label}}" bindtap="openAction"><view><text>{{item.label}}</text><text wx:if="{{item.id !== 'unlock'}}" class="development-label">未开发</text></view></button></view>
       </view>
-      <view class="device-tabs"><view wx:for="{{deviceTabs}}" wx:key="id" class="device-tab {{deviceType === item.id ? 'active' : ''}}" data-type="{{item.id}}" bindtap="changeDeviceType">{{item.label}}</view></view>
+      <view class="device-tabs"><view wx:for="{{deviceTabs}}" wx:key="id" class="device-tab {{deviceType === item.id ? 'active' : ''}}" data-type="{{item.id}}" bindtap="changeDeviceType">{{item.label}}<text wx:if="{{!demo && item.id !== 'locks'}}" class="development-label">未开发</text></view></view>
       <view wx:if="{{loading}}" class="state-card">正在获取设备信息…</view>
+      <view wx:elif="{{devicePending}}" class="state-card">{{deviceType === 'water' ? '水表' : '电表'}}功能未开发</view>
       <view wx:elif="{{error}}" class="state-card"><view>{{error}}</view><button class="retry" bindtap="loadDevices">重试</button></view>
       <view wx:elif="{{!devices.length}}" class="state-card">暂无{{deviceType === 'water' ? '水表' : deviceType === 'locks' ? '门锁' : '电表'}}设备</view>
       <view wx:else class="device-list">
@@ -54,9 +56,10 @@
       </view>
     </block>
     <block wx:else>
-      <view wx:if="{{!propertyLoading && (!property || !property.rooms || !property.rooms.length)}}" class="state-card">暂无房间信息</view>
+      <view wx:if="{{propertyPending}}" class="state-card">房间信息未开发</view>
+      <view wx:elif="{{!propertyLoading && (!property || !property.rooms || !property.rooms.length)}}" class="state-card">暂无房间信息</view>
       <view wx:for="{{property.rooms}}" wx:key="id" class="room-card"><view class="room-title">{{item.name || item.houseId || '房间'}}</view><view class="room-caption">{{item.description || item.address || '暂无补充信息'}}</view></view>
     </block>
   </view>
-  <view class="bottom-action"><button class="add-device" data-title="添加设备" bindtap="explainUnavailable">添加设备</button></view>
+  <view class="bottom-action"><button class="add-device" data-title="添加设备" bindtap="explainUnavailable">添加设备 · 未开发</button></view>
 </view>

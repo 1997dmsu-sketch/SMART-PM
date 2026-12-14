@@ -19,7 +19,7 @@
     "worker:door-command": "node tools/door-command-worker/bin.mjs",
     "release:checkin-face": "python scripts/package-release.py --live --checkin-face",
     "admin:qishanyuan": "node admin-web/qishanyuan-demo.mjs",
-    "release:remote-door": "python scripts/package-release.py --live --remote-door"
+    "release:remote-door": "python -X utf8 scripts/package-release.py --live --remote-door"
   },
   "engines": {
     "node": ">=20"

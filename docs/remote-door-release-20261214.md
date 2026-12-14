@@ -22,7 +22,7 @@
 
 ## 可重复构建
 
-使用干净本地提交执行 `python scripts/package-release.py --live --remote-door`。打包器先核对源码来源和运行配置，再对归档副本执行全部 root 测试、全部 admin 测试、小程序静态检查及归档安全测试。需要预载网络守卫的 admin 路由测试独立启动。
+使用干净本地提交执行 `npm run release:remote-door`，对应 `python -X utf8 scripts/package-release.py --live --remote-door`。打包器先核对源码来源和运行配置，再对归档副本执行全部 root 测试、全部 admin 测试、小程序静态检查及归档安全测试。需要预载网络守卫的 admin 路由测试独立启动。
 
 微信开发者工具对同一归档编译、预览和上传后，回执与最终包哈希保存在独立发布证据目录。
 

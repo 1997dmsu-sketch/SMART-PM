@@ -286,8 +286,8 @@ test('customer template has unified card actions and no visible remote or implem
   assert.match(template, /无权限|actionLabel/);
 });
 
-test('the unchanged disabled real-operation guard stops the real API before any synthetic open cloud call', async () => {
-  const config = load('miniprogram/config/runtime.js'); assert.equal(config.allowDeviceOperations, false);
+test('an explicitly disabled operations guard stops the real API before a synthetic open cloud call', async () => {
+  const config = { ...load('miniprogram/config/runtime.js'), allowDeviceOperations: false };
   const calls = [];
   const wx = { cloud: { async callFunction(request) { calls.push(request); assert.equal(request.name, 'phoneLogin'); return { result: { code: 0, userInfo: { _id: 'synthetic-user', role: 'user', houses: [HOUSE], points: 0 } } }; } } };
   const api = load('miniprogram/services/api.js', { '../config/runtime': config, './demo': { conversations: [] } }, { wx });

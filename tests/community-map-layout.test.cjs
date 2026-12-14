@@ -57,6 +57,7 @@ function fixture(name = 'home', initialWidth = 390) {
     '../../services/api': api,
     '../../utils/layout': layout,
     '../../utils/community-map': map,
+    '../../utils/community-post': moduleAt('miniprogram/utils/community-post.js'),
     '../../utils/require-login': { hasLogin: async () => false, canActNow: () => false, requireLogin: async () => false },
   });
   let definition;
@@ -145,6 +146,67 @@ test('the square area filter remains independent of its new map entry', () => {
   assert.equal(f.page.data.filterKind, 'area');
   assert.equal(f.calls.map.length, 0);
   assert.match(read('miniprogram/pages/life/index.wxml'), /data-kind="area" bindtap="openFilter"/);
+});
+
+test('square services show four items on narrow screens and five on wide screens in a scrollable row', () => {
+  const template = read('miniprogram/pages/life/index.wxml');
+  const styles = read('miniprogram/pages/life/index.wxss');
+  const item = styles.match(/\.service-item\s*\{([^}]+)\}/);
+  const active = styles.match(/\.service-active\s*\{([^}]+)\}/);
+  assert.match(template, /<scroll-view\s+scroll-x\s+class="services-scroll"/);
+  assert.ok(item && active);
+  assert.match(item[1], /(?:^|;)\s*flex:\s*0\s+0\s+25%(?:;|$)/);
+  assert.match(styles, /@media\s*\(min-width:\s*390px\)\s*\{\s*\.service-item\s*\{\s*flex-basis:\s*20%\s*;?\s*\}/);
+  assert.match(item[1], /(?:^|;)\s*font-size:\s*25rpx(?:;|$)/);
+  assert.match(styles, /\.service-item\s*\{\s*font-size:\s*13px(?:;|\})/);
+  assert.match(item[1], /(?:^|;)\s*font-weight:\s*400(?:;|$)/);
+  assert.doesNotMatch(active[1], /font-weight/);
+  assert.match(active[1], /color:\s*#111(?:;|$)/);
+});
+
+test('square service icons retain a circular mask at both sizes', () => {
+  const styles = read('miniprogram/pages/life/index.wxss');
+  const iconRules = [...styles.matchAll(/\.service-icon\s*\{([^}]+)\}/g)].map(match => match[1]);
+  assert.equal(iconRules.length, 2);
+  assert.match(iconRules[0], /border-radius:\s*50%/);
+  assert.match(iconRules[0], /overflow:\s*hidden/);
+  assert.doesNotMatch(iconRules[1], /border-radius/);
+});
+
+test('rental navigation reserves the native capsule and recalculates after resizing', () => {
+  const f = fixture('rental', 393);
+  f.wx.getWindowInfo = () => ({ windowWidth: 393, statusBarHeight: 54 });
+  f.wx.getMenuButtonBoundingClientRect = () => ({ left: 270, right: 386, width: 116, top: 63, height: 32 });
+  f.page.onResize();
+  assert.equal(f.page.data.navSideWidth, 131);
+  assert.equal(f.page.data.navRowHeight, 50);
+  assert.equal(f.page.data.navHeight, 104);
+  assert.equal(393 - f.page.data.navSideWidth, 270 - 8);
+
+  f.wx.getWindowInfo = () => ({ windowWidth: 320, statusBarHeight: 24 });
+  f.wx.getMenuButtonBoundingClientRect = () => { throw new Error('no capsule metric'); };
+  f.page.onResize();
+  assert.equal(f.page.data.navSideWidth, 104);
+  assert.equal(f.page.data.navHeight, 68);
+
+  const template = read('miniprogram/pages/rental/index.wxml');
+  assert.match(template, /height:{{navRowHeight}}px;padding-right:{{navSideWidth}}px/);
+  assert.match(template, /class="section-tabs" style="top:{{navHeight}}px;"/);
+  assert.match(template, /class="nav-icon share" open-type="share"/);
+  assert.match(template, /class="nav-icon" bindtap="consult"/);
+});
+
+test('rental questions align as larger right-hand prompts and keep the consult entry', () => {
+  const template = read('miniprogram/pages/rental/index.wxml');
+  const styles = read('miniprogram/pages/rental/index.wxss');
+  assert.match(template, /class="questions" aria-label="常见问题"/);
+  assert.match(template, /class="question" bindtap="consult"/);
+  const list = styles.match(/\.questions\s*\{([^}]+)\}/);
+  const button = styles.match(/\.questions button\.question\s*\{([^}]+)\}/);
+  assert.ok(list && button);
+  assert.match(list[1], /align-items:\s*flex-end/);
+  assert.match(button[1], /font-size:\s*16px/);
+  assert.match(button[1], /max-width:\s*100%/);
 });
 
 for (const width of [320, 390, 768, 1366]) {

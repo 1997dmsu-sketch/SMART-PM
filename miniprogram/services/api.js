@@ -117,12 +117,14 @@ async function getCheckinFaceConfig(input) {
 
 async function applyTestCheckin(input) {
   const payload = assertCheckinFaceInput('applyTestCheckin', input, ['applicationVersion']);
+  if (config.allowResidentFaceOperations === false) throw new Error('人脸登记暂未开放，请联系物业');
   if (!payload.applicationVersion) throw new Error('[applyTestCheckin] 缺少服务端配置版本');
   return callCheckinFace({ action: 'applyCheckin', applicationVersion: payload.applicationVersion });
 }
 
 async function uploadTestFace(input) {
   assertCheckinFaceInput('uploadTestFace', input, ['applicationId', 'cloudPath', 'filePath']);
+  if (config.allowResidentFaceOperations === false) throw new Error('人脸登记暂未开放，请联系物业');
   if (isDemo()) throw new Error('演示模式不会上传真实人脸照片');
   const authStamp = requireAuthenticated();
   const payload = input || {};
@@ -145,6 +147,7 @@ async function uploadTestFace(input) {
 
 async function createFaceTask(input) {
   const payload = assertCheckinFaceInput('createFaceTask', input, ['applicationId', 'fileId', 'consent']);
+  if (config.allowResidentFaceOperations === false) throw new Error('人脸登记暂未开放，请联系物业');
   if (!payload.applicationId) throw new Error('[createFaceTask] 缺少入住申请标识');
   if (!payload.fileId) throw new Error('[createFaceTask] 缺少上传文件标识');
   if (payload.consent !== true) throw new Error('[createFaceTask] 需要本人确认照片用途');
@@ -259,7 +262,12 @@ async function getAccessOverview() {
   const data=r.data;
   if(!data || !Array.isArray(data.devices))throw new Error('门锁数据格式异常，请重试');
   return {
-    locks:data.devices.filter(d=>d&&typeof d==='object'&&typeof d.deviceId==='string'&&d.deviceId&&d.platform!=='tuya').map(d=>Object.assign({},d,{id:d.deviceId,address:d.location,status:d.status})),
+    locks:data.devices.filter(d=>d&&typeof d==='object'&&typeof d.deviceId==='string'&&d.deviceId&&d.platform!=='tuya').map(d=>{
+      const lock = Object.assign({},d,{id:d.deviceId,address:d.location,status:d.status});
+      if (config.allowResidentFaceOperations === false && lock.canEnrollFace === true) lock.canEnrollFace = false;
+      if (config.allowLockCredentialOperations === false && lock.canManagePassword === true) lock.canManagePassword = false;
+      return lock;
+    }),
     residences:Array.isArray(data.residences)?clone(data.residences):[],
     residencesUnavailable:data.residencesUnavailable===true
   };
@@ -543,8 +551,8 @@ function residentInput(value, fields) {
   return copy;
 }
 function residentAccessEnabled() { return config.mode === 'live' && config.allowDeviceOperations === true; }
-function residentMutationGate() {
-  if (!residentAccessEnabled()) throw new Error('设备操作暂未开放，请联系物业');
+function residentMutationGate(feature) {
+  if (!residentAccessEnabled() || config[feature] === false) throw new Error('设备操作暂未开放，请联系物业');
   return requireAuthenticated();
 }
 function credentialView(data) {
@@ -571,7 +579,7 @@ async function listLockCredentials(deviceId) {
   });
 }
 async function changeLockCredential(input) {
-  const stamp = residentMutationGate();
+  const stamp = residentMutationGate('allowLockCredentialOperations');
   const action = input && Object.getOwnPropertyDescriptor(input, 'action');
   const kind = action && Object.hasOwn(action, 'value') ? action.value : null;
   const fields = { add: ['action','deviceId','requestId','pin'],
@@ -614,7 +622,7 @@ function residentFaceView(data) {
     revocationRequested: data.revocationRequested === true };
 }
 async function prepareResidentFace(input) {
-  const stamp = residentMutationGate();
+  const stamp = residentMutationGate('allowResidentFaceOperations');
   const payload = residentInput(input, ['deviceId']);
   if (!residentId(payload.deviceId)) throw new Error('请选择已授权的大门');
   const result = await privateCall('residentFaceAccess', { action: 'prepare', deviceId: payload.deviceId });
@@ -640,7 +648,7 @@ function residentFacePreparation(taskId, stamp) {
 }
 function cancelResidentFacePreparation(taskId) { residentFacePreparations.delete(taskId); }
 async function uploadResidentFace(input) {
-  const stamp = residentMutationGate();
+  const stamp = residentMutationGate('allowResidentFaceOperations');
   const payload = residentInput(input, ['taskId','filePath']);
   const prepared = residentFacePreparation(payload.taskId, stamp);
   if (typeof payload.filePath !== 'string' || !payload.filePath || payload.filePath.length > 4096
@@ -656,7 +664,7 @@ async function uploadResidentFace(input) {
   return fileId;
 }
 async function createResidentFaceTask(input) {
-  const stamp = residentMutationGate();
+  const stamp = residentMutationGate('allowResidentFaceOperations');
   const payload = residentInput(input, ['taskId','fileId','consent']);
   const prepared = residentFacePreparation(payload.taskId, stamp);
   if (payload.consent !== true || !prepared.fileId || payload.fileId !== prepared.fileId) throw new Error('请确认本人照片用途并完成本次照片上传');

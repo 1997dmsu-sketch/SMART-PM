@@ -21,9 +21,11 @@ function deferred() { let resolve; const promise = new Promise(r => { resolve = 
 const safeCommand = extra => ({ commandId:'command_one', credentialId:'credential_one',revision:1,status:'COMMAND_ACCEPTED', ...extra });
 const safeFace = extra => ({ taskId:'face_one',status:'AWAITING_UPLOAD',validFrom:1,validTo:Date.now()+60000,expiresAt:Date.now()+30000,dailyHours:'24x7',
   cloudPath:`resident-face/${'a'.repeat(64)}/face_one/portrait.jpg`,storageNamespace:'synthetic-storage', ...extra });
-async function fixture({ enabled = true, mode = 'live', respond = async () => safeCommand(), upload } = {}) {
+async function fixture({ enabled = true, mode = 'live', respond = async () => safeCommand(), upload,
+  faceEnabled, credentialEnabled } = {}) {
   const calls = []; const uploads = [];
-  const config = { mode, cloudEnv: mode === 'live' ? 'synthetic-env' : '',allowDeviceOperations:enabled };
+  const config = { mode, cloudEnv: mode === 'live' ? 'synthetic-env' : '',allowDeviceOperations:enabled,
+    allowResidentFaceOperations: faceEnabled, allowLockCredentialOperations: credentialEnabled };
   const wx = { cloud: {
     async callFunction(payload) {
       calls.push(payload);
@@ -62,6 +64,36 @@ test('PIN operations reject unauthenticated callers with no send',async()=>{
   const f=await fixture(); f.api.logout();
   await assert.rejects(f.api.changeLockCredential({action:'add',deviceId:'d',requestId:'r',pin:'123456'}),/请先登录/);
   await assert.rejects(f.api.listLockCredentials('d'),/请先登录/);assert.equal(f.calls.length,0);
+});
+
+test('remote-door release permits door requests while face and PIN writes stay blocked', async () => {
+  const f = await fixture({ faceEnabled: false, credentialEnabled: false, respond: async () => ({
+    commandId: 'remote_door_one', status: 'QUEUED', physicalStateVerified: false, retryAllowed: false,
+  }) });
+  await assert.rejects(f.api.prepareResidentFace({deviceId:'main_gate'}), /设备操作暂未开放/);
+  await assert.rejects(f.api.uploadResidentFace({taskId:'face_one',filePath:'/synthetic/portrait.jpg'}), /设备操作暂未开放/);
+  await assert.rejects(f.api.createResidentFaceTask({taskId:'face_one',fileId:'synthetic',consent:true}), /设备操作暂未开放/);
+  await assert.rejects(f.api.changeLockCredential({action:'add',deviceId:'unit',requestId:'request_one',pin:'123456'}), /设备操作暂未开放/);
+  await assert.rejects(f.api.applyTestCheckin({applicationVersion:'synthetic-v1'}), /人脸登记暂未开放/);
+  await assert.rejects(f.api.uploadTestFace({applicationId:'synthetic-app',cloudPath:'test-face/synthetic.jpg',filePath:'/synthetic/portrait.jpg'}), /人脸登记暂未开放/);
+  await assert.rejects(f.api.createFaceTask({applicationId:'synthetic-app',fileId:'synthetic-file',consent:true}), /人脸登记暂未开放/);
+  assert.equal(f.calls.length, 0);
+  assert.equal(f.uploads.length, 0);
+  await f.api.unlockDevice({ deviceId: 'main_gate', platform: 'hikvision' });
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.calls[0].name, 'doorCommand');
+  assert.equal(f.calls[0].data.action, 'request');
+});
+
+test('remote-door release hides face and PIN entry capabilities without changing remote access', async () => {
+  const f = await fixture({ faceEnabled: false, credentialEnabled: false, respond: async () => ({ devices: [
+    {deviceId:'main_gate',platform:'hikvision',canEnrollFace:true,supportRemote:true},
+    {deviceId:'unit',platform:'ttlock',canManagePassword:true,supportRemote:true},
+  ] }) });
+  const { locks } = await f.api.getAccessOverview();
+  assert.equal(locks[0].canEnrollFace, false);
+  assert.equal(locks[1].canManagePassword, false);
+  assert.equal(locks.every(lock => lock.supportRemote === true), true);
 });
 test('PIN whitelist rejects server facts, getters, Symbols and unknown fields',async()=>{
   const f=await fixture(); const base={action:'add',deviceId:'d',requestId:'r',pin:'123456'};

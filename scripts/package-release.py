@@ -51,13 +51,13 @@ def validate_archive(archive, destination):
                or p.casefold().startswith('.env.') for p in parts):
             raise SystemExit(f'Forbidden delivery file: {name}')
 
-def validation_commands(checkout, checkin_face=False):
+def validation_commands(checkout, checkin_face=False, remote_door=False):
     node = shutil.which('node')
     if not node:
         raise SystemExit('Node.js is required to validate the extracted archive.')
-    # These are hard gates in BOTH profiles, not optional tests that accept failure.
+    # Every release profile verifies source provenance before running its tests.
     commands = [
-        [node, 'scripts/checkin-face-static-check.mjs'],
+        [node, 'scripts/checkin-face-static-check.mjs', *(['--remote-door'] if remote_door else [])],
         [node, 'scripts/verify-checkin-face-sources.mjs'],
     ]
     if checkin_face:
@@ -81,6 +81,20 @@ def validation_commands(checkout, checkin_face=False):
             [node, 'scripts/check-miniprogram.mjs'],
             [sys.executable, 'scripts/test-package-release.py'],
         ]
+    elif remote_door:
+        root_tests = [str(p.relative_to(checkout)).replace(os.sep, '/')
+                      for p in sorted((checkout / 'tests').glob('*.test.cjs'))]
+        guarded_admin_test = 'admin-web/tests/tenant-password-routes.test.mjs'
+        admin_tests = [str(p.relative_to(checkout)).replace(os.sep, '/')
+                       for p in sorted((checkout / 'admin-web/tests').glob('*.test.mjs'))
+                       if p.name != 'tenant-password-routes.test.mjs']
+        commands += [
+            [node, '--require', './tests/support/d-network-guard.cjs', '--test', *root_tests],
+            [node, '--test', *admin_tests],
+            [node, '--require', './tests/support/d-network-guard.cjs', '--test', guarded_admin_test],
+            [node, 'scripts/check-miniprogram.mjs'],
+            [sys.executable, 'scripts/test-package-release.py'],
+        ]
     else:
         npm = shutil.which('npm.cmd' if os.name == 'nt' else 'npm')
         if not npm:
@@ -100,7 +114,11 @@ def main():
     parser.add_argument('--live', action='store_true', help='Explicitly package the configured live integration build')
     parser.add_argument('--checkin-face', action='store_true',
                         help='Explicit guarded offline check-in/face validation profile; no HTTP or device tests')
+    parser.add_argument('--remote-door', action='store_true',
+                        help='Explicit live remote-opening release with face and PIN changes disabled')
     args = parser.parse_args()
+    if args.remote_door and (not args.live or args.checkin_face):
+        parser.error('--remote-door requires --live and cannot be combined with --checkin-face')
     if git('status', '--porcelain', '--untracked-files=normal'):
         raise SystemExit('Commit all release inputs first; working tree must be clean.')
     package = json.loads((ROOT / 'package.json').read_text())
@@ -120,8 +138,20 @@ def main():
         runtime = json.loads(subprocess.check_output(['node', '-e', "process.stdout.write(JSON.stringify(require('./miniprogram/config/runtime')))"], cwd=checkout))
         project = json.loads((checkout / 'project.config.json').read_text())
         expected_mode = 'live' if args.live else 'demo'
-        if runtime.get('mode') != expected_mode or runtime.get('allowDeviceOperations') is not False:
-            raise SystemExit('Release mode must match the explicit package command and device operations must stay disabled.')
+        if runtime.get('mode') != expected_mode:
+            raise SystemExit('Release mode must match the explicit package command.')
+        if args.remote_door:
+            remote_flags = {
+                'allowDeviceOperations': True,
+                'allowResidentFaceOperations': False,
+                'allowLockCredentialOperations': False,
+                'checkinFaceTestEntry': False,
+                'testPropertyPreset': False,
+            }
+            if any(runtime.get(key) is not value for key, value in remote_flags.items()):
+                raise SystemExit('Remote-door release requires opening enabled and face, PIN and test features explicitly disabled.')
+        elif runtime.get('allowDeviceOperations') is not False:
+            raise SystemExit('Device operations require the explicit --live --remote-door profile.')
         if args.live:
             if not re.fullmatch(r'wx[0-9a-f]{16}', project.get('appid', '')) or not re.fullmatch(r'[A-Za-z0-9_-]+', runtime.get('cloudEnv', '')):
                 raise SystemExit('Live integration requires a valid AppID and confirmed cloud environment.')
@@ -133,7 +163,7 @@ def main():
             environment['NODE_OPTIONS'] = (
                 environment.get('NODE_OPTIONS', '') + ' --require ' + json.dumps(str(guard))
             ).strip()
-        for command in validation_commands(checkout, args.checkin_face):
+        for command in validation_commands(checkout, args.checkin_face, args.remote_door):
             result = subprocess.run(command, cwd=checkout, env=environment,
                                     text=True, encoding='utf-8', errors='replace',
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -150,14 +180,21 @@ def main():
     (output / 'test-report.txt').write_text(f'Version: {version}\nCommit: {commit}\nValidation: extracted source archive, mocked WeChat APIs\n\n' + '\n'.join(report))
     (output / 'release-manifest.json').write_text(json.dumps({
         'version': version, 'tag': None if args.checkin_face else 'v' + version, 'commit': commit,
-        'validation_profile': 'checkin-face-offline' if args.checkin_face else 'full-legacy',
+        'validation_profile': ('remote-door' if args.remote_door else
+                               ('checkin-face-offline' if args.checkin_face else 'full-legacy')),
         'channel': ('checkin-face-experience-source' if args.checkin_face else
-                    ('backend-integration' if args.live else 'interaction-test')), 'mode': expected_mode,
+                    ('remote-door-live' if args.remote_door else
+                     ('backend-integration' if args.live else 'interaction-test'))), 'mode': expected_mode,
         'appid': project.get('appid'), 'cloudEnv': runtime.get('cloudEnv'),
         'platform_upload': 'not_performed',
         'cloud_deployment': 'not_performed',
         'artifact': archive_path.name, 'bytes': len(payload), 'sha256': checksum,
-        'validated': (['extracted-source root synthetic tests', 'focused check-in/cloud/worker synthetic tests',
+        'validated': (['extracted-source complete root synthetic suite with network guard',
+                       'extracted-source complete admin suite grouped by network-guard requirement',
+                       'admin tenant-password routes with network guard',
+                       'static miniprogram checks', 'mandatory check-in source and request gates', 'archive safety tests']
+                      if args.remote_door else
+                      ['extracted-source root synthetic tests', 'focused check-in/cloud/worker synthetic tests',
                        'static miniprogram checks', 'mandatory check-in source and request gates', 'archive safety tests']
                       if args.checkin_face else
                       ['extracted-source behavior tests', 'static miniprogram checks', 'admin HTTP permissions and workflow tests',

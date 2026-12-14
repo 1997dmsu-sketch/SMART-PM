@@ -325,8 +325,14 @@ test('开门页移除刷新图标并将查看全部靠右，保留已有下拉�
   assert.match(template, /bindtap="refresh"/, '失败重试入口仍保留');
   assert.match(source, /onPullDownRefresh\(\)\s*\{\s*return this\.load\(\)/);
   assert.match(source, /refresh\(\)\s*\{\s*return this\.load\(\)/);
+  assert.match(template, /<view class="section-heading recent-heading">\s*<text>平台开门记录<\/text>\s*<view class="record-heading-action">\s*<button class="view-all" bindtap="showRecords">/);
+  const action = styles.match(/\.record-heading-action\s*\{([^}]+)\}/);
+  assert.ok(action, '记录标题栏的右侧容器有专属样式');
+  assert.match(action[1], /margin-left\s*:\s*auto/);
   const viewAll = styles.match(/\.view-all\s*\{([^}]+)\}/);
   assert.ok(viewAll, '查看全部仍有专属样式');
-  assert.match(viewAll[1], /margin\s*:\s*0\s+0\s+0\s+auto/);
-  assert.match(viewAll[1], /text-align\s*:\s*right/);
+  assert.match(viewAll[1], /width\s*:\s*100%/);
+  assert.match(viewAll[1], /margin\s*:\s*0\s*[;}]/);
+  assert.match(viewAll[1], /border\s*:\s*0\s*[;}]/);
+  assert.match(viewAll[1], /justify-content\s*:\s*flex-end/);
 });

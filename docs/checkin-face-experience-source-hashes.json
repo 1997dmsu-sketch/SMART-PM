@@ -1,9 +1,9 @@
 {
   "revisionBaseCommit": "3147eae544ff6047f6ee681bcc1d269dbacd8608",
-  "revisionReason": "2026-12-02 fixed base plus verified 30-file uncommitted resident draft; reviewed corrections and expanded source/import closure; no deployment approval. 2026-12-02 client rc.4: customer door actions, own-room/default-gate display, unavailable-service copy, exact source/test additions; no backend deployment or permission grant. 2026-12-02 rc.5: login returns only to the trusted source page, never replays an operation; door-page control/layout cleanup; old unmapped garage record never substituted for the community barrier. 2026-12-02 offline device binding planner and separate ordinary-open adapter prototype; existing cloud opening entry, face worker, client opening flag and all real bindings unchanged; existing CloudBase read AUTH_FAILED. 2026-12-02 isolated door relay offline candidate: independent cloud request/claim/begin/report/status, durable send journal, locked CLI and customer status observation; original 60-file draft retained. No cloud deployment, device connection or dispatch activation. 2026-12-08: resident eligibility, lease and device binding enforcement, physical PIN and face lifecycle; offline-only uncommitted candidate.",
+  "revisionReason": "2026-12-14 remote-door release: explicit live opening profile, separate face/PIN mutation switches, reviewed UI fixes, committed runtime without local overrides. 2026-12-02 fixed base plus verified 30-file uncommitted resident draft; reviewed corrections and expanded source/import closure; no deployment approval. 2026-12-02 client rc.4: customer door actions, own-room/default-gate display, unavailable-service copy, exact source/test additions; no backend deployment or permission grant. 2026-12-02 rc.5: login returns only to the trusted source page, never replays an operation; door-page control/layout cleanup; old unmapped garage record never substituted for the community barrier. 2026-12-02 offline device binding planner and separate ordinary-open adapter prototype; existing cloud opening entry, face worker, client opening flag and all real bindings unchanged; existing CloudBase read AUTH_FAILED. 2026-12-02 isolated door relay offline candidate: independent cloud request/claim/begin/report/status, durable send journal, locked CLI and customer status observation; original 60-file draft retained. No cloud deployment, device connection or dispatch activation. 2026-12-08: resident eligibility, lease and device binding enforcement, physical PIN and face lifecycle; offline-only uncommitted candidate.",
   "schema": "checkin-face-experience-source-hashes/v1",
   "baselineCommit": "67051b2bacfc68363dd2c424f5b9686d6ac787b5",
-  "branch": "feat/hikvision-cloud-relay-2026-12-02",
+  "branch": "release/remote-door-20261214",
   "registrationReason": "2026-11-25 experience release candidate: remove account-opening-code flow end to end (tenant UI/prepare call, cloud prepare rejection, admin code consumption replaced by verified-phone resident selection); registration no longer auto-grants legacy owner houses; phone cross-WeChat conflict fails closed; add phoneLogin/messageSend openapi permission declarations; reject HEAD on /api (Origin/CSRF bypass fix); worker adapter rejects default unlimited validity; unlock/getLockKey deny empty identity; houseAdmin bindings write housesManaged and validate rooms.",
   "baselineSha256Note": "baselineSha256 一律为 null：本清单不登记旧上游原件（旧来源校验由 docs/backend-provenance.json 承担），null 表示“无旧上游登记”，不是未检查；不虚构 originalSha256。原有 10 条条目语义保持不变（仅 sha256 按当前磁盘/契约内容复算，purpose 随实现更新）。",
   "files": [
@@ -755,7 +755,7 @@
       "path": "miniprogram/app.json",
       "purpose": "2026-11-25账号密码与栖山苑隔离测试基准的实现、页面、部署契约或可执行离线验证。 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate.",
       "baselineSha256": null,
-      "sha256": "67ca5858c9f0706aaf92a7e1883ecf29f00b19d9a57c3e96d3f897a683d3063e"
+      "sha256": "54c9777763c2cef384782962794e9dbf00b50edf0ff9ba93a1647930e69edd99"
     },
     {
       "path": "miniprogram/config/community.js",
@@ -765,21 +765,21 @@
     },
     {
       "path": "miniprogram/config/runtime.js",
-      "sha256": "41b520874c1bb3f329e1bb72858130ab6a7ba81e8a601ebd8fc56a7f46e4f292",
-      "purpose": "小程序运行时配置（allowDeviceOperations:false 等门禁）；api.js 的本地导入闭包对象，随闭包登记。",
+      "sha256": "3c9ad37221083f9d372913b841ec2d5cca4864b1f3c0ec168c255eb6fc961caa",
+      "purpose": "2026-12-14 远程开门发布配置，独立关闭人脸及密码写入口，完整归档运行配置。",
       "baselineSha256": null
     },
     {
       "path": "miniprogram/config/version.js",
       "purpose": "2026-11-25账号密码与栖山苑隔离测试基准的实现、页面、部署契约或可执行离线验证。",
       "baselineSha256": null,
-      "sha256": "da20a11021324d31ee923a6b5ffd492c7de8e9bb97b6f5441b0ad0ae96815b76"
+      "sha256": "0cb66dc4b54458a58b30e929d4befda6b7a91db898ce007b303ce393ba93550e"
     },
     {
       "path": "miniprogram/config/version.json",
       "purpose": "2026-11-25账号密码与栖山苑隔离测试基准的实现、页面、部署契约或可执行离线验证。",
       "baselineSha256": null,
-      "sha256": "6aae6432f6600861abbf3c3467673f9416f2be02e569eb216878b174209558b3"
+      "sha256": "88c7550de163607f6f7fae8651772ea3876924bf2b67eda35f128e2a809f6fd6"
     },
     {
       "path": "miniprogram/data/qishanyuan-test-preset.js",
@@ -893,17 +893,17 @@
       "path": "miniprogram/pages/home/index.js",
       "purpose": "统一业务登录门、8位密码规则及独立离线回归。",
       "baselineSha256": null,
-      "sha256": "c1a7b7f64516abf3ca8a2bc162f2179bde8a83636701f91f97ea1e6246527417"
+      "sha256": "ab4e3a1b0d5a572242b8b72feba2f8206b7354c0202528e6b01f63c26c6feff9"
     },
     {
       "path": "miniprogram/pages/home/index.wxml",
-      "sha256": "3ee548f65b645ce85ffb3408d5c29c42af1b230c31053b077e647cefb54862ab",
+      "sha256": "1a80d39a4d65989b41e5190b9a57372869729f5179d2f0caeaedf057e5557095",
       "purpose": "2026-12-02 七项需求草稿及限定修复：已核对固定基础提交和原始草稿，审阅执行源、接口、测试或说明；仅离线来源登记，非部署放行。",
       "baselineSha256": null
     },
     {
       "path": "miniprogram/pages/home/index.wxss",
-      "sha256": "944c88fe0f148901c7e6a8940c65eb96ce72f40b92665ce7cb0c71892a6ee5aa",
+      "sha256": "1248a5a4dc2bd754b4612b6fb0b734976596757364a5315cc64e9340e5ef2635",
       "purpose": "2026-12-02 七项需求草稿及限定修复：已核对固定基础提交和原始草稿，审阅执行源、接口、测试或说明；仅离线来源登记，非部署放行。",
       "baselineSha256": null
     },
@@ -921,7 +921,7 @@
     },
     {
       "path": "miniprogram/pages/life/index.wxss",
-      "sha256": "bda24f430688d53d43602cfed7972f274ab08c65bd98f3e1a926c7146fb7cdb4",
+      "sha256": "06166680f7ac0ddcce35fa55afe7f27f9fa5bb1514aea7532d2ca75b9e2cbcb6",
       "purpose": "2026-12-02 七项需求草稿及限定修复：已核对固定基础提交和原始草稿，审阅执行源、接口、测试或说明；仅离线来源登记，非部署放行。",
       "baselineSha256": null
     },
@@ -959,13 +959,13 @@
       "path": "miniprogram/pages/rental/index.js",
       "purpose": "2026-11-25账号密码与栖山苑隔离测试基准的实现、页面、部署契约或可执行离线验证。",
       "baselineSha256": null,
-      "sha256": "82fb682a68a2e3084513157b88176cf8b5e4879d423b13d0ad709e9f67eb1723"
+      "sha256": "0cacb25184df56301366ed52b27521897f5e7fc3d6702c54a3441e80558730a8"
     },
     {
       "path": "miniprogram/pages/rental/index.wxml",
       "purpose": "2026-11-25账号密码与栖山苑隔离测试基准的实现、页面、部署契约或可执行离线验证。",
       "baselineSha256": null,
-      "sha256": "0ced67d820f3af4a2e3009052e9b5a7ad327a773f1123f38df08829aee270919"
+      "sha256": "4f89050fbfdd2192195898787a4ba77ba6b740258f3f963eb841a7faedb5b0f1"
     },
     {
       "path": "miniprogram/pages/unlock/index.js",
@@ -977,17 +977,17 @@
       "path": "miniprogram/pages/unlock/index.wxml",
       "purpose": "所有账号默认门禁的展示与选中状态；不把展示偏好加入授权门锁列表。 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate.",
       "baselineSha256": null,
-      "sha256": "adedbafeec262895f59f6e70938e66f78661f8256e9ecfc75f6141c85399f545"
+      "sha256": "33086fa79e33aa1bd8872e73bc46d3be368e16ec0698e0a8ca478cb955523a80"
     },
     {
       "path": "miniprogram/pages/unlock/index.wxss",
-      "sha256": "be22074cb918e8a92a0987286aa1ce9d6065607e37f9f31b2f2ff10d59607b0e",
+      "sha256": "01fd2d8365aa477992de649c9b1dde7dfbc40deef4dffde9cf4f422e54260c02",
       "purpose": "2026-12-02 七项需求草稿及限定修复：已核对固定基础提交和原始草稿，审阅执行源、接口、测试或说明；仅离线来源登记，非部署放行。 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate.",
       "baselineSha256": null
     },
     {
       "path": "miniprogram/services/api.js",
-      "sha256": "900c8f6b4c18ed2ce12fae965b30daad148f4caa0e004efc29397a72822aa16a",
+      "sha256": "5bd6c543dfdfb5c23b63b48890c7c2b4ada4a6067fd360cf20e135e3dde92f96",
       "purpose": "小程序 API 服务：删除 prepareAccountOpening 及其导出；登录门/密码登录/栖山苑预设/设备开关不变。 2026-12-02 isolated door relay offline integration; default execution lock retained. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate.",
       "baselineSha256": null
     },
@@ -1023,31 +1023,31 @@
     },
     {
       "path": "package.json",
-      "sha256": "2469feac95d737a899a92bbf1a2c88507062839b27bac79dc76b8b1350fe5e86",
+      "sha256": "fd07c4795c3136d2041a3bd076fc1e158189118511f962e9eece4f0cf21b151a",
       "purpose": "根发布检查入口：check:checkin-face = 静态检查 && 来源校验；新增 check:checkin-face:sources。 2026-12-02 isolated door relay offline integration; default execution lock retained.",
       "baselineSha256": null
     },
     {
       "path": "scripts/checkin-face-static-check.mjs",
-      "sha256": "129375c273d455d9dbcc436c5d8c9ebd21f6a4f8aeda9f14e5a49f8a5b4bcc9d",
+      "sha256": "e302a1c5559bd388d36c198e9985301957788b0ca8630074f108f2ffaef8b02f",
       "purpose": "静态检查：账户登录页密码输入行白名单随 preparing 状态移除同步更新。",
       "baselineSha256": null
     },
     {
       "path": "scripts/package-release.py",
-      "sha256": "3b2cd825ce05795cbe3b62cc6e6c3613af3057aa2c5db6a2261ae4a3ca8f5b20",
+      "sha256": "0a40ec039992e65f674444f811b749fc03f1d3c5dd5ab11bc3997686ab5681d3",
       "purpose": "Codex R2: explicit release gates, safe offline packaging, or immutable archive correction; see CODEX-R2-PACKAGE-NOTES-2026-11-24.md.",
       "baselineSha256": null
     },
     {
       "path": "scripts/test-package-release.py",
-      "sha256": "21f7ef205f865bc219f5db6ce5c6d506d18a26ccb7248157a938f3cfc447eb0b",
+      "sha256": "9c0bb44bcc46843b8f2c3ba26cf81cde218f268234c9a9deca35c714248acef8",
       "purpose": "Codex R2: explicit release gates, safe offline packaging, or immutable archive correction; see CODEX-R2-PACKAGE-NOTES-2026-11-24.md.",
       "baselineSha256": null
     },
     {
       "path": "scripts/verify-checkin-face-sources.mjs",
-      "sha256": "5d253df8c8ed42fdcbd19b1eb54ee0b83241063a52bd67867fa1fbb50174589a",
+      "sha256": "3e638e869e7d2e1d73eb87f5b19fc6156b8a469091d48dd1fa5b5d6a5e09335e",
       "purpose": "C1 新文件来源清单机器校验器：路径/哈希/云目录闭合/本地导入闭包/baseline 不伪造/旧来源隔离；接入 check:checkin-face。 2026-12-02 isolated door relay offline integration; default execution lock retained. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate.",
       "baselineSha256": null
     },
@@ -1079,7 +1079,7 @@
       "path": "tests/action-login-gate.test.cjs",
       "purpose": "统一业务登录门、8位密码规则及独立离线回归。",
       "baselineSha256": null,
-      "sha256": "25bdf2f047ed08f6804af437c7b9134091f9fb0c7fa278ed496e5122c1489946"
+      "sha256": "5ed3db9ec795d7a1f14f9385a8a703c35c66a4c3f6f230011994afc0a4cc09c2"
     },
     {
       "path": "tests/action-login-private-pages.test.cjs",
@@ -1091,7 +1091,7 @@
       "path": "tests/action-login-public-pages.test.cjs",
       "purpose": "统一业务登录门、8位密码规则及独立离线回归。",
       "baselineSha256": null,
-      "sha256": "2db3eaac2a0ef40c4ff59aed4eb188891f41b890c127569ee3ac4417e4a94d8f"
+      "sha256": "84c352273a0f34cb4cb527be7eb2fc719300832307f8e0152d2991f2d71149e1"
     },
     {
       "path": "tests/checkin-face-api.test.cjs",
@@ -1119,13 +1119,13 @@
     },
     {
       "path": "tests/checkin-face-qa-gates.test.cjs",
-      "sha256": "220ae293a5aa5012cb62485446aebff18de86d4d63dcc25c88adf6f90a678a09",
+      "sha256": "8b5ac779dbdb9b5c255a122cec8301b9e637c5f8d717e691f22a7e688d14c0f9",
       "purpose": "D 路 R10/C1 门禁与网络守卫测试（含套内负控）。",
       "baselineSha256": null
     },
     {
       "path": "tests/community-map-layout.test.cjs",
-      "sha256": "e768eec57cb036c04abb259315a9612affd4508ca80a483b82cb0251e84dee4b",
+      "sha256": "7263ce1a69dcb7adaff293e962468a137ae9e6d16c65e5ca0bfaf8351bc5d83b",
       "purpose": "2026-12-02 七项需求草稿及限定修复：已核对固定基础提交和原始草稿，审阅执行源、接口、测试或说明；仅离线来源登记，非部署放行。",
       "baselineSha256": null
     },
@@ -1137,7 +1137,7 @@
     },
     {
       "path": "tests/customer-door-cards.test.cjs",
-      "sha256": "bdccaa7ff1c76a839416d47077049d36567caad3aeb8ceb9dd7d79e40e95616a",
+      "sha256": "94247040757fa4d5adb0608ecb86a5da411eb31e2053eea077aacb4b00145b56",
       "purpose": "Synthetic customer access-card, identity binding, permission, duplicate-ID and customer-copy regressions; independent offline network guard required.",
       "baselineSha256": null
     },
@@ -1145,7 +1145,7 @@
       "path": "tests/default-gate.test.cjs",
       "purpose": "默认门禁覆盖既有与新账号、展示与通行授权分离、精确授权匹配及原登录/确认门禁的合成回归。",
       "baselineSha256": null,
-      "sha256": "d00977364ab41419fd5d47cf94d0e70824df21030527d1a0e7fadf9275c487fa"
+      "sha256": "564a059c45f7b80117095ca11412692ede2d6c015a3b9e2e364cfc06f997c074"
     },
     {
       "path": "tests/device-route.test.cjs",
@@ -1215,7 +1215,7 @@
     },
     {
       "path": "tests/login-return.test.cjs",
-      "sha256": "cb3d5fc55ab00ab19b58247e0ffe2025c48bc9272d0d081ad7cfe891c9822ae6",
+      "sha256": "1f4660eb07d1024c994544c21d40ab91531491bfbaba0612e5311babd478f8b5",
       "purpose": "Synthetic real-helper and page login-return flow, single-use safe navigation and no action replay; customer door layout regressions.",
       "baselineSha256": null
     },
@@ -1245,7 +1245,7 @@
     },
     {
       "path": "tests/resident-static-gates.test.cjs",
-      "sha256": "5fb90b38c37cb09399297a2b5160462e9ddd76dbc36e6d29b8b356b6ecad70ea",
+      "sha256": "ee1a1a662620e779ee985fdaf9ea252a6aea7f6418d1e4bf51487e290c8c150d",
       "purpose": "2026-12-02 七项需求草稿及限定修复：已核对固定基础提交和原始草稿，审阅执行源、接口、测试或说明；仅离线来源登记，非部署放行。",
       "baselineSha256": null
     },
@@ -1265,7 +1265,7 @@
       "path": "tests/tenant-password-gates.test.cjs",
       "purpose": "2026-11-25账号密码与栖山苑隔离测试基准的实现、页面、部署契约或可执行离线验证。",
       "baselineSha256": null,
-      "sha256": "b8c133a084446b057932c787c7b80df661f3df8c55ebfc8e8f07fe77f2512585"
+      "sha256": "c11b8350d95e53b5aeace44d9741f964cdd0d566ce13aa63547eae0901e45430"
     },
     {
       "path": "tools/checkin-face-worker/claim-and-enroll.mjs",
@@ -1665,7 +1665,7 @@
     },
     {
       "path": "tests/resident-access-client.test.cjs",
-      "sha256": "1e8d25fe0fb77632b2f6da3af2ee09a4bb3ae6ec78b696b957ef5f224202c62a",
+      "sha256": "b5213457ebee025efa3d85cdf22b12481da52994fb4090e56d6f905f5045a6ba",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
     },
@@ -1775,6 +1775,42 @@
       "path": "tests/viewing-appointment.test.cjs",
       "sha256": "5325991b022f2ba2092359a7975784c25cfd161758469132031f426d3f7e4699",
       "purpose": "预约/临时密码合成测试：容量、重复预约、取消撤权、重发、权限与配置缺失。",
+      "baselineSha256": null
+    },
+    {
+      "path": "miniprogram/pages/post-detail/index.js",
+      "sha256": "866913976580dd7b19eb25b01bb84f54cf1f1f8dfc86d5e0c7c79e5a64bbeb76",
+      "purpose": "公开社区文章详情路由、内容读取及封面预览。",
+      "baselineSha256": null
+    },
+    {
+      "path": "miniprogram/pages/post-detail/index.json",
+      "sha256": "e60559fbb9cc263cdce32c9bc068acbf4d9ad6c00e487048da13e8f4ccffa042",
+      "purpose": "社区文章详情导航配置。",
+      "baselineSha256": null
+    },
+    {
+      "path": "miniprogram/pages/post-detail/index.wxml",
+      "sha256": "1e17274d6403d17e5f959a77b398b43e1434345beb6b95591bd81fd423c2cc4d",
+      "purpose": "社区文章正文与评论、点赞展示。",
+      "baselineSha256": null
+    },
+    {
+      "path": "miniprogram/pages/post-detail/index.wxss",
+      "sha256": "393ccbc53dedad089a96c0f20bd60e35c6f08a716a5775959ee9176cc7fb0a17",
+      "purpose": "社区文章详情与底部操作栏样式。",
+      "baselineSha256": null
+    },
+    {
+      "path": "miniprogram/utils/community-post.js",
+      "sha256": "9e2a34043b075989402f01ea677a2453187035616020a05eb30b562f418afe02",
+      "purpose": "归一化首页和详情页使用的公开文章。",
+      "baselineSha256": null
+    },
+    {
+      "path": "miniprogram/pages/rental/index.wxss",
+      "sha256": "a390619e645c1a7b47524bf11b96e3c18952b2645e7efee82f4134e6fe138d80",
+      "purpose": "房源详情导航胶囊避让与相册操作样式。",
       "baselineSha256": null
     }
   ]

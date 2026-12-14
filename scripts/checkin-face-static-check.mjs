@@ -10,8 +10,11 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const remoteDoor = process.argv.includes('--remote-door');
+if (process.argv.slice(2).some(argument => argument !== '--remote-door')) throw new Error('Unknown static-check profile');
 const issues = [];
 let scanned = 0;
 
@@ -270,14 +273,28 @@ for (const file of sourceFiles('cloudfunctions/checkinFaceTest', ['.js', '.json'
   ]);
 }
 
-// 小程序全局：不开远程设备操作，不引入 Node/DB-05 依赖。
-requireEachText(
-  join(ROOT, 'miniprogram/config/runtime.js'),
-  [[/allowDeviceOperations\s*:\s*false/, 'runtime.allowDeviceOperations 必须保持 false']],
-);
-checkLines(join(ROOT, 'miniprogram/config/runtime.js'), [
-  [/allowDeviceOperations\s*:\s*true/, '不得开启全局远程设备操作'],
-]);
+// Only the explicit remote-door profile can enable opening. Its runtime has no
+// local imports, and face enrollment, PIN mutation and test data stay disabled.
+const runtimeFile = join(ROOT, 'miniprogram/config/runtime.js');
+if (remoteDoor) {
+  const source = readFileSync(runtimeFile, 'utf8');
+  const module = { exports: {} };
+  try {
+    if (/\brequire\s*\(/.test(codeTextOf(runtimeFile))) throw new Error('Local runtime imports');
+    runInNewContext(source, { module }, { timeout: 100 });
+    const expected = { mode: 'live', allowDeviceOperations: true,
+      allowResidentFaceOperations: false, allowLockCredentialOperations: false,
+      checkinFaceTestEntry: false, testPropertyPreset: false };
+    for (const [key, value] of Object.entries(expected)) {
+      if (module.exports[key] !== value) issues.push(`miniprogram/config/runtime.js:1: remote-door 配置 ${key} 不符合发布要求`);
+    }
+  } catch {
+    issues.push('miniprogram/config/runtime.js:1: remote-door 必须使用可独立解析且无本地覆盖的发布配置');
+  }
+} else {
+  requireEachText(runtimeFile, [[/allowDeviceOperations\s*:\s*false/, 'runtime.allowDeviceOperations 必须保持 false']]);
+  checkLines(runtimeFile, [[/allowDeviceOperations\s*:\s*true/, '不得开启全局远程设备操作']]);
+}
 for (const file of sourceFiles('miniprogram', ['.js'])) {
   checkLines(file, [
     [/(?:require\s*\([^)]*occupancy|from\s*['"][^'"]*occupancy|\bLocalStore\b)/i, '小程序不得引入 DB-05 occupancy 工作线'],

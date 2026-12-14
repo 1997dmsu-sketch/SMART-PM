@@ -2,6 +2,7 @@
 from pathlib import Path
 import importlib.util
 import io
+import json
 import sys
 import tempfile
 import unittest
@@ -61,7 +62,7 @@ class ArchiveSafety(unittest.TestCase):
                     self.assertRaises(SystemExit):
                 release.validate_archive(archive, destination)
 
-    def test_gate_failure_precedes_test_execution_in_both_profiles(self):
+    def test_gate_failure_precedes_test_execution_in_all_profiles(self):
         with tempfile.TemporaryDirectory() as destination:
             checkout = Path(destination)
             package = '{"version":"1.2.3"}'
@@ -71,16 +72,20 @@ class ArchiveSafety(unittest.TestCase):
                 archive.writestr('SMART-PM/package.json', package)
                 archive.writestr('SMART-PM/project.config.json', '{"appid":"wx1111111111111111"}')
             runtime = b'{"mode":"live","cloudEnv":"synthetic-env","allowDeviceOperations":false}'
-            for scoped in (False, True):
+            remote_runtime = json.dumps({'mode': 'live', 'cloudEnv': 'synthetic-env',
+                'allowDeviceOperations': True, 'allowResidentFaceOperations': False,
+                'allowLockCredentialOperations': False, 'checkinFaceTestEntry': False,
+                'testPropertyPreset': False}).encode()
+            for profile in ('legacy', 'checkin-face', 'remote-door'):
                 calls = []
                 def run(command, **kwargs):
                     calls.append(command)
                     status = 0 if command[1] == 'scripts/checkin-face-static-check.mjs' else 1
                     return release.subprocess.CompletedProcess(command, status, stdout='synthetic gate result\n')
                 def output(command, **kwargs):
-                    return payload.getvalue() if command[:2] == ['git', 'archive'] else runtime
-                argv = ['package-release.py', '--live'] + (['--checkin-face'] if scoped else [])
-                with self.subTest(scoped=scoped), \
+                    return payload.getvalue() if command[:2] == ['git', 'archive'] else (remote_runtime if profile == 'remote-door' else runtime)
+                argv = ['package-release.py', '--live'] + ([] if profile == 'legacy' else ['--' + profile])
+                with self.subTest(profile=profile), \
                         patch.object(release, 'ROOT', checkout), \
                         patch.object(release, 'git', side_effect=lambda *args: '' if args[0] == 'status' else '1' * 40), \
                         patch.object(release.sys, 'argv', argv), \
@@ -91,7 +96,50 @@ class ArchiveSafety(unittest.TestCase):
                     release.main()
                 self.assertEqual([c[1] for c in calls],
                                  ['scripts/checkin-face-static-check.mjs', 'scripts/verify-checkin-face-sources.mjs'])
+                self.assertEqual('--remote-door' in calls[0], profile == 'remote-door')
                 self.assertFalse((checkout / 'dist').exists(), 'failed source gate must produce no release directory')
+
+    def test_remote_door_profile_rejects_incompatible_arguments_before_git(self):
+        for arguments in (['--remote-door'], ['--live', '--remote-door', '--checkin-face']):
+            with self.subTest(arguments=arguments), \
+                    patch.object(release.sys, 'argv', ['package-release.py', *arguments]), \
+                    patch.object(release, 'git') as git_call, \
+                    self.assertRaises(SystemExit):
+                release.main()
+            git_call.assert_not_called()
+
+    def test_remote_door_requires_each_explicit_runtime_flag(self):
+        valid = {'mode': 'live', 'cloudEnv': 'synthetic-env', 'allowDeviceOperations': True,
+                 'allowResidentFaceOperations': False, 'allowLockCredentialOperations': False,
+                 'checkinFaceTestEntry': False, 'testPropertyPreset': False}
+        with tempfile.TemporaryDirectory() as destination:
+            checkout = Path(destination)
+            package = '{"version":"1.2.3"}'
+            (checkout / 'package.json').write_text(package)
+            payload = io.BytesIO()
+            with zipfile.ZipFile(payload, 'w') as archive:
+                archive.writestr('SMART-PM/package.json', package)
+                archive.writestr('SMART-PM/project.config.json', '{"appid":"wx1111111111111111"}')
+            for key in ('mode', 'allowDeviceOperations', 'allowResidentFaceOperations',
+                        'allowLockCredentialOperations', 'checkinFaceTestEntry', 'testPropertyPreset'):
+                for missing in (False, True):
+                    runtime = dict(valid)
+                    if missing:
+                        del runtime[key]
+                    else:
+                        runtime[key] = 'demo' if key == 'mode' else not runtime[key]
+                    def output(command, **kwargs):
+                        return payload.getvalue() if command[:2] == ['git', 'archive'] else json.dumps(runtime).encode()
+                    with self.subTest(key=key, missing=missing), \
+                            patch.object(release, 'ROOT', checkout), \
+                            patch.object(release, 'git', side_effect=lambda *args: '' if args[0] == 'status' else '1' * 40), \
+                            patch.object(release.sys, 'argv', ['package-release.py', '--live', '--remote-door']), \
+                            patch.object(release.subprocess, 'check_output', side_effect=output), \
+                            patch.object(release.subprocess, 'run') as runner, \
+                            self.assertRaises(SystemExit):
+                        release.main()
+                    runner.assert_not_called()
+                    self.assertFalse((checkout / 'dist').exists())
 
     def test_offline_profile_preserves_legacy_http_profile(self):
         with tempfile.TemporaryDirectory() as destination:
@@ -100,9 +148,43 @@ class ArchiveSafety(unittest.TestCase):
             with patch.object(release.shutil, 'which', side_effect=lambda name: name):
                 scoped = release.validation_commands(checkout, True)
                 legacy = release.validation_commands(checkout, False)
+                remote = release.validation_commands(checkout, remote_door=True)
             self.assertTrue(any('test:admin' in str(c) for c in legacy))
             self.assertFalse(any('test:admin' in str(c) for c in scoped))
             self.assertTrue(any('--require' in c and '--test' in c for c in scoped))
+            self.assertEqual(remote[0][1:], ['scripts/checkin-face-static-check.mjs', '--remote-door'])
+            self.assertEqual(remote[1][1:], ['scripts/verify-checkin-face-sources.mjs'])
+            self.assertEqual([c for c in remote if '--test' in c][-1][-1],
+                             'admin-web/tests/tenant-password-routes.test.mjs')
+
+    def test_remote_door_groups_cover_every_root_and_admin_test_once(self):
+        with tempfile.TemporaryDirectory() as destination:
+            checkout = Path(destination)
+            root_names = ['tests/a.test.cjs', 'tests/b.test.cjs']
+            admin_names = ['admin-web/tests/server.test.mjs',
+                           'admin-web/tests/face-ui.test.mjs',
+                           'admin-web/tests/tenant-password-routes.test.mjs']
+            for name in [*root_names, *admin_names]:
+                file = checkout / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text('// synthetic test file')
+            with patch.object(release.shutil, 'which', side_effect=lambda name: name):
+                commands = release.validation_commands(checkout, remote_door=True)
+            groups = [command for command in commands if '--test' in command]
+            self.assertEqual(len(groups), 3)
+            self.assertIn('--require', groups[0])
+            self.assertNotIn('--require', groups[1])
+            self.assertIn('--require', groups[2])
+            self.assertEqual(groups[0][groups[0].index('--test') + 1:], sorted(root_names))
+            self.assertEqual(groups[1][groups[1].index('--test') + 1:],
+                             sorted(name for name in admin_names if 'tenant-password-routes' not in name))
+            self.assertEqual(groups[2][groups[2].index('--test') + 1:],
+                             ['admin-web/tests/tenant-password-routes.test.mjs'])
+            included = [name for group in groups for name in group[group.index('--test') + 1:]]
+            self.assertCountEqual(included, root_names + admin_names)
+            self.assertEqual(len(included), len(set(included)))
+            self.assertEqual(commands[-2][1:], ['scripts/check-miniprogram.mjs'])
+            self.assertEqual(commands[-1][1:], ['scripts/test-package-release.py'])
 
 
 if __name__ == '__main__':

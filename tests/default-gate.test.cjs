@@ -117,7 +117,9 @@ test('release default is shared by existing and future accounts without changing
   const f = fixture();
   const expected = { name: '栖山苑大门', deviceId: '' };
   assert.equal(f.config.mode, 'live');
-  assert.equal(f.config.allowDeviceOperations, false);
+  assert.equal(f.config.allowDeviceOperations, true);
+  assert.equal(f.config.allowResidentFaceOperations, false);
+  assert.equal(f.config.allowLockCredentialOperations, false);
   assert.deepEqual(f.realApi.getDefaultGate(), expected);
   const sourceUsers = [copy(USER), copy(ADMIN), copy(NEW_USER)];
   const before = copy(sourceUsers);
@@ -269,8 +271,8 @@ test('explicit selection of another authorized row retains the existing confirma
   assert.deepEqual(f.calls.unlockArguments, [selected]);
 });
 
-test('real API still reads getDevices without inserting the preference and keeps release device operations disabled', async () => {
-  const f = fixture();
+test('real API reads authorized devices and an explicitly closed operations switch blocks writes', async () => {
+  const f = fixture({ runtime: { allowDeviceOperations: false } });
   await f.login();
   f.state.devices = [{ deviceId: 'synthetic-authorized-door', name: '合成授权设备', location: '合成地址' }];
   const before = f.calls.cloud.length;

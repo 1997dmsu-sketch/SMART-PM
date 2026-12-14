@@ -24,6 +24,7 @@ const STATIC_CHECK = path.join(ROOT, 'scripts', 'checkin-face-static-check.mjs')
 const SOURCE_VERIFY = path.join(ROOT, 'scripts', 'verify-checkin-face-sources.mjs');
 const GUARD = path.join(ROOT, 'tests', 'support', 'd-network-guard.cjs');
 const WORKER_RUNTIME = path.join(ROOT, 'tools', 'checkin-face-worker', 'worker-runtime.mjs');
+const STATIC_PROFILE = require('../miniprogram/config/runtime').allowDeviceOperations === true ? ['--remote-door'] : [];
 
 const MODE_MSG = 'worker 请求构造必须显式 mode=device（缺失即失败）';
 const VALIDITY_MSG = 'worker 请求构造必须显式 validityMode=fixed（缺失即失败）';
@@ -97,6 +98,8 @@ function buildStaticTree(label) {
     'miniprogram/config/runtime.js',
     'miniprogram/services/api.js',
   ]);
+  const runtimeFile = path.join(dir, 'miniprogram/config/runtime.js');
+  fs.writeFileSync(runtimeFile, fs.readFileSync(runtimeFile, 'utf8').replace(/\ballowDeviceOperations\s*:\s*true\b/g, 'allowDeviceOperations: false'));
   fs.mkdirSync(path.join(dir, 'miniprogram', 'pages', 'checkin'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'miniprogram', 'pages', 'face-enroll'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'cloudfunctions', 'checkinFaceTest'), { recursive: true });
@@ -237,7 +240,7 @@ test('guard：未显式 --require 的子进程仍经 NODE_OPTIONS 自动继承�
 // ---------------------------------------------------------------------------
 
 test('R10：当前共享树静态检查通过（0 violations）', () => {
-  const result = runNode([STATIC_CHECK], ROOT);
+  const result = runNode([STATIC_CHECK, ...STATIC_PROFILE], ROOT);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /0 violations/);
   assert.match(result.stdout, /source files scanned/);
@@ -248,6 +251,49 @@ test('R10：未变更副本静态检查通过（负控基线）', () => {
   const result = runNode([path.join(dir, 'scripts', 'checkin-face-static-check.mjs')], dir);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /0 violations/);
+});
+
+const remoteRuntime = { mode: 'live', cloudEnv: 'synthetic-env', allowDeviceOperations: true,
+  allowResidentFaceOperations: false, allowLockCredentialOperations: false,
+  checkinFaceTestEntry: false, testPropertyPreset: false };
+
+test('R10：远程开门配置须显式选择发布profile，默认门禁继续关闭', () => {
+  const dir = buildStaticTree('remote-door-profile');
+  fs.writeFileSync(path.join(dir, 'miniprogram/config/runtime.js'), `module.exports = ${JSON.stringify(remoteRuntime)};\n`);
+  const checker = path.join(dir, 'scripts/checkin-face-static-check.mjs');
+  const ordinary = runNode([checker], dir);
+  assert.equal(ordinary.status, 1);
+  assert.match(ordinary.stderr, /allowDeviceOperations 必须保持 false|不得开启全局远程设备操作/);
+  const remote = runNode([checker, '--remote-door'], dir);
+  assert.equal(remote.status, 0, remote.stderr);
+  assert.match(remote.stdout, /0 violations/);
+});
+
+test('R10：远程开门profile拒绝人脸、PIN、测试入口或演示数据启用及缺失', () => {
+  const dir = buildStaticTree('remote-door-flags');
+  const runtimeFile = path.join(dir, 'miniprogram/config/runtime.js');
+  const checker = path.join(dir, 'scripts/checkin-face-static-check.mjs');
+  for (const key of Object.keys(remoteRuntime).filter(key => key !== 'cloudEnv')) {
+    for (const missing of [false, true]) {
+      const runtime = { ...remoteRuntime };
+      if (missing) delete runtime[key];
+      else runtime[key] = key === 'mode' ? 'demo' : !runtime[key];
+      fs.writeFileSync(runtimeFile, `module.exports = ${JSON.stringify(runtime)};\n`);
+      const result = runNode([checker, '--remote-door'], dir);
+      assert.equal(result.status, 1, `${key} missing=${missing}`);
+      assert.ok(result.stderr.includes(`配置 ${key} 不符合发布要求`), result.stderr);
+    }
+  }
+});
+
+test('R10：远程开门profile拒绝发布配置中的本地覆盖导入', () => {
+  const dir = buildStaticTree('remote-door-import');
+  const requireWord = 'requ' + 'ire';
+  fs.writeFileSync(path.join(dir, 'miniprogram/config/runtime.js'),
+    `module.exports = ${JSON.stringify(remoteRuntime)};\ntry { Object.assign(module.exports, ${requireWord}('./runtime.local.js')); } catch {}\n`);
+  const result = runNode([path.join(dir, 'scripts/checkin-face-static-check.mjs'), '--remote-door'], dir);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /无本地覆盖的发布配置/);
 });
 
 test('R10：移除 mode=device → 只报 mode 专属消息，精确失败', () => {

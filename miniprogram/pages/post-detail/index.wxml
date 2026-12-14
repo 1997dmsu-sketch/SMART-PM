@@ -1,0 +1,50 @@
+<view wx:if="{{loading}}" class="reader-state">正在加载文章…</view>
+<view wx:elif="{{error}}" class="reader-state">
+  <text>{{error}}</text>
+  <button class="state-retry" bindtap="loadPost">重新加载</button>
+</view>
+<block wx:elif="{{post}}">
+  <view class="reader {{post.tags.length ? 'reader-with-topic' : ''}}">
+    <view class="byline">
+      <image class="author-avatar" src="{{post.avatar}}" mode="aspectFill"/>
+      <text class="author-name">{{post.author}}</text>
+    </view>
+    <image wx:if="{{post.cover}}" class="reader-cover" src="{{post.cover}}" mode="widthFix" bindtap="previewCover" aria-label="查看文章封面"/>
+    <view class="article">
+      <text class="article-title">{{post.title}}</text>
+      <text wx:if="{{post.description}}" class="article-body">{{post.description}}</text>
+      <view wx:if="{{post.tags.length}}" class="article-tags">
+        <text class="article-tag" wx:for="{{post.tags}}" wx:key="*this">#{{item}}</text>
+      </view>
+      <button wx:if="{{post.vrUrl}}" class="article-link" bindtap="openVR">VR 在线看房 <text aria-hidden="true">›</text></button>
+    </view>
+    <view class="comments">
+      <text class="comments-title">评论</text>
+      <text class="comments-empty">暂无评论</text>
+    </view>
+  </view>
+  <view class="reader-footer">
+    <view wx:if="{{post.tags.length}}" class="reader-topic">
+      <view class="topic-icon" aria-hidden="true"></view>
+      <text class="topic-label">相关主题</text>
+      <text class="topic-value">{{post.tags[0]}}</text>
+    </view>
+    <view class="reader-actions">
+      <button class="reply-placeholder" disabled>
+        <view class="pencil-icon" aria-hidden="true"></view>
+        <text class="reply-label">写评论…</text>
+      </button>
+      <view class="reader-reactions">
+        <button class="reaction" disabled aria-label="点赞 {{post.likes}}">
+          <text class="heart-icon" aria-hidden="true">♡</text><text>{{post.likes > 9999 ? '9999+' : post.likes}}</text>
+        </button>
+        <button class="reaction" disabled aria-label="收藏 0">
+          <text class="star-icon" aria-hidden="true">☆</text><text>0</text>
+        </button>
+        <button class="reaction" disabled aria-label="评论 0">
+          <view class="comment-icon" aria-hidden="true"></view><text>0</text>
+        </button>
+      </view>
+    </view>
+  </view>
+</block>

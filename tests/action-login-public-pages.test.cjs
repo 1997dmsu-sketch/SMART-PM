@@ -25,7 +25,7 @@ function fixture(name, { profile = null, confirm = false, demo = false, loginDur
   let currentProfile = copy(profile);
   let loginEpoch = 1;
   const calls = { modals: [], navigation: [], storageReads: [], writes: [], sheets: [],
-    profile: 0, content: 0, houses: [], phoneLogin: [], logout: 0, preview: [], dataUpdates: [], refreshStops: 0 };
+    profile: 0, content: 0, houses: [], phoneLogin: [], logout: 0, preview: [], pageEvents: [], dataUpdates: [], refreshStops: 0 };
   const storage = new Map([
     ['smart-pm-followed-posts', ['post-one']],
     ['favorites', [{ id: 'house-one', title: '合成收藏' }]],
@@ -60,12 +60,15 @@ function fixture(name, { profile = null, confirm = false, demo = false, loginDur
         if (options.complete) options.complete();
       }
     },
-    navigateTo: ({ url }) => calls.navigation.push({ kind: 'navigateTo', url }),
+    navigateTo({ url, success }) {
+      calls.navigation.push({ kind: 'navigateTo', url });
+      success?.({ eventChannel: { emit: (name, data) => calls.pageEvents.push({ name, data: copy(data) }) } });
+    },
     switchTab: ({ url }) => calls.navigation.push({ kind: 'switchTab', url }),
     getStorageSync(key) { calls.storageReads.push(key); return copy(storage.get(key)); },
     setStorageSync(key, value) { calls.writes.push({ key, value: copy(value) }); storage.set(key, copy(value)); },
     showActionSheet: (value) => calls.sheets.push(value),
-    previewImage: (value) => calls.preview.push(value),
+    previewImage: (value) => calls.preview.push(copy(value)),
     showToast() {}, stopPullDownRefresh() { calls.refreshStops++; },
   };
   // This is the actual shared helper, not a permissive fake requireLogin.
@@ -82,6 +85,7 @@ function fixture(name, { profile = null, confirm = false, demo = false, loginDur
       if (id === '../../utils/require-login') return helperModule.exports;
       if (id === '../../utils/layout') return { getNavigationLayout: () => ({ statusBarHeight: 20, navHeight: 44, navSideWidth: 104 }) };
       if (id === '../../utils/community-map') return require('../miniprogram/utils/community-map');
+      if (id === '../../utils/community-post') return require('../miniprogram/utils/community-post');
       if (id === '../../config/version') return { version: 'synthetic-review', channel: 'synthetic' };
       if (id === '../../config/runtime') return { checkinFaceTestEntry: true };
       throw new Error('Unexpected page dependency: ' + id);
@@ -211,11 +215,30 @@ test('公开社区内容/房源/搜索/筛选/详情/VR/关于不弹登录提示
   await home.page.onSearch({ detail: { value: '公开社区内容' } });
   assert.equal(home.page.data.columns.flat().length, 1);
   home.page.openPost(tap('post-one'));
-  home.page.openVR();
-  home.page.previewPostImage();
   home.page.openPost(tap('rental-post'));
-  assert.deepEqual(home.calls.navigation, [{ kind: 'navigateTo', url: '/pages/vr/index?id=post-one' },
+  assert.deepEqual(home.calls.navigation, [{ kind: 'navigateTo', url: '/pages/post-detail/index?id=post-one' },
     { kind: 'navigateTo', url: '/pages/rental/index?id=house-one' }]);
+  const reader = fixture('post-detail');
+  const listeners = new Map();
+  reader.page.getOpenerEventChannel = () => ({
+    on(name, listener) { listeners.set(name, listener); },
+    off(name, listener) { assert.equal(listeners.get(name), listener); listeners.delete(name); },
+  });
+  reader.page.onLoad({ id: 'post-one' });
+  const [handoff] = home.calls.pageEvents;
+  listeners.get(handoff.name)(handoff.data);
+  await reader.page.onReady();
+  assert.equal(reader.page.data.post.title, '公开社区内容');
+  assert.equal(reader.page.data.post.likes, 3);
+  assert.equal(reader.calls.content, 0, 'feed already has the article');
+  assert.equal(reader.calls.profile, 0, 'public article has no login requirement');
+  reader.page.openVR();
+  reader.page.previewCover();
+  assert.deepEqual(reader.calls.navigation, [{ kind: 'navigateTo', url: '/pages/vr/index?id=post-one' }]);
+  assert.deepEqual(reader.calls.preview, [{ current: 'https://synthetic.invalid/cover.jpg',
+    urls: ['https://synthetic.invalid/cover.jpg'] }]);
+  reader.page.onUnload();
+  assert.equal(listeners.size, 0);
   assert.equal(home.calls.modals.length, 0);
   assert.deepEqual(home.calls.storageReads, []);
   const life = fixture('life');
@@ -236,6 +259,25 @@ test('公开社区内容/房源/搜索/筛选/详情/VR/关于不弹登录提示
   assert.equal(profile.calls.modals[0].title, '宇宙物业智联');
   assert.deepEqual(profile.calls.navigation, [{ kind: 'navigateTo', url: '/pages/rental/index?id=house-one' }]);
   assert.equal(profile.calls.profile, 0, '公开关于和详情不要求个人资料');
+});
+
+test('a public article opened directly loads its own content and keeps comments and likes presentational', async () => {
+  const reader = fixture('post-detail');
+  reader.page.onLoad({ id: 'post-one' });
+  await reader.page.onReady();
+  assert.equal(reader.page.data.post.id, 'post-one');
+  assert.equal(reader.calls.content, 1);
+  assert.equal(reader.calls.profile, 0);
+  assert.deepEqual(reader.calls.writes, []);
+  const template = fs.readFileSync(path.join(ROOT, 'miniprogram/pages/post-detail/index.wxml'), 'utf8');
+  assert.match(template, /class="comments"/);
+  assert.equal([...template.matchAll(/<button class="(?:reply-placeholder|reaction)" disabled/g)].length, 4);
+  assert.match(template, /wx:if="{{post.tags.length}}" class="reader-topic"/);
+  assert.match(template, /aria-label="收藏 0"/);
+  assert.match(template, /aria-label="评论 0"/);
+  assert.match(template, /post.likes > 9999 \? '9999\+'/);
+  const home = fs.readFileSync(path.join(ROOT, 'miniprogram/pages/home/index.wxml'), 'utf8');
+  assert.doesNotMatch(home, /post-mask|selectedPost/);
 });
 
 test('首页较新请求成功后，旧请求失败不能清空内容或显示错误', async () => {

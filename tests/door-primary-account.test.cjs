@@ -204,6 +204,35 @@ test('revoked lease, disabled owner and unintended shared relay remain blocked',
    await reject(f,f.request);await reject(f,f.claim);
  }
 });
+test('retired scope only permits the same requester to read a matching unknown receipt without writes',async()=>{
+  const f=fixture(), b=await ok(f.begin(await claimed(f)));
+  const result=await ok(f.report(b,{outcome:'UNKNOWN_NO_RETRY',httpStatus:200,deviceStatusCode:1,subStatusCode:'ok'}));
+  await f.store.put(K,'main',{...base,revision:6});
+  const before=await f.records(), sequence=f.state.sequence;
+  const old=await ok(f.request());
+  assert.equal(old.commandId,result.commandId);
+  assert.equal(old.status,'UNKNOWN_NO_RETRY');
+  assert.equal(old.retryAllowed,false);
+  assert.equal((await ok(f.claim())).job,null);
+  await reject(f,()=>f.request('new-click'));
+  f.state.actor=other;
+  await reject(f,f.request);
+  f.state.actor=primary;
+  assert.deepEqual(await f.records(),before);
+  assert.equal(f.state.sequence,sequence);
+  await f.patch(C,result.commandId,{userDocId:other._id});
+  await reject(f,f.request);
+  await f.patch(C,result.commandId,{userDocId:primary._id,receipt:{outcome:'COMMAND_ACCEPTED'}});
+  await reject(f,f.request);
+});
+test('retired scope cannot claim or return a previously queued request',async()=>{
+  const f=fixture();await ok(f.request());
+  await f.store.put(K,'main',base);
+  const before=await f.records();
+  assert.equal((await ok(f.claim())).job,null);
+  await reject(f,f.request);
+  assert.deepEqual(await f.records(),before);
+});
 test('terminal reports remain valid after scope was withdrawn and cannot reissue the job',async()=>{
  const f=fixture(),b=await ok(f.begin(await claimed(f)));await f.store.put(K,'main',base);
  const r=await ok(f.report(b));assert.equal(r.status,'COMMAND_ACCEPTED');

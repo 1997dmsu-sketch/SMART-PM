@@ -27,6 +27,9 @@ function requireAccountCommand(command, account, timestamp, ttlMs) {
 function hasAccountTag(command) {
   return Object.hasOwn(command, 'primaryAccountId') || Object.hasOwn(command, 'primaryRequestId');
 }
+function inactiveReservedScope(document, target) {
+  return reserved(target) && !Object.hasOwn(document, 'primaryPilot') && !Object.hasOwn(document, 'primaryAccount');
+}
 function pilotIdentity(command, pilot) {
   return command.primaryPilotId === pilot.pilotId && command.deviceId === pilot.deviceId && command.relayKey === pilot.relayKey
     && command.doorNo === pilot.doorNo && command.bindingRevision === pilot.bindingRevision
@@ -249,6 +252,31 @@ function createDoorService({ store, now = Date.now, randomId = randomUUID } = {}
       || !registry.deviceIds.includes(command.deviceId) || account && registry.deviceIds.length !== 1) fail('RELAY_REVOKED');
     return cfg;
   }
+  // After a trial is retired, an exact repeat may still read its owner's
+  // unresolved receipt. This path cannot allocate, expire or mutate a command.
+  async function previousUnknown(markerId, identity, observed, target, revision) {
+    return store.transaction(async tx => {
+      const current = await tx.get(COLLECTIONS.config, 'main');
+      if (config(current).revision !== revision || !inactiveReservedScope(current, target)) fail('CONFIGURATION_CHANGED');
+      const marker = await tx.get(COLLECTIONS.commands, markerId);
+      if (!id(marker?.commandId) || !exactRecord(marker, { kind: 'request', openid: identity.openid,
+        deviceId: target.deviceId, commandId: marker.commandId }, markerId)) fail('EXECUTION_DISABLED');
+      const previous = await tx.get(COLLECTIONS.commands, marker.commandId);
+      if (!previous || previous.kind !== 'command' || previous.action !== 'ordinary-open'
+        || previous._id !== marker.commandId || previous.commandId !== marker.commandId
+        || previous.status !== 'UNKNOWN_NO_RETRY' || previous.receipt?.outcome !== 'UNKNOWN_NO_RETRY'
+        || previous.openid !== identity.openid || previous.appId !== identity.appId
+        || previous.userDocId !== observed.user._id || previous.deviceDocId !== observed.device._id
+        || !sameBinding(previous, target)) fail('EXECUTION_DISABLED');
+      const user = await tx.get(COLLECTIONS.users, previous.userDocId);
+      const device = await tx.get(COLLECTIONS.devices, previous.deviceDocId);
+      if (!sameBinding(binding(device), target) || user?.wechatAppId !== identity.appId
+        || !allowed(user, identity.openid, device)) fail('PERMISSION_DENIED');
+      try { await authorizeAccess({ store: tx, user, device, now: time(), expected: observed.accessGrant }); }
+      catch { fail('PERMISSION_DENIED'); }
+      return safe(previous);
+    });
+  }
   async function request(event, identity) {
     const document = await store.get(COLLECTIONS.config, 'main');
     const cfg = config(document);
@@ -256,11 +284,12 @@ function createDoorService({ store, now = Date.now, randomId = randomUUID } = {}
     const target = binding(observed.device);
     const relay = await store.get(COLLECTIONS.relays, target.relayKey);
     if (!validRelay(relay, target.relayKey) || !relay.deviceIds.includes(target.deviceId)) fail('RELAY_UNAVAILABLE');
+    const markerId = `request_${sha256(`${identity.openid}\0${event.requestId}`)}`;
+    if (inactiveReservedScope(document, target)) return previousUnknown(markerId, identity, observed, target, cfg.revision);
     const timestamp = time(); const commandId = newId();
     const reference = { ...target, deviceDocId: observed.device._id };
     const { pilot, account } = primaryScope(document, reference, timestamp, fail);
     if (!eligible({ pilot, account }, observed.user, observed.device)) fail('PERMISSION_DENIED');
-    const markerId = `request_${sha256(`${identity.openid}\0${event.requestId}`)}`;
     const proposed = { kind: 'command', commandId, ...target, action: 'ordinary-open',
       accessGrant: observed.accessGrant, expiresAt: Math.min(timestamp + cfg.ttlMs, observed.accessGrant.validTo),
       deviceName: displayName(observed.device),
@@ -362,6 +391,7 @@ function createDoorService({ store, now = Date.now, randomId = randomUUID } = {}
   async function claim(event, identity) {
     const document = await store.get(COLLECTIONS.config, 'main');
     const cfg = config(document);
+    if (inactiveReservedScope(document, identity)) return { job: null };
     const { pilot, account } = primaryScope(document, { relayKey: identity.relayKey }, time(), fail);
     if (account) return claimAccount(event, account);
     if (pilot) {

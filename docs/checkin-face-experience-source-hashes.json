@@ -1,6 +1,6 @@
 {
   "revisionBaseCommit": "03b4c796aa626ebad161c4b350b0fb2c2e65619d",
-  "revisionReason": "2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and guarded regression. Offline candidate only.",
+  "revisionReason": "2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only.",
   "schema": "checkin-face-experience-source-hashes/v1",
   "baselineCommit": "67051b2bacfc68363dd2c424f5b9686d6ac787b5",
   "branch": "release/primary-production-20261214",
@@ -249,9 +249,9 @@
     },
     {
       "path": "cloudfunctions/doorCommand/lib/service.js",
-      "sha256": "77565938bdcd1823d9066f293c6ce65a03104f90cd63b79bc77001f335b85022",
+      "sha256": "ef3760d49e29516f3c736f14679a5c3112dafae58c1436b5b681db4375c13615",
       "baselineSha256": null,
-      "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate. 2026-12-14 Primary account pilot candidate. Trusted server-side single request scope, stopped read-only history checks and guarded offline regression. No production activation. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and guarded regression. Offline candidate only."
+      "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate. 2026-12-14 Primary account pilot candidate. Trusted server-side single request scope, stopped read-only history checks and guarded offline regression. No production activation. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only."
     },
     {
       "path": "cloudfunctions/doorCommand/lib/store.js",
@@ -269,7 +269,7 @@
       "path": "cloudfunctions/doorCommand/README.md",
       "sha256": "bfdd164029af12697760ff23a6a567f870f96c5b467bb44c0e29ae42282ca459",
       "baselineSha256": null,
-      "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled. 2026-12-14 Primary account pilot candidate. Trusted server-side single request scope, stopped read-only history checks and guarded offline regression. No production activation. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and guarded regression. Offline candidate only."
+      "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled. 2026-12-14 Primary account pilot candidate. Trusted server-side single request scope, stopped read-only history checks and guarded offline regression. No production activation. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only."
     },
     {
       "path": "cloudfunctions/familyService/index.js",
@@ -771,13 +771,13 @@
     },
     {
       "path": "miniprogram/config/version.js",
-      "purpose": "2026-11-25账号密码与栖山苑隔离测试基准的实现、页面、部署契约或可执行离线验证。 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and guarded regression. Offline candidate only.",
+      "purpose": "2026-11-25账号密码与栖山苑隔离测试基准的实现、页面、部署契约或可执行离线验证。 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only.",
       "baselineSha256": null,
       "sha256": "4ab89d863633925680d4055ec88d86d4edf9dbd78496c26e87bb60267c8c86df"
     },
     {
       "path": "miniprogram/config/version.json",
-      "purpose": "2026-11-25账号密码与栖山苑隔离测试基准的实现、页面、部署契约或可执行离线验证。 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and guarded regression. Offline candidate only.",
+      "purpose": "2026-11-25账号密码与栖山苑隔离测试基准的实现、页面、部署契约或可执行离线验证。 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only.",
       "baselineSha256": null,
       "sha256": "686530b73dc49eec6c435f3662364569a17b3808b8f2a653c9db6823623a7f5a"
     },
@@ -933,7 +933,7 @@
     },
     {
       "path": "miniprogram/pages/profile/index.js",
-      "purpose": "2026-11-25账号密码与栖山苑隔离测试基准的实现、页面、部署契约或可执行离线验证。 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and guarded regression. Offline candidate only.",
+      "purpose": "2026-11-25账号密码与栖山苑隔离测试基准的实现、页面、部署契约或可执行离线验证。 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only.",
       "baselineSha256": null,
       "sha256": "11aacd784a8490a0ed76d6a92fe62689c3c795c527435a061d974e6f0c4b10ff"
     },
@@ -951,7 +951,7 @@
     },
     {
       "path": "miniprogram/pages/property/index.js",
-      "purpose": "统一业务登录门、8位密码规则及独立离线回归。 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and guarded regression. Offline candidate only.",
+      "purpose": "统一业务登录门、8位密码规则及独立离线回归。 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only.",
       "baselineSha256": null,
       "sha256": "4ad842aa7296391b0397f01279bb54ee13f58dc92860da383e1fc1442fb8e3eb"
     },
@@ -969,7 +969,7 @@
     },
     {
       "path": "miniprogram/pages/unlock/index.js",
-      "purpose": "统一业务登录门、8位密码规则及独立离线回归。 2026-12-02 isolated door relay offline integration; default execution lock retained. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate. 2026-12-14 Primary account pilot candidate. Trusted server-side single request scope, stopped read-only history checks and guarded offline regression. No production activation. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and guarded regression. Offline candidate only.",
+      "purpose": "统一业务登录门、8位密码规则及独立离线回归。 2026-12-02 isolated door relay offline integration; default execution lock retained. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate. 2026-12-14 Primary account pilot candidate. Trusted server-side single request scope, stopped read-only history checks and guarded offline regression. No production activation. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only.",
       "baselineSha256": null,
       "sha256": "4c118f14744fdfe2c020d81872765480bcdd15569a6833515a2189f9758ee9a2"
     },
@@ -1000,7 +1000,7 @@
     {
       "path": "miniprogram/utils/access-cards.js",
       "sha256": "04b56192a924a6ace7eabc8baf0d9faac134c614597310a8b3ef74600049b75a",
-      "purpose": "Customer access-card display derived only from authorized device identifiers and own residence bindings; unavailable cards do not grant device access. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and guarded regression. Offline candidate only.",
+      "purpose": "Customer access-card display derived only from authorized device identifiers and own residence bindings; unavailable cards do not grant device access. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only.",
       "baselineSha256": null
     },
     {
@@ -1024,7 +1024,7 @@
     {
       "path": "package.json",
       "sha256": "9f2725eee62a84fb6c8bdeae76fd18c947ee650b299e2cbcc7d63894aa575b5a",
-      "purpose": "根发布检查入口：check:checkin-face = 静态检查 && 来源校验；新增 check:checkin-face:sources。 2026-12-02 isolated door relay offline integration; default execution lock retained. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and guarded regression. Offline candidate only.",
+      "purpose": "根发布检查入口：check:checkin-face = 静态检查 && 来源校验；新增 check:checkin-face:sources。 2026-12-02 isolated door relay offline integration; default execution lock retained. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only.",
       "baselineSha256": null
     },
     {
@@ -1048,7 +1048,7 @@
     {
       "path": "scripts/verify-checkin-face-sources.mjs",
       "sha256": "8b2f4d8f10cfa6a6b9cb1e7e4a28d8de08e441e30c68c234eed86a30139de10b",
-      "purpose": "C1 新文件来源清单机器校验器：路径/哈希/云目录闭合/本地导入闭包/baseline 不伪造/旧来源隔离；接入 check:checkin-face。 2026-12-02 isolated door relay offline integration; default execution lock retained. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate. 2026-12-14 Primary account pilot candidate. Trusted server-side single request scope, stopped read-only history checks and guarded offline regression. No production activation. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and guarded regression. Offline candidate only.",
+      "purpose": "C1 新文件来源清单机器校验器：路径/哈希/云目录闭合/本地导入闭包/baseline 不伪造/旧来源隔离；接入 check:checkin-face。 2026-12-02 isolated door relay offline integration; default execution lock retained. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate. 2026-12-14 Primary account pilot candidate. Trusted server-side single request scope, stopped read-only history checks and guarded offline regression. No production activation. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only.",
       "baselineSha256": null
     },
     {
@@ -1138,7 +1138,7 @@
     {
       "path": "tests/customer-door-cards.test.cjs",
       "sha256": "9808f346457852f3a0ed86d0fc3ab0ab6765222883412841c88207e7d9440836",
-      "purpose": "Synthetic customer access-card, identity binding, permission, duplicate-ID and customer-copy regressions; independent offline network guard required. 2026-12-14 Primary account pilot candidate. Trusted server-side single request scope, stopped read-only history checks and guarded offline regression. No production activation. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and guarded regression. Offline candidate only.",
+      "purpose": "Synthetic customer access-card, identity binding, permission, duplicate-ID and customer-copy regressions; independent offline network guard required. 2026-12-14 Primary account pilot candidate. Trusted server-side single request scope, stopped read-only history checks and guarded offline regression. No production activation. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only.",
       "baselineSha256": null
     },
     {
@@ -1175,13 +1175,13 @@
       "path": "tests/door-relay-integration.test.cjs",
       "sha256": "923aeab7f2654e8799fe4c4a9d30cb145610867e494c0032bd1fd3b24c83b337",
       "baselineSha256": null,
-      "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate. 2026-12-14 Primary account pilot candidate. Trusted server-side single request scope, stopped read-only history checks and guarded offline regression. No production activation. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and guarded regression. Offline candidate only."
+      "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate. 2026-12-14 Primary account pilot candidate. Trusted server-side single request scope, stopped read-only history checks and guarded offline regression. No production activation. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only."
     },
     {
       "path": "tests/door-worker.test.cjs",
       "sha256": "c5d24343f190bb7f669889d713390e160a2585ba17548e2fccbf3fcac4a5a408",
       "baselineSha256": null,
-      "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and guarded regression. Offline candidate only."
+      "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only."
     },
     {
       "path": "tests/family-api-integration.test.cjs",
@@ -1433,7 +1433,7 @@
       "path": "cloudfunctions/getDevices/lib/service.js",
       "sha256": "fea91b44aee32a6072e6f36a6335cb8c98ea9f1dbd2d5cba81a123177e01abce",
       "baselineSha256": null,
-      "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and guarded regression. Offline candidate only."
+      "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only."
     },
     {
       "path": "cloudfunctions/getDevices/lib/store.js",
@@ -1822,7 +1822,7 @@
     {
       "path": "tests/undeveloped-ui.test.cjs",
       "sha256": "89d59568b568d28c205953ae0717e38c6ae9f33b4fd591e1baaaf8c8d9ba270c",
-      "purpose": "Remote-door 0.2.1 offline regression for unavailable UI, zero unsupported requests and malformed local storage handling. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and guarded regression. Offline candidate only.",
+      "purpose": "Remote-door 0.2.1 offline regression for unavailable UI, zero unsupported requests and malformed local storage handling. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only.",
       "baselineSha256": null
     },
     {
@@ -1852,13 +1852,13 @@
     {
       "path": "admin-web/lib/hikvision-gateway-open.mjs",
       "baselineSha256": null,
-      "purpose": "HTTP403修复涉及的官方Gateway普通开门解析实现及离线回归；本轮新增来源登记。 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and guarded regression. Offline candidate only.",
+      "purpose": "HTTP403修复涉及的官方Gateway普通开门解析实现及离线回归；本轮新增来源登记。 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only.",
       "sha256": "73c6aff54da45707f58dd32f5e6b1024ffd2348ffc62d1e8fa7e5169718fd065"
     },
     {
       "path": "admin-web/tests/hikvision-gateway-open.test.mjs",
       "baselineSha256": null,
-      "purpose": "HTTP403修复涉及的官方Gateway普通开门解析实现及离线回归；本轮新增来源登记。 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and guarded regression. Offline candidate only.",
+      "purpose": "HTTP403修复涉及的官方Gateway普通开门解析实现及离线回归；本轮新增来源登记。 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only.",
       "sha256": "cfdea3b74c07e649554fc69f9e9e9acbee1853733b024f5ad07a4367c8ab25ee"
     },
     {
@@ -1943,19 +1943,19 @@
       "path": "cloudfunctions/doorCommand/lib/primary-account.js",
       "sha256": "3aa247bb45da35645d525662d54f2cb10c2cd0d74a3e9714e2db207b1d21015c",
       "baselineSha256": null,
-      "purpose": "2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and guarded regression. Offline candidate only."
+      "purpose": "2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only."
     },
     {
       "path": "cloudfunctions/getDevices/lib/primary-account.js",
       "sha256": "3aa247bb45da35645d525662d54f2cb10c2cd0d74a3e9714e2db207b1d21015c",
       "baselineSha256": null,
-      "purpose": "2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and guarded regression. Offline candidate only."
+      "purpose": "2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only."
     },
     {
       "path": "tests/door-primary-account.test.cjs",
-      "sha256": "27fe7cea96898722a542e8f8e035e5ed1cf88ca67175f657f2cf422a418c1450",
+      "sha256": "81efd44d3a2386a442d3bee33c9266d6d0bb09bd7f96cc1c1e3849412e90536f",
       "baselineSha256": null,
-      "purpose": "2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and guarded regression. Offline candidate only."
+      "purpose": "2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only."
     }
   ]
 }

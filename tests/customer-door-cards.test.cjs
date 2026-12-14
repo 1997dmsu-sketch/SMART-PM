@@ -194,7 +194,7 @@ test('the unavailable barrier card cannot confirm or send even beside an authori
   const barrier = kind(f.page.data.accessCards, 'barrier');
   await f.page.onUnlock({ currentTarget: { dataset: { cardKey: barrier.key, id: garage.id } } });
   assert.equal(f.confirmations().length, 0); assert.equal(f.calls.commands.length, 0);
-  assert.equal(f.calls.toasts.at(-1).title, '无权限');
+  assert.equal(f.calls.toasts.at(-1).title, '开门失败');
   assert.equal(kind(f.page.data.accessCards, 'gate').deviceId, GATE);
   assert.equal(kind(f.page.data.accessCards, 'room').deviceId, ROOM);
 });
@@ -265,6 +265,7 @@ test('replacement, revocation or duplicate raw authorization while confirmation 
     await f.page.onUnlock({ currentTarget: { dataset: { cardKey: kind(f.page.data.accessCards, 'room').key } } });
     assert.equal(f.confirmations().length, 1); f.page.setData({ locks: replace(f.page.data.locks) });
     await f.confirmations()[0].success({ confirm: true }); assert.equal(f.calls.commands.length, 0);
+    assert.deepEqual(f.calls.toasts, [{ title: '开门失败', icon: 'none' }]);
   }
 });
 
@@ -292,13 +293,122 @@ test('an explicitly disabled operations guard stops the real API before a synthe
   const wx = { cloud: { async callFunction(request) { calls.push(request); assert.equal(request.name, 'phoneLogin'); return { result: { code: 0, userInfo: { _id: 'synthetic-user', role: 'user', houses: [HOUSE], points: 0 } } }; } } };
   const api = load('miniprogram/services/api.js', { '../config/runtime': config, './demo': { conversations: [] } }, { wx });
   await api.loginWithPhone('synthetic-code'); const before = calls.length;
-  await assert.rejects(api.unlockDevice(rawRoom()), /暂时无法开门/);
+  await assert.rejects(api.unlockDevice(rawRoom()), /暂时无法开门|开门失败/);
   assert.equal(calls.length, before); assert.equal(config.allowDeviceOperations, false);
   const f = pageFixture(); await f.page.onLoad({});
   f.api.unlockDevice = lock => api.unlockDevice(lock);
   await f.page.onUnlock({ currentTarget: { dataset: { cardKey: kind(f.page.data.accessCards, 'room').key } } });
   assert.equal(f.confirmations().length, 1); await f.confirmations()[0].success({ confirm: true });
-  const failure = f.calls.modals.find(modal => modal.title === '开门未完成'); assert.ok(failure);
-  assert.match(failure.content, /联系物业/); assert.doesNotMatch(failure.content, /待配置|尚未启用|远程开门/);
+  assertFailureOnly(f);
   assert.equal(calls.length, before); assert.equal(f.page.data.pendingId, '');
+});
+
+function assertFailureOnly(f) {
+  assert.equal(f.confirmations().length, 1);
+  assert.deepEqual(f.calls.modals.slice(1), [{ title: '开门失败', showCancel: false }]);
+  assert.deepEqual(f.calls.toasts, []);
+  assert.equal(f.page.data.pendingId, '');
+  assert.equal(f.page.data.confirming, false);
+}
+
+async function openOnce(type, unlock, getStatus) {
+  const f = pageFixture({ locks: [rawGate({ platform: 'hikvision' }), rawRoom({ platform: 'ttlock' })] });
+  await f.page.onLoad({});
+  f.api.unlockDevice = async lock => { f.calls.commands.push(lock.id); return unlock(); };
+  f.api.getDoorCommandStatus = getStatus;
+  await f.page.onUnlock({ currentTarget: { dataset: { cardKey: kind(f.page.data.accessCards, type).key } } });
+  await f.confirmations()[0].success({ confirm: true });
+  assert.deepEqual(f.calls.commands, [type === 'gate' ? GATE : ROOM]);
+  return f;
+}
+
+const command = status => ({ code: 0, data: { commandId: 'synthetic-command', status,
+  physicalStateVerified: false, retryAllowed: false }, msg: 'HTTP 403', message: 'synthetic-internal-detail' });
+
+for (const type of ['gate', 'room']) {
+  for (const code of ['DEVICE_COMMAND_UNRESOLVED', 'PERMISSION_DENIED', 'EXECUTION_DISABLED',
+    'COMMAND_EXPIRED', 'DOOR_SERVICE_UNAVAILABLE', 'PLATFORM_RESULT_UNKNOWN', 'UNEXPECTED_TRANSPORT_ERROR']) {
+    test(type + ' hides the thrown error and code for ' + code, async () => {
+      assertFailureOnly(await openOnce(type, () => {
+        throw Object.assign(new Error('HTTP 403 ' + code), { code });
+      }));
+    });
+  }
+  for (const status of ['INVALID_COMMAND', 'DEVICE_REJECTED', 'EXPIRED', 'UNKNOWN_NO_RETRY',
+    'REPLAY_REJECTED', 'INVALIDATED', 'REQUEST_FAILED', 'FUTURE_UNKNOWN']) {
+    test(type + ' shows a single failure without server text for ' + status, async () => {
+      assertFailureOnly(await openOnce(type, () => command(status)));
+    });
+  }
+  test(type + ' hides missing, contradictory and message-only replies', async () => {
+    for (const response of [null, {}, { code: 0, msg: 'HTTP 403' }, { message: 'DEVICE_REJECTED' },
+      { ...command('COMMAND_ACCEPTED'), code: 403 }, { ...command('QUEUED'), code: 'EXECUTION_DISABLED' }]) {
+      assertFailureOnly(await openOnce(type, () => response));
+    }
+  });
+  test(type + ' preserves acceptance and the on-site check without showing server details', async () => {
+    const f = await openOnce(type, () => command('COMMAND_ACCEPTED'));
+    const modal = f.calls.modals.at(-1);
+    assert.equal(modal.title, '指令已接受');
+    assert.match(modal.content, /现场确认/);
+    assert.doesNotMatch(modal.content, /HTTP|403|synthetic|开门成功|开门失败/);
+  });
+}
+
+test('the gate fails closed if status checks are unavailable', async () => {
+  assertFailureOnly(await openOnce('gate', () => command('QUEUED')));
+});
+
+test('a failed status check after queueing shows only the failure label', async () => {
+  const polls = [];
+  const f = await openOnce('gate', () => command('QUEUED'), async id => {
+    polls.push(id);
+    return command('INVALID_COMMAND').data;
+  });
+  assertFailureOnly(f);
+  assert.deepEqual(polls, ['synthetic-command']);
+});
+
+test('room preparation retains an in-progress notice without showing server text', async () => {
+  const f = await openOnce('room', () => command('PREPARED'));
+  assert.equal(f.calls.modals.at(-1).title, '开门请求已提交');
+  assert.equal(f.calls.modals.at(-1).content, '正在等待设备响应。');
+});
+
+test('a failed refresh cannot add a second failure notice', async () => {
+  const f = pageFixture();
+  await f.page.onLoad({});
+  f.api.unlockDevice = async () => command('DEVICE_REJECTED');
+  f.page.load = async () => { throw new Error('HTTP 403'); };
+  await f.page.onUnlock({ currentTarget: { dataset: { cardKey: kind(f.page.data.accessCards, 'room').key } } });
+  await f.confirmations()[0].success({ confirm: true });
+  assertFailureOnly(f);
+});
+
+test('unlock history displays only safe status labels and preserves the source records', async () => {
+  const f = pageFixture();
+  const rows = ['请求已排队', '正在处理', '指令成功', '指令失败', '结果未确认', '设备拒绝', '请求已停止',
+    '开门失败', 'DEVICE_REJECTED', 'HTTP 403', null].map((status, index) => ({
+    id: String(index), name: '栖山苑大门', time: '12:00', status, success: index === 2 ? true : null,
+    msg: 'HTTP 403', code: 'DEVICE_REJECTED',
+  }));
+  const original = clone(rows);
+  f.api.listUnlockRecords = async () => rows;
+  await f.page.onLoad({});
+  assert.deepEqual(f.page.data.records.map(row => row.status),
+    ['请求已排队', '正在处理', '指令成功', ...rows.slice(3).map(() => '开门失败')]);
+  assert.deepEqual(f.page.data.records.filter(row => row.successful).map(row => row.id), ['2']);
+  assert.deepEqual(f.page.data.records.map(row => row.success), rows.map(row => row.success));
+  assert.doesNotMatch(JSON.stringify(f.page.data.records), /HTTP|403|DEVICE_REJECTED/);
+  assert.deepEqual(rows, original);
+});
+
+test('stale door taps and direct compatibility calls give the same safe failure with no command', async () => {
+  const f = pageFixture({ locks: [] }); await f.page.onLoad({});
+  await f.page.primaryUnlock();
+  await f.page.onUnlock({ currentTarget: { dataset: { cardKey:'gate' } } });
+  await f.page.requestUnlock(rawRoom());
+  assert.deepEqual(f.calls.toasts.map(t => t.title), ['开门失败','开门失败','开门失败']);
+  assert.equal(f.calls.commands.length, 0);
+  assert.equal(f.calls.modals.length, 0);
 });

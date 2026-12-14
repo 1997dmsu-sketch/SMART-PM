@@ -5,7 +5,8 @@ const { createHash } = require('node:crypto');
 const guard = globalThis.__DSH_D_NETWORK_GUARD__;
 assert.ok(guard, 'preload the independent network guard');
 const baseline = guard.assertLoadTimeClean();
-const { createMemoryStore } = require('../cloudfunctions/residentAccess/lib/store');
+// Shared synthetic store supports the door service's transactional slot retirement.
+const { createMemoryStore } = require('../cloudfunctions/doorCommand/lib/store');
 const adminFactory = require('../cloudfunctions/residentAccess').createMain;
 const deviceFactory = require('../cloudfunctions/getDevices').createMain;
 const unlockFactory = require('../cloudfunctions/unlock').createMain;
@@ -87,6 +88,10 @@ test('revocation invalidates queued gate work and creates cleanup facts, never c
     expectedHeadRevision: 1, reason: 'synthetic cancellation' }); assert.equal(revoked.code, 0, JSON.stringify(revoked));
   const claim = await f.gate({ action: 'claim', relayKey: 'relay', token: 'synthetic-relay-token-do-not-use-000000' });
   assert.equal(claim.code, 0); assert.equal(claim.data.job, null);
+  assert.deepEqual(await f.store.find('door_commands', { kind:'active' }), []);
+  assert.equal((await f.store.get('door_commands', queued.data.commandId)).status, 'INVALIDATED');
+  assert.equal((await f.store.get('unlockRecords', queued.data.commandId)).status, 'invalidated');
+  assert.equal((await f.store.find('door_commands', {kind:'request'})).length, 1);
   assert.deepEqual((await f.devices({})).data.devices, []);
   const outbox = await f.store.find('resident_access_outbox', {}); assert.equal(outbox.length, 1); assert.equal(outbox[0].status, 'PENDING_EXTERNAL');
   assert.equal(outbox[0].revokedGrantRevision, 1); assert.deepEqual(f.calls, { unit: 0, pin: 0 });

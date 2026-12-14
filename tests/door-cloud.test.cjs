@@ -316,8 +316,13 @@ test('the production CloudBase store facade traverses SDK-shaped fake point tran
   function shape(points, transaction = false) {
     return { collection(collection) {
       return { doc(documentId) { return {
-        async get() { const value = await points.get(collection, documentId); if (!value) throw Object.assign(Error('synthetic missing'), { code: 'NOT_FOUND' }); return { data: value }; },
-        async set({ data }) { assert.equal(Object.hasOwn(data, '_id'), false); if (transaction) pointWrites++; await points.put(collection, documentId, data); },
+        async get() { const value = await points.get(collection, documentId); if (!value) throw Error('document.get:fail document with _id ' + documentId + ' does not exist'); return { data: value }; },
+        async set({ data }) { assert.equal(Object.hasOwn(data, '_id'), false); if (transaction) pointWrites++; await points.put(collection, documentId, data); return { _id: documentId }; },
+        async remove() {
+          assert.equal(transaction, true); assert.equal(collection, COLLECTIONS.commands);
+          assert.equal(documentId, 'active_' + sha256(DEVICE));
+          await points.removeActive(documentId); return { stats: { removed: 1 } };
+        },
       }; },
       where(filter) {
         assert.equal(transaction, false, 'a transaction may never fall back to a base collection query');
@@ -336,6 +341,7 @@ test('the production CloudBase store facade traverses SDK-shaped fake point tran
     revision: begun.data.revision, outcome: 'COMMAND_ACCEPTED', httpStatus: 200, deviceStatusCode: 1, subStatusCode: 'ok' });
   assert.equal(reported.code, 0); assert.equal(reported.data.status, 'COMMAND_ACCEPTED'); assert.ok(pointWrites >= 10);
   assert.equal((await f.store.get(COLLECTIONS.audit, queued.data.commandId)).status, 'command_accepted');
+  assert.equal(await f.store.get(COLLECTIONS.commands, 'active_' + sha256(DEVICE)), null);
 });
 
 test('unknown numeric, permission and transport get errors never become missing documents or writes', async () => {
@@ -431,4 +437,196 @@ test('revocation, changed contract and rebind after claim invalidate before begi
 test('face plan and upload are not prerequisites for an otherwise authorized remote gate command', async () => {
   const f = fixture(); assert.equal(f.device.accessPlanFingerprint, undefined);
   const result = await f.request(); assert.equal(result.code, 0); assert.equal(result.data.status, 'QUEUED');
+});
+
+const activeKey = 'active_' + sha256(DEVICE);
+const slot = f => f.store.get(COLLECTIONS.commands, activeKey);
+const commandAt = (f, commandId) => f.store.get(COLLECTIONS.commands, commandId);
+const finalReport = (f, begun, result) => f.call('report', f.relayFields({
+  commandId: begun.job.commandId, claimId: begun.claimId, revision: begun.revision, ...result,
+}));
+
+for (const result of [
+  { outcome: 'COMMAND_ACCEPTED', httpStatus: 200, deviceStatusCode: 1, subStatusCode: 'ok' },
+  { outcome: 'DEVICE_REJECTED', httpStatus: 403, deviceStatusCode: 3, subStatusCode: 'theDeviceIsOffline' },
+  { outcome: 'DEVICE_REJECTED', httpStatus: 200, deviceStatusCode: 4, subStatusCode: 'invalidOperation' },
+  { outcome: 'INVALID_COMMAND' },
+]) test('only the owning slot is retired, preserving audit and client idempotency for ' + JSON.stringify(result), async () => {
+  const f = fixture(); const { begun, queued } = await f.execute();
+  assert.equal((await slot(f)).commandId, queued.commandId);
+  const reported = await finalReport(f, begun, result); assert.equal(reported.code, 0);
+  assert.equal(await slot(f), null);
+  const old = await commandAt(f, queued.commandId);
+  const oldAudit = await f.store.get(COLLECTIONS.audit, queued.commandId);
+  assert.deepEqual(old.receipt, result); assert.equal(oldAudit.physicalStateVerified, false);
+  assert.equal((await f.request()).data.commandId, queued.commandId);
+  assert.equal(await slot(f), null);
+  const next = await f.request('synthetic-new'); assert.equal(next.code, 0);
+  const nextSlot = await slot(f); assert.equal(nextSlot.commandId, next.data.commandId);
+  assert.deepEqual(await finalReport(f, begun, result), reported);
+  assert.deepEqual(await slot(f), nextSlot);
+  assert.deepEqual(await commandAt(f, queued.commandId), old);
+  assert.deepEqual(await f.store.get(COLLECTIONS.audit, queued.commandId), oldAudit);
+});
+
+for (const trigger of ['read','claim','replacement']) {
+  test('unsent queue expiry automatically retires its own slot via ' + trigger, async () => {
+    const f = fixture(); const first = (await f.request()).data;
+    f.state.time = first.expiresAt;
+    if (trigger === 'read') await f.call('getStatus', { commandId: first.commandId });
+    if (trigger === 'claim') assert.deepEqual((await f.claim()).data, { job: null });
+    if (trigger !== 'replacement') assert.equal(await slot(f), null);
+    const contenders = await Promise.all([f.request('synthetic-new'), f.request('synthetic-other')]);
+    assert.equal(contenders.filter(x => x.code === 0).length, 1);
+    const next = contenders.find(x => x.code === 0).data;
+    assert.equal((await slot(f)).commandId, next.commandId);
+    assert.equal((await commandAt(f, first.commandId)).status, 'EXPIRED');
+    assert.equal((await f.store.get(COLLECTIONS.audit, first.commandId)).status, 'expired');
+    assert.equal((await f.request()).data.status, 'EXPIRED');
+    assert.equal((await f.claim()).data.job.commandId, next.commandId);
+  });
+}
+
+test('revoked authorization invalidates before begin and frees only the claimed slot', async () => {
+  const f = fixture(); await f.request(); const claim = (await f.claim()).data;
+  await f.change(COLLECTIONS.users, 'synthetic-owner-doc', { disabled: true });
+  assert.notEqual((await f.begin(claim)).code, 0); assert.equal(await slot(f), null);
+  assert.equal((await commandAt(f, claim.job.commandId)).status, 'INVALIDATED');
+  assert.notEqual((await f.request('after-revocation')).code, 0);
+});
+
+test('a transaction retry cannot expire another fresh request using an older clock sample', async () => {
+  const f = fixture(); const transact = f.store.transaction.bind(f.store); let other;
+  f.store.transaction = async work => {
+    f.store.transaction = transact; f.state.time++;
+    other = (await f.request('newer')).data;
+    return transact(work);
+  };
+  await error(await f.request('earlier'), 'DEVICE_COMMAND_UNRESOLVED');
+  assert.equal((await slot(f)).commandId, other.commandId);
+  assert.equal((await commandAt(f, other.commandId)).status, 'QUEUED');
+});
+test('a delayed request cannot enqueue with an already elapsed TTL', async () => {
+  const f = fixture(); const transact = f.store.transaction.bind(f.store);
+  f.store.transaction = work => { f.state.time += f.config.ttlMs; return transact(work); };
+  await error(await f.request(), 'COMMAND_EXPIRED'); assert.equal(await slot(f), null);
+  assert.deepEqual(await f.store.find(COLLECTIONS.audit, {}), []);
+});
+test('time reversal does not evict an unexpired queue entry', async () => {
+  const f = fixture(); await f.request(); const old = await slot(f);
+  f.state.time--; assert.notEqual((await f.request('new')).code, 0);
+  assert.deepEqual(await slot(f), old); assert.equal((await commandAt(f, old.commandId)).status, 'QUEUED');
+});
+for (const patch of [{ commandId:'missing' }, { deviceId:'other' }, { kind:'command' }, { extra:1 }]) {
+  test('inconsistent active marker cannot be overwritten, claimed or begun ' + JSON.stringify(patch), async () => {
+    for (const claimed of [false,true]) {
+      const f = fixture(); await f.request(); const c = claimed && (await f.claim()).data;
+      await f.change(COLLECTIONS.commands, activeKey, patch);
+      const before = await f.store.find(COLLECTIONS.commands, {});
+      assert.notEqual((await (claimed ? f.begin(c) : f.claim())).code, 0);
+      f.state.time += f.config.ttlMs;
+      assert.notEqual((await f.request('other')).code, 0);
+      assert.deepEqual(await f.store.find(COLLECTIONS.commands, {}), before);
+    }
+  });
+}
+test('queue with contradictory execution evidence is never recycled on expiry', async () => {
+  const f = fixture(); const q = (await f.request()).data;
+  await f.change(COLLECTIONS.commands, q.commandId, { executionRevision: 3 });
+  f.state.time = q.expiresAt;
+  assert.notEqual((await f.request('another')).code, 0);
+  assert.equal((await slot(f)).commandId, q.commandId);
+  assert.equal((await commandAt(f, q.commandId)).status, 'QUEUED');
+});
+test('unconfirmed and ambiguous reports never get cleared by TTL or by another user request', async () => {
+  for (const fields of [
+    { outcome:'UNKNOWN_NO_RETRY', httpStatus:403 },
+    { outcome:'UNKNOWN_NO_RETRY' }, { outcome:'DEVICE_REJECTED', httpStatus:403 },
+    { outcome:'DEVICE_REJECTED', httpStatus:200, deviceStatusCode:1, subStatusCode:'ok' },
+    { outcome:'REPLAY_REJECTED' },
+  ]) {
+    const f = fixture(); const { begun } = await f.execute();
+    const before = await slot(f); await finalReport(f, begun, fields);
+    f.state.time += 1000000;
+    await error(await f.request('another'), 'DEVICE_COMMAND_UNRESOLVED');
+    assert.deepEqual(await slot(f), before);
+    assert.deepEqual((await f.claim()).data, { job:null });
+  }
+});
+test('expiry is not a release for executing work, but a late matching receipt retires the exact slot', async () => {
+  const f = fixture(); const { queued, begun } = await f.execute(); f.state.time = queued.expiresAt;
+  await error(await f.request('next'), 'DEVICE_COMMAND_UNRESOLVED');
+  assert.equal((await slot(f)).commandId, queued.commandId);
+  const accepted = await f.report(begun); assert.equal(accepted.code, 0);
+  assert.equal(await slot(f), null); assert.equal((await commandAt(f, queued.commandId)).lateReceipt, true);
+  assert.equal((await f.request('next')).code, 0);
+});
+test('first late receipt never deletes a different current marker', async () => {
+  const f = fixture(); const { queued, begun } = await f.execute(); f.state.time = queued.expiresAt;
+  await f.call('getStatus', { commandId:queued.commandId });
+  await f.change(COLLECTIONS.commands, activeKey, { commandId:'new-owner' });
+  const before = await slot(f);
+  assert.equal((await f.report(begun)).code, 0);
+  assert.deepEqual(await slot(f), before);
+  assert.equal((await commandAt(f, queued.commandId)).lateReceipt, true);
+});
+test('a conflicting or missing substatus cannot replace an archived response', async () => {
+  const f = fixture(); const { begun } = await f.execute();
+  const result = { outcome:'DEVICE_REJECTED', httpStatus:403, deviceStatusCode:3, subStatusCode:'theDeviceIsOffline' };
+  assert.equal((await finalReport(f, begun, result)).code, 0);
+  const { subStatusCode, ...withoutSub } = result;
+  for (const other of [withoutSub, { ...result, subStatusCode:'other' }]) {
+    await error(await finalReport(f, begun, other), 'REPORT_CONFLICT');
+  }
+  assert.equal((await commandAt(f, begun.job.commandId)).receipt.subStatusCode, subStatusCode);
+});
+test('a failed marker removal rolls back both original command and audit', async () => {
+  const f = fixture(); const { begun } = await f.execute(); const original = await slot(f);
+  const transact = f.store.transaction.bind(f.store);
+  f.store.transaction = work => transact(tx => work({ ...tx, async removeActive() { throw Error('synthetic-unconfirmed'); } }));
+  await error(await f.report(begun), 'DOOR_SERVICE_UNAVAILABLE');
+  assert.deepEqual(await slot(f), original);
+  assert.equal((await commandAt(f, begun.job.commandId)).status, 'EXECUTING');
+  assert.equal((await f.store.get(COLLECTIONS.audit, begun.job.commandId)).status, 'executing');
+});
+test('SDK release requires exactly one removed active point, and malformed reads cannot mean vacant', async () => {
+  let ack, read;
+  const db = { collection() { return { doc() { return { async get() { return read; }, async remove() { return ack; } }; } }; },
+    runTransaction(work) { return work(db); } };
+  const store = createCloudStore(db); assert.equal(store.removeActive, undefined);
+  for (read of [undefined, {}, { data:undefined }, { data:[] }, { data:null, code:'CONNECTION_ERROR' }]) {
+    await assert.rejects(store.get(COLLECTIONS.commands, activeKey));
+  }
+  for (ack of [undefined, {}, { stats:{ removed:0 } }, { stats:{ removed:2 } }, { code:'FAIL', stats:{ removed:1 } }]) {
+    await assert.rejects(store.transaction(tx => tx.removeActive(activeKey)));
+  }
+  ack = { stats:{ removed:1 } };
+  for (const key of ['synthetic-old', 'request_' + sha256(DEVICE), 'primary_pilot_' + sha256(DEVICE)]) {
+    await assert.rejects(store.transaction(tx => tx.removeActive(key)));
+  }
+});
+
+test('unexpected terminal evidence never releases a legacy slot', async () => {
+  for (const patch of [
+    { status:'INVALIDATED', revision:2, claimId:'impossible' },
+    { status:'INVALIDATED', revision:3 },
+    { status:'COMMAND_ACCEPTED', revision:4, executionRevision:3, lateReceipt:false, claimId:'claim', claimExpiresAt:105000,
+      receipt:{ outcome:'COMMAND_ACCEPTED', httpStatus:200, deviceStatusCode:1, subStatusCode:'ok', contradictory:true } },
+  ]) {
+    const f = fixture(); const q = (await f.request()).data;
+    await f.change(COLLECTIONS.commands, q.commandId, patch);
+    await error(await f.request('fresh'), 'DEVICE_COMMAND_UNRESOLVED');
+    assert.equal((await slot(f)).commandId, q.commandId);
+  }
+});
+test('an unrelated not-found error is not a free slot, and an unconfirmed set never permits removal', async () => {
+  let read; let ack;
+  const db = { collection() { return { doc() { return { async get() { throw read; }, async set() { return ack; } }; } }; },
+    runTransaction(work) { return work(db); } };
+  const store = createCloudStore(db);
+  for (read of [Object.assign(Error('collection not found'), { code:'NOT_FOUND' }), Error('collection does not exist'),
+    Error('document with _id different does not exist')]) await assert.rejects(store.get(COLLECTIONS.commands, activeKey));
+  for (ack of [undefined, { _id:'wrong' }, { _id:activeKey, code:'FAIL' }]) {
+    await assert.rejects(store.transaction(tx => tx.put(COLLECTIONS.commands, activeKey, {})));
+  }
 });

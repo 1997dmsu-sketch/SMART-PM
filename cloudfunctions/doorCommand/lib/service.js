@@ -1,5 +1,6 @@
 'use strict';
 const { randomUUID } = require('node:crypto');
+const { types } = require('node:util');
 const { fail, id, input, wxIdentity, relayIdentity, validRelay, safeDoorCode, sha256 } = require('./context');
 const { authorizeAccess } = require('./access-policy');
 const COLLECTIONS = Object.freeze({ commands: 'door_commands', relays: 'door_relays', config: 'door_command_config', devices: 'devices', users: 'users', audit: 'unlockRecords' });
@@ -7,6 +8,48 @@ const OUTCOMES = Object.freeze(['COMMAND_ACCEPTED', 'DEVICE_REJECTED', 'UNKNOWN_
 const ACTIVE = new Set(['QUEUED', 'CLAIMED', 'EXECUTING']);
 const JOB_FIELDS = Object.freeze(['commandId', 'deviceId', 'relayKey', 'doorNo', 'expectedModel', 'bindingRevision', 'action', 'expiresAt']);
 const BINDING = ['deviceId', 'relayKey', 'doorNo', 'expectedModel', 'bindingRevision'];
+const PILOT_FIELDS = ['deviceId', 'relayKey', 'doorNo', 'bindingRevision', 'userDocId', 'openid', 'appId', 'startsAt', 'endsAt'];
+function plain(value) {
+  return value && typeof value === 'object' && !Array.isArray(value) && !types.isProxy(value)
+    && Object.getPrototypeOf(value) === Object.prototype
+    && Reflect.ownKeys(value).every(key => typeof key === 'string' && Object.hasOwn(Object.getOwnPropertyDescriptor(value, key), 'value'));
+}
+function primaryPilot(value, scope, timestamp) {
+  if (!value || !Object.hasOwn(value, 'primaryPilot')) return null;
+  const descriptor = Object.getOwnPropertyDescriptor(value, 'primaryPilot');
+  if (!Object.hasOwn(descriptor, 'value')) fail('CONFIGURATION_INVALID');
+  const pilot = descriptor.value;
+  if (!plain(pilot)) fail('CONFIGURATION_INVALID');
+  // A valid distinct relay/device remains outside the narrowed trial scope,
+  // including when that other relay is observed after this window expires.
+  if (id(pilot.relayKey) && scope.relayKey !== pilot.relayKey
+    && (scope.deviceId === undefined || id(pilot.deviceId) && scope.deviceId !== pilot.deviceId)) return null;
+  if (Reflect.ownKeys(pilot).length !== PILOT_FIELDS.length || !PILOT_FIELDS.every(key => Object.hasOwn(pilot, key))
+    || !['deviceId', 'relayKey', 'userDocId', 'openid', 'appId'].every(key => id(pilot[key]))
+    || !Number.isSafeInteger(pilot.doorNo) || pilot.doorNo < 1 || pilot.doorNo > 65535 || !revision(pilot.bindingRevision)
+    || !Number.isSafeInteger(pilot.startsAt) || pilot.startsAt < 0 || !Number.isSafeInteger(pilot.endsAt)
+    || pilot.endsAt <= pilot.startsAt || pilot.endsAt - pilot.startsAt > 1800000) fail('CONFIGURATION_INVALID');
+  if (timestamp < pilot.startsAt || timestamp >= pilot.endsAt) fail('EXECUTION_DISABLED');
+  const fields = Object.fromEntries(PILOT_FIELDS.map(key => [key, pilot[key]]));
+  const pilotId = `primary_pilot_${sha256(JSON.stringify(fields))}`;
+  return Object.freeze({ ...fields, pilotId });
+}
+function pilotIdentity(command, pilot) {
+  return command.primaryPilotId === pilot.pilotId && command.deviceId === pilot.deviceId && command.relayKey === pilot.relayKey
+    && command.doorNo === pilot.doorNo && command.bindingRevision === pilot.bindingRevision
+    && command.userDocId === pilot.userDocId && command.openid === pilot.openid && command.appId === pilot.appId
+    && Number.isSafeInteger(command.createdAt) && command.createdAt >= pilot.startsAt && command.createdAt < pilot.endsAt;
+}
+const pilotCommand = (command, pilot) => pilotIdentity(command, pilot)
+  && Number.isSafeInteger(command.expiresAt) && command.expiresAt <= pilot.endsAt;
+function pilotMarker(pilot, commandId) {
+  return { kind: 'primary-pilot', pilotId: pilot.pilotId, deviceId: pilot.deviceId, relayKey: pilot.relayKey, commandId };
+}
+function exactRecord(value, expected, documentId) {
+  if (!plain(value) || Object.hasOwn(value, '_id') && value._id !== documentId) return false;
+  const keys = Reflect.ownKeys(value).filter(key => key !== '_id');
+  return keys.length === Object.keys(expected).length && keys.every(key => Object.hasOwn(expected, key) && value[key] === expected[key]);
+}
 function revision(value) { return (Number.isSafeInteger(value) && value >= 0) || id(value); }
 function binding(device) {
   if (!device || !id(device._id) || !id(device.deviceId) || device.platform !== 'hikvision' || device.type !== 'main' || device.houseId !== 'public'
@@ -56,7 +99,63 @@ function receipt(event) {
     || result.deviceStatusCode !== 1 || result.subStatusCode !== 'ok')) fail('INVALID_OUTCOME');
   return result;
 }
-function sameReceipt(left, right) { return left && ['outcome', 'httpStatus', 'deviceStatusCode'].every(key => left[key] === right[key]); }
+function sameReceipt(left, right) {
+  return plain(left) && Reflect.ownKeys(left).length === Reflect.ownKeys(right).length
+    && Object.keys(right).every(key => Object.hasOwn(left, key) && left[key] === right[key]);
+}
+const activeId = deviceId => 'active_' + sha256(deviceId);
+function ownsSlot(slot, command) {
+  return id(command.commandId) && id(command.deviceId) && command.kind === 'command'
+    && command._id === command.commandId && command.action === 'ordinary-open'
+    && exactRecord(slot, { kind: 'active', deviceId: command.deviceId, commandId: command.commandId }, activeId(command.deviceId));
+}
+function assertActivePhase(command) {
+  const queued = command.status === 'QUEUED';
+  const executing = command.status === 'EXECUTING';
+  if (command.kind !== 'command' || command.action !== 'ordinary-open' || command._id !== command.commandId
+    || !id(command.commandId) || !id(command.deviceId) || !ACTIVE.has(command.status)
+    || command.revision !== (queued ? 1 : executing ? 3 : 2)
+    || !Number.isSafeInteger(command.createdAt) || command.createdAt < 0
+    || !Number.isSafeInteger(command.updatedAt) || command.updatedAt < command.createdAt
+    || !Number.isSafeInteger(command.expiresAt) || command.expiresAt <= command.updatedAt
+    || ['receipt', 'lateReceipt', 'expiryRecorded'].some(key => Object.hasOwn(command, key))
+    || (queued ? Object.hasOwn(command, 'claimId') || Object.hasOwn(command, 'claimExpiresAt')
+      : !id(command.claimId) || !Number.isSafeInteger(command.claimExpiresAt)
+        || command.claimExpiresAt <= command.updatedAt || command.claimExpiresAt > command.expiresAt)
+    || (executing ? command.executionRevision !== command.revision : Object.hasOwn(command, 'executionRevision'))) fail('COMMAND_STATE_INVALID');
+}
+// Only a completed, internally consistent result or a command terminated
+// before begin can give up its slot. Unknown outcomes retain the interlock.
+function closed(command) {
+  if (!Number.isSafeInteger(command.createdAt) || command.createdAt < 0
+    || !Number.isSafeInteger(command.expiresAt) || command.expiresAt <= command.createdAt
+    || !Number.isSafeInteger(command.updatedAt) || command.updatedAt < command.createdAt) return false;
+  const unclaimed = !Object.hasOwn(command, 'claimId') && !Object.hasOwn(command, 'claimExpiresAt');
+  const claimed = id(command.claimId) && Number.isSafeInteger(command.claimExpiresAt)
+    && command.claimExpiresAt > command.createdAt && command.claimExpiresAt <= command.expiresAt;
+  if (command.status === 'EXPIRED' || command.status === 'INVALIDATED') {
+    return !['receipt', 'executionRevision', 'lateReceipt'].some(k => Object.hasOwn(command, k))
+      && (command.status === 'EXPIRED' ? command.expiryRecorded === true && command.revision === 2 && unclaimed
+        && command.updatedAt >= command.expiresAt
+        : !Object.hasOwn(command, 'expiryRecorded') && (command.revision === 2 && unclaimed || command.revision === 3 && claimed));
+  }
+  const r = command.receipt;
+  if (!claimed || !plain(r) || r.outcome !== command.status || command.executionRevision !== 3
+    || command.lateReceipt !== (command.updatedAt >= command.claimExpiresAt)
+    || (Object.hasOwn(command, 'expiryRecorded')
+      ? command.expiryRecorded !== true || !command.lateReceipt || command.revision !== 5
+      : command.revision !== 4)) return false;
+  if (r.outcome === 'INVALID_COMMAND') return sameReceipt(r, { outcome: 'INVALID_COMMAND' });
+  if (!sameReceipt(r, { outcome: command.status, httpStatus: r.httpStatus, deviceStatusCode: r.deviceStatusCode, subStatusCode: r.subStatusCode })) return false;
+  if (r.outcome === 'COMMAND_ACCEPTED') return Number.isSafeInteger(r.httpStatus) && r.httpStatus >= 200 && r.httpStatus < 300
+    && r.deviceStatusCode === 1 && r.subStatusCode === 'ok';
+  if (r.outcome !== 'DEVICE_REJECTED') return false;
+  if (r.httpStatus === 403) return r.deviceStatusCode === 3 && r.subStatusCode === 'theDeviceIsOffline';
+  return Number.isSafeInteger(r.httpStatus) && r.httpStatus >= 200 && r.httpStatus < 300
+    && Number.isSafeInteger(r.deviceStatusCode) && r.deviceStatusCode > 0 && r.deviceStatusCode <= 7
+    && typeof r.subStatusCode === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(r.subStatusCode) && r.subStatusCode !== 'ok'
+    && (r.deviceStatusCode !== 1 || r.subStatusCode === 'riskPassword');
+}
 
 function createDoorService({ store, now = Date.now, randomId = randomUUID } = {}) {
   if (!store || !['get', 'find', 'transaction'].every(key => typeof store[key] === 'function')) throw Error('INVALID_DOOR_STORE');
@@ -85,18 +184,51 @@ function createDoorService({ store, now = Date.now, randomId = randomUUID } = {}
       success: command.status === 'COMMAND_ACCEPTED' ? true : (ACTIVE.has(command.status) || command.status === 'UNKNOWN_NO_RETRY') ? null : false,
       physicalStateVerified: false, createdAt: command.createdAt, updatedAt: time() });
   }
-  async function save(tx, command) { await tx.put(COLLECTIONS.commands, command.commandId, command); await audit(tx, command); }
-  async function expire(tx, command, timestamp) {
+  async function requireSlot(tx, command) {
+    if (!ownsSlot(await tx.get(COLLECTIONS.commands, activeId(command.deviceId)), command)) fail('COMMAND_STATE_INVALID');
+  }
+  async function save(tx, command, replacing = false) {
+    const release = !replacing && closed(command);
+    const slotId = release && activeId(command.deviceId);
+    const slot = release && await tx.get(COLLECTIONS.commands, slotId);
+    // A valid late receipt may still update its own history. It must never
+    // remove a newer marker, a request id, or the single-use pilot marker.
+    if (slot && slot.commandId === command.commandId && !ownsSlot(slot, command)) fail('COMMAND_STATE_INVALID');
+    await tx.put(COLLECTIONS.commands, command.commandId, command);
+    await audit(tx, command);
+    if (slot && ownsSlot(slot, command)) await tx.removeActive(slotId);
+  }
+  async function expire(tx, command, timestamp, replacing = false) {
     if (!ACTIVE.has(command.status)) return command;
-    if (timestamp < command.createdAt || timestamp >= command.expiresAt || (command.status !== 'QUEUED' && timestamp >= command.claimExpiresAt)) {
+    assertActivePhase(command);
+    if (timestamp < command.updatedAt) fail('COMMAND_EXPIRED');
+    if (timestamp >= command.expiresAt || (command.status !== 'QUEUED' && timestamp >= command.claimExpiresAt)) {
       command = { ...command, status: command.status === 'QUEUED' ? 'EXPIRED' : 'UNKNOWN_NO_RETRY', revision: command.revision + 1,
         expiryRecorded: true, updatedAt: timestamp };
-      await save(tx, command);
+      await save(tx, command, replacing);
     }
     return command;
   }
-  async function verifyCurrent(tx, command, observed, event) {
-    const cfg = config(await tx.get(COLLECTIONS.config, 'main'));
+  function commandPilot(document, command, timestamp, unissued = false) {
+    const pilot = primaryPilot(document, command, timestamp);
+    if (pilot ? !(unissued ? pilotIdentity(command, pilot) : pilotCommand(command, pilot))
+      : Object.hasOwn(command, 'primaryPilotId')) fail('CONFIGURATION_CHANGED');
+    return pilot;
+  }
+  async function trialAndActive(tx, command, pilot) {
+    const trial = await tx.get(COLLECTIONS.commands, pilot.pilotId);
+    if (!exactRecord(trial, pilotMarker(pilot, command.commandId), pilot.pilotId)) fail('COMMAND_STATE_INVALID');
+    await requireSlot(tx, command);
+  }
+  async function genericClaimScope(tx, command, relayKey) {
+    const document = await tx.get(COLLECTIONS.config, 'main'); config(document);
+    if (primaryPilot(document, { relayKey, ...(command ? { deviceId: command.deviceId } : {}) }, time())
+      || command && Object.hasOwn(command, 'primaryPilotId')) fail('CONFIGURATION_CHANGED');
+  }
+  async function verifyCurrent(tx, command, observed, event, unissued = false) {
+    const document = await tx.get(COLLECTIONS.config, 'main');
+    const cfg = config(document);
+    commandPilot(document, command, time(), unissued);
     if (cfg.revision !== command.configRevision) fail('CONFIGURATION_CHANGED');
     const device = await tx.get(COLLECTIONS.devices, command.deviceDocId);
     if (!observed) fail('AUTHORIZATION_UNVERIFIED');
@@ -117,52 +249,111 @@ function createDoorService({ store, now = Date.now, randomId = randomUUID } = {}
     return cfg;
   }
   async function request(event, identity) {
-    const cfg = config(await store.get(COLLECTIONS.config, 'main'));
+    const document = await store.get(COLLECTIONS.config, 'main');
+    const cfg = config(document);
     const observed = await observe(event.deviceId, identity.openid, identity.appId);
     const target = binding(observed.device);
     const relay = await store.get(COLLECTIONS.relays, target.relayKey);
     if (!validRelay(relay, target.relayKey) || !relay.deviceIds.includes(target.deviceId)) fail('RELAY_UNAVAILABLE');
     const timestamp = time(); const commandId = newId();
+    const pilot = primaryPilot(document, target, timestamp);
+    const proposed = { kind: 'command', commandId, ...target, action: 'ordinary-open',
+      accessGrant: observed.accessGrant, expiresAt: Math.min(timestamp + cfg.ttlMs, observed.accessGrant.validTo),
+      deviceName: displayName(observed.device),
+      openid: identity.openid, appId: identity.appId, userDocId: observed.user._id, deviceDocId: observed.device._id, relayCredentialRevision: relay.credentialRevision,
+      configRevision: cfg.revision, status: 'QUEUED', revision: 1, createdAt: timestamp, updatedAt: timestamp,
+      ...(pilot ? { primaryPilotId: pilot.pilotId } : {}) };
+    if (pilot && !pilotIdentity(proposed, pilot)) fail('PERMISSION_DENIED');
     const markerId = `request_${sha256(`${identity.openid}\0${event.requestId}`)}`;
-    const slotId = `active_${sha256(target.deviceId)}`;
+    const slotId = activeId(target.deviceId);
     const answer = await store.transaction(async tx => {
+      // Snapshot and current configuration must agree even for an idempotent
+      // trial request; the current user/lease/contract are rechecked in the tx.
+      if (pilot) await verifyCurrent(tx, proposed, observed, undefined, true);
+      else {
+        const current = await tx.get(COLLECTIONS.config, 'main'); config(current);
+        if (primaryPilot(current, target, time())) fail('CONFIGURATION_CHANGED');
+      }
       const marker = await tx.get(COLLECTIONS.commands, markerId);
       if (marker) {
         if (marker.openid !== identity.openid || marker.deviceId !== event.deviceId) fail('REQUEST_ID_CONFLICT');
         const previous = await tx.get(COLLECTIONS.commands, marker.commandId);
-        if (!previous) fail('COMMAND_STATE_INVALID');
-        return safe(await expire(tx, previous, timestamp));
+        if (!previous || previous.kind !== 'command' || previous.commandId !== marker.commandId
+          || previous.deviceId !== event.deviceId) fail('COMMAND_STATE_INVALID');
+        return safe(pilot ? previous : await expire(tx, previous, time()));
       }
-      const command = { kind: 'command', commandId, ...target, action: 'ordinary-open',
-        accessGrant: observed.accessGrant, expiresAt: Math.min(timestamp + cfg.ttlMs, observed.accessGrant.validTo),
-        deviceName: displayName(observed.device),
-        openid: identity.openid, appId: identity.appId, userDocId: observed.user._id, deviceDocId: observed.device._id, relayCredentialRevision: relay.credentialRevision,
-        configRevision: cfg.revision, status: 'QUEUED', revision: 1, createdAt: timestamp, updatedAt: timestamp };
-      await verifyCurrent(tx, command, observed);
+      const command = proposed;
+      if (pilot && !pilotCommand(command, pilot)) fail('COMMAND_EXPIRED');
+      if (!pilot) await verifyCurrent(tx, command, observed);
       if (await tx.get(COLLECTIONS.commands, commandId)) fail('COMMAND_ID_COLLISION');
+      if (pilot && await tx.get(COLLECTIONS.commands, pilot.pilotId)) fail('DEVICE_COMMAND_UNRESOLVED');
       const slot = await tx.get(COLLECTIONS.commands, slotId);
       if (slot) {
+        if (pilot) fail('DEVICE_COMMAND_UNRESOLVED');
+        if (!id(slot.commandId)) fail('COMMAND_STATE_INVALID');
         let active = await tx.get(COLLECTIONS.commands, slot.commandId);
-        if (active) active = await expire(tx, active, timestamp);
-        if (active && (ACTIVE.has(active.status) || active.status === 'UNKNOWN_NO_RETRY')) return { denied: 'DEVICE_COMMAND_UNRESOLVED' };
+        if (!active || !ownsSlot(slot, active) || !sameBinding(active, target)
+          || active.deviceDocId !== command.deviceDocId) fail('COMMAND_STATE_INVALID');
+        // Use transaction time even on a retry. The previous command can be
+        // newer than this request's first, pre-transaction clock sample.
+        active = await expire(tx, active, time(), true);
+        if (!closed(active)) return { denied: 'DEVICE_COMMAND_UNRESOLVED' };
       }
+      const enqueueAt = time();
+      if (enqueueAt < timestamp || enqueueAt >= command.expiresAt) fail('COMMAND_EXPIRED');
       await save(tx, command);
       await tx.put(COLLECTIONS.commands, markerId, { kind: 'request', openid: identity.openid, deviceId: target.deviceId, commandId });
       await tx.put(COLLECTIONS.commands, slotId, { kind: 'active', deviceId: target.deviceId, commandId });
+      if (pilot) await tx.put(COLLECTIONS.commands, pilot.pilotId, pilotMarker(pilot, commandId));
       return safe(command);
     });
     if (answer.denied) fail(answer.denied);
     return answer;
   }
   async function claim(event, identity) {
-    const cfg = config(await store.get(COLLECTIONS.config, 'main'));
-    const timestamp = time();
+    const document = await store.get(COLLECTIONS.config, 'main');
+    const cfg = config(document);
+    const pilot = primaryPilot(document, { relayKey: identity.relayKey }, time());
+    if (pilot) {
+      const observed = await observe(pilot.deviceId, pilot.openid, pilot.appId);
+      if (observed.user._id !== pilot.userDocId || ['deviceId', 'relayKey', 'doorNo', 'bindingRevision']
+        .some(key => observed.device[key] !== pilot[key])) fail('PERMISSION_DENIED');
+      // No stale-command scan in this relay: old/other users' records are never
+      // expired, invalidated or claimed as a side effect of the pilot.
+      const queued = await store.find(COLLECTIONS.commands, { kind: 'command', relayKey: identity.relayKey, status: 'QUEUED' }, 2);
+      return store.transaction(async tx => {
+        const currentDocument = await tx.get(COLLECTIONS.config, 'main'); config(currentDocument);
+        const currentPilot = primaryPilot(currentDocument, { relayKey: identity.relayKey }, time());
+        if (!currentPilot || currentPilot.pilotId !== pilot.pilotId) fail('CONFIGURATION_CHANGED');
+        const trial = await tx.get(COLLECTIONS.commands, pilot.pilotId);
+        if (!trial) return { job: null };
+        if (!id(trial.commandId) || !exactRecord(trial, pilotMarker(pilot, trial.commandId), pilot.pilotId)) fail('COMMAND_STATE_INVALID');
+        const current = await tx.get(COLLECTIONS.commands, trial.commandId);
+        if (!current || current.kind !== 'command' || !pilotCommand(current, pilot)) fail('COMMAND_STATE_INVALID');
+        if (current.status !== 'QUEUED') return { job: null };
+        await trialAndActive(tx, current, pilot);
+        if (queued.length !== 1 || queued[0].commandId !== current.commandId) fail('COMMAND_STATE_INVALID');
+        if ((await expire(tx, current, time())).status === 'EXPIRED') return { job: null };
+        const cfg = await verifyCurrent(tx, current, observed, event);
+        const currentTime = time();
+        if ((await expire(tx, current, currentTime)).status === 'EXPIRED') return { job: null };
+        if (currentTime >= pilot.endsAt) fail('COMMAND_EXPIRED');
+        const next = { ...current, status: 'CLAIMED', claimId: newId(), claimExpiresAt: Math.min(current.expiresAt, currentTime + cfg.claimTtlMs),
+          revision: current.revision + 1, updatedAt: currentTime };
+        await save(tx, next);
+        return { job: jobView(next), claimId: next.claimId, revision: next.revision, claimExpiresAt: next.claimExpiresAt };
+      });
+    }
     // Timeouts are terminal/unknown. They are never changed back to QUEUED.
     for (const status of ['CLAIMED', 'EXECUTING']) {
       const stale = await store.find(COLLECTIONS.commands, { kind: 'command', relayKey: identity.relayKey, status }, 50);
       for (const candidate of stale) await store.transaction(async tx => {
         const current = await tx.get(COLLECTIONS.commands, candidate.commandId);
-        if (current) await expire(tx, current, timestamp);
+        await genericClaimScope(tx, current, identity.relayKey);
+        if (current && current.status === status && current.revision === candidate.revision) {
+          await requireSlot(tx, current);
+          await expire(tx, current, time());
+        }
       });
     }
     const candidates = await store.find(COLLECTIONS.commands, { kind: 'command', relayKey: identity.relayKey, status: 'QUEUED' }, 20);
@@ -171,14 +362,15 @@ function createDoorService({ store, now = Date.now, randomId = randomUUID } = {}
       let observed;
       try { observed = await observe(candidate.deviceId, candidate.openid, candidate.appId); } catch { observed = null; }
       const answer = await store.transaction(async tx => {
-        let currentTime = time();
         let current = await tx.get(COLLECTIONS.commands, candidate.commandId);
+        await genericClaimScope(tx, current, identity.relayKey);
         if (!current || current.status !== 'QUEUED' || current.revision !== candidate.revision) return null;
-        current = await expire(tx, current, currentTime);
+        await requireSlot(tx, current);
+        current = await expire(tx, current, time());
         if (current.status !== 'QUEUED') return null;
         try { await verifyCurrent(tx, current, observed, event); }
-        catch { await save(tx, { ...current, status: 'INVALIDATED', revision: current.revision + 1, updatedAt: timestamp }); return null; }
-        currentTime = time(); current = await expire(tx, current, currentTime);
+        catch { await save(tx, { ...current, status: 'INVALIDATED', revision: current.revision + 1, updatedAt: time() }); return null; }
+        const currentTime = time(); current = await expire(tx, current, currentTime);
         if (current.status !== 'QUEUED') return null;
         const next = { ...current, status: 'CLAIMED', claimId: newId(), claimExpiresAt: Math.min(current.expiresAt, currentTime + cfg.claimTtlMs),
           revision: current.revision + 1, updatedAt: currentTime };
@@ -202,7 +394,21 @@ function createDoorService({ store, now = Date.now, randomId = randomUUID } = {}
       let current = await tx.get(COLLECTIONS.commands, event.commandId);
       sameClaim(current, event, current && current.revision);
       if (current.status !== 'CLAIMED') fail('COMMAND_NOT_CLAIMED');
-      current = await expire(tx, current, timestamp);
+      assertActivePhase(current);
+      await requireSlot(tx, current);
+      let currentDocument;
+      try { currentDocument = await tx.get(COLLECTIONS.config, 'main'); }
+      catch (error) {
+        if (Object.hasOwn(current, 'primaryPilotId')) throw error;
+        await save(tx, { ...current, status: 'INVALIDATED', revision: current.revision + 1, updatedAt: timestamp });
+        return { denied: safeDoorCode(error) || 'AUTHORIZATION_CHANGED' };
+      }
+      const pilot = commandPilot(currentDocument, current, timestamp);
+      if (pilot) {
+        const trial = await tx.get(COLLECTIONS.commands, pilot.pilotId);
+        if (!exactRecord(trial, pilotMarker(pilot, current.commandId), pilot.pilotId)) fail('COMMAND_STATE_INVALID');
+      }
+      current = await expire(tx, current, time());
       if (current.status !== 'CLAIMED') return { denied: 'COMMAND_EXPIRED' };
       try { await verifyCurrent(tx, current, observed, event); }
       catch (error) {
@@ -219,7 +425,7 @@ function createDoorService({ store, now = Date.now, randomId = randomUUID } = {}
     return answer;
   }
   async function report(event) {
-    const incoming = receipt(event); const timestamp = time();
+    const incoming = receipt(event);
     return store.transaction(async tx => {
       const current = await tx.get(COLLECTIONS.commands, event.commandId);
       sameClaim(current, event, current && current.executionRevision);
@@ -231,6 +437,9 @@ function createDoorService({ store, now = Date.now, randomId = randomUUID } = {}
         return { ...safe(current), revision: current.revision };
       }
       if (current.status !== 'EXECUTING' && !(current.status === 'UNKNOWN_NO_RETRY' && current.expiryRecorded === true)) fail('COMMAND_NOT_EXECUTING');
+      if (current.status === 'EXECUTING') assertActivePhase(current);
+      const timestamp = time();
+      if (timestamp < current.updatedAt || current.commandId !== event.commandId || current._id !== event.commandId) fail('COMMAND_STATE_INVALID');
       const next = { ...current, status: incoming.outcome, receipt: incoming, revision: current.revision + 1, updatedAt: timestamp,
         lateReceipt: timestamp >= current.expiresAt || timestamp >= current.claimExpiresAt };
       await save(tx, next);

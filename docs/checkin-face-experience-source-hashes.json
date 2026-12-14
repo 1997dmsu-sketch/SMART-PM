@@ -1,9 +1,9 @@
 {
-  "revisionBaseCommit": "3147eae544ff6047f6ee681bcc1d269dbacd8608",
-  "revisionReason": "2026-12-14 remote-door release: explicit live opening profile, separate face/PIN mutation switches, reviewed UI fixes, committed runtime without local overrides. 2026-12-02 fixed base plus verified 30-file uncommitted resident draft; reviewed corrections and expanded source/import closure; no deployment approval. 2026-12-02 client rc.4: customer door actions, own-room/default-gate display, unavailable-service copy, exact source/test additions; no backend deployment or permission grant. 2026-12-02 rc.5: login returns only to the trusted source page, never replays an operation; door-page control/layout cleanup; old unmapped garage record never substituted for the community barrier. 2026-12-02 offline device binding planner and separate ordinary-open adapter prototype; existing cloud opening entry, face worker, client opening flag and all real bindings unchanged; existing CloudBase read AUTH_FAILED. 2026-12-02 isolated door relay offline candidate: independent cloud request/claim/begin/report/status, durable send journal, locked CLI and customer status observation; original 60-file draft retained. No cloud deployment, device connection or dispatch activation. 2026-12-08: resident eligibility, lease and device binding enforcement, physical PIN and face lifecycle; offline-only uncommitted candidate. 2026-12-14 remote-door 0.2.1: label unfinished features, block closed deep-link surfaces, recover corrupt storage and malformed appointment titles; remote-door dispatch implementation unchanged.",
+  "revisionBaseCommit": "62fe74dd1906700741027f2394b36efa0e2836f9",
+  "revisionReason": "2026-12-14 remote-door release: explicit live opening profile, separate face/PIN mutation switches, reviewed UI fixes, committed runtime without local overrides. 2026-12-02 fixed base plus verified 30-file uncommitted resident draft; reviewed corrections and expanded source/import closure; no deployment approval. 2026-12-02 client rc.4: customer door actions, own-room/default-gate display, unavailable-service copy, exact source/test additions; no backend deployment or permission grant. 2026-12-02 rc.5: login returns only to the trusted source page, never replays an operation; door-page control/layout cleanup; old unmapped garage record never substituted for the community barrier. 2026-12-02 offline device binding planner and separate ordinary-open adapter prototype; existing cloud opening entry, face worker, client opening flag and all real bindings unchanged; existing CloudBase read AUTH_FAILED. 2026-12-02 isolated door relay offline candidate: independent cloud request/claim/begin/report/status, durable send journal, locked CLI and customer status observation; original 60-file draft retained. No cloud deployment, device connection or dispatch activation. 2026-12-08: resident eligibility, lease and device binding enforcement, physical PIN and face lifecycle; offline-only uncommitted candidate. 2026-12-14 remote-door 0.2.1: label unfinished features, block closed deep-link surfaces, recover corrupt storage and malformed appointment titles; remote-door dispatch implementation unchanged. 2026-12-14 HTTP403 offline repair candidate: correlated native vendor device-offline response, strict ordinary-open receipt parsing, bounded online preflight with send guards and read-only unresolved-slot readiness module. Historical command, receipt and active slot unchanged; no live dispatch or formal release. 2026-12-14 r2 authorized exact historical active-slot reconciliation and CVM deployment preparation: append-only audited release, native CloudBase transaction adapter, readiness recognizes only exact validated release, documented backend provenance correction. Original command/receipt preserved; no old command replay; formal release paused. Operational evidence stored separately. 2026-12-14 Primary account pilot candidate. Trusted server-side single request scope, stopped read-only history checks and guarded offline regression. No production activation. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation.",
   "schema": "checkin-face-experience-source-hashes/v1",
   "baselineCommit": "67051b2bacfc68363dd2c424f5b9686d6ac787b5",
-  "branch": "release/remote-door-20261214",
+  "branch": "fix/door-http403-20261214",
   "registrationReason": "2026-11-25 experience release candidate: remove account-opening-code flow end to end (tenant UI/prepare call, cloud prepare rejection, admin code consumption replaced by verified-phone resident selection); registration no longer auto-grants legacy owner houses; phone cross-WeChat conflict fails closed; add phoneLogin/messageSend openapi permission declarations; reject HEAD on /api (Origin/CSRF bypass fix); worker adapter rejects default unlimited validity; unlock/getLockKey deny empty identity; houseAdmin bindings write housesManaged and validate rooms.",
   "baselineSha256Note": "baselineSha256 一律为 null：本清单不登记旧上游原件（旧来源校验由 docs/backend-provenance.json 承担），null 表示“无旧上游登记”，不是未检查；不虚构 originalSha256。原有 10 条条目语义保持不变（仅 sha256 按当前磁盘/契约内容复算，purpose 随实现更新）。",
   "files": [
@@ -249,15 +249,15 @@
     },
     {
       "path": "cloudfunctions/doorCommand/lib/service.js",
-      "sha256": "8d60b26981bac7aee4816d7a2dcef1158d4fbd41602117bfd3cef96998032f48",
+      "sha256": "43058906fbb7486a61368c5e215386768d54fe753529b2722b1796a690269b59",
       "baselineSha256": null,
-      "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate."
+      "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate. 2026-12-14 Primary account pilot candidate. Trusted server-side single request scope, stopped read-only history checks and guarded offline regression. No production activation. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation."
     },
     {
       "path": "cloudfunctions/doorCommand/lib/store.js",
-      "sha256": "3e82e0916e792728b91d688a065b3846e1e1d13bfde7f58563c7775f89d83d3a",
+      "sha256": "e880d214c891b040d477faec358ea5dafa935e0791e9f157ae29fe9012a0f37d",
       "baselineSha256": null,
-      "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled."
+      "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation."
     },
     {
       "path": "cloudfunctions/doorCommand/package.json",
@@ -267,9 +267,9 @@
     },
     {
       "path": "cloudfunctions/doorCommand/README.md",
-      "sha256": "c3799e4c6051a836cd0338bb3a635afe85c2b520572240e2f5fecd667a25c142",
+      "sha256": "84305e43720baef4d266d83dca927cbb5d761379654de9985fc0812c5d655f3e",
       "baselineSha256": null,
-      "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled."
+      "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled. 2026-12-14 Primary account pilot candidate. Trusted server-side single request scope, stopped read-only history checks and guarded offline regression. No production activation. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation."
     },
     {
       "path": "cloudfunctions/familyService/index.js",
@@ -969,9 +969,9 @@
     },
     {
       "path": "miniprogram/pages/unlock/index.js",
-      "purpose": "统一业务登录门、8位密码规则及独立离线回归。 2026-12-02 isolated door relay offline integration; default execution lock retained. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate.",
+      "purpose": "统一业务登录门、8位密码规则及独立离线回归。 2026-12-02 isolated door relay offline integration; default execution lock retained. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate. 2026-12-14 Primary account pilot candidate. Trusted server-side single request scope, stopped read-only history checks and guarded offline regression. No production activation. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation.",
       "baselineSha256": null,
-      "sha256": "2c5bad0c976f6292713685acd4c48839bca8042835bb2e06e4e72cf2104b478f"
+      "sha256": "0f0449cf2a03e2130b2bc3d5e4b696b3eace5df7f971900ba5f780c5d860972d"
     },
     {
       "path": "miniprogram/pages/unlock/index.wxml",
@@ -987,8 +987,8 @@
     },
     {
       "path": "miniprogram/services/api.js",
-      "sha256": "d7734d71edc240a3c1c3729a11e7d390d871d5eae715611b543483843c01f726",
-      "purpose": "小程序 API 服务：删除 prepareAccountOpening 及其导出；登录门/密码登录/栖山苑预设/设备开关不变。 2026-12-02 isolated door relay offline integration; default execution lock retained. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate.",
+      "sha256": "450845e65ee503a8691ca443ac2f4898b3c8951a3b63a7864d6edd9432d140a6",
+      "purpose": "小程序 API 服务：删除 prepareAccountOpening 及其导出；登录门/密码登录/栖山苑预设/设备开关不变。 2026-12-02 isolated door relay offline integration; default execution lock retained. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation.",
       "baselineSha256": null
     },
     {
@@ -1029,7 +1029,7 @@
     },
     {
       "path": "scripts/checkin-face-static-check.mjs",
-      "sha256": "e302a1c5559bd388d36c198e9985301957788b0ca8630074f108f2ffaef8b02f",
+      "sha256": "d1af24903cec6737f8b08111da0daf1448f698f0076fd8608db761faee8a1269",
       "purpose": "静态检查：账户登录页密码输入行白名单随 preparing 状态移除同步更新。",
       "baselineSha256": null
     },
@@ -1047,8 +1047,8 @@
     },
     {
       "path": "scripts/verify-checkin-face-sources.mjs",
-      "sha256": "5428b6f99536224e206b264e21f1659452fb953b6fdac8dca9ca9346b9f7dd0f",
-      "purpose": "C1 新文件来源清单机器校验器：路径/哈希/云目录闭合/本地导入闭包/baseline 不伪造/旧来源隔离；接入 check:checkin-face。 2026-12-02 isolated door relay offline integration; default execution lock retained. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate.",
+      "sha256": "e28e7c39a5da07b9250a1d30a2ea0ab36b891aa17b3f073471caae50a6c020f0",
+      "purpose": "C1 新文件来源清单机器校验器：路径/哈希/云目录闭合/本地导入闭包/baseline 不伪造/旧来源隔离；接入 check:checkin-face。 2026-12-02 isolated door relay offline integration; default execution lock retained. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate. 2026-12-14 Primary account pilot candidate. Trusted server-side single request scope, stopped read-only history checks and guarded offline regression. No production activation.",
       "baselineSha256": null
     },
     {
@@ -1101,7 +1101,7 @@
     },
     {
       "path": "tests/checkin-face-cloud-workflow.test.cjs",
-      "sha256": "bb9e4707006e0d336d5d1fbb2ab3bebd84bbea29fc3b9e67956b4c41e8b9d96d",
+      "sha256": "0d3926b39f7ae77bc712063b0456b53cc26f12fb0569650d16f1a4d3c50f6bfe",
       "purpose": "checkin-face 工作流测试：mock 新增 strictId 严格模式；新增 setById 载荷不含 _id 回归。",
       "baselineSha256": null
     },
@@ -1137,8 +1137,8 @@
     },
     {
       "path": "tests/customer-door-cards.test.cjs",
-      "sha256": "94247040757fa4d5adb0608ecb86a5da411eb31e2053eea077aacb4b00145b56",
-      "purpose": "Synthetic customer access-card, identity binding, permission, duplicate-ID and customer-copy regressions; independent offline network guard required.",
+      "sha256": "19ce2184b00800d877a86ace1070ad41020fd02ceeb0122f215cd2e615967a8c",
+      "purpose": "Synthetic customer access-card, identity binding, permission, duplicate-ID and customer-copy regressions; independent offline network guard required. 2026-12-14 Primary account pilot candidate. Trusted server-side single request scope, stopped read-only history checks and guarded offline regression. No production activation. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation.",
       "baselineSha256": null
     },
     {
@@ -1155,15 +1155,15 @@
     },
     {
       "path": "tests/door-client.test.cjs",
-      "sha256": "2ea79db56ca22d5206b1e8a449b6674e52da7d748d8c58eb6be74d4c22aa6c9f",
+      "sha256": "9fc19363caaa5fa96dcaeb59e7b0d3d8e9c172b7bb4a988b72ada0f319723596",
       "baselineSha256": null,
-      "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled."
+      "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation."
     },
     {
       "path": "tests/door-cloud.test.cjs",
-      "sha256": "bee99afecab4c288a2fbf04ad88bd466a6cefe388283d2752badbb01f0cad1eb",
+      "sha256": "e38246a86fbe6e2b512f56ede3780d6bc747568fd533e23b52c346c7c6d7faa1",
       "baselineSha256": null,
-      "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate."
+      "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation."
     },
     {
       "path": "tests/door-journal.test.cjs",
@@ -1173,20 +1173,20 @@
     },
     {
       "path": "tests/door-relay-integration.test.cjs",
-      "sha256": "1bca5413186176e680046c9b6b86fd5a452c576728b5605b335234c4091d22f2",
+      "sha256": "1cadbf9ae5dd9d8c9c1bc7bee9449aa90cc806695974daf06ccd41038767e7b9",
       "baselineSha256": null,
-      "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate."
+      "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate. 2026-12-14 Primary account pilot candidate. Trusted server-side single request scope, stopped read-only history checks and guarded offline regression. No production activation. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation."
     },
     {
       "path": "tests/door-worker.test.cjs",
-      "sha256": "f7d0d8794c45ccfe0834dc168a0834d8bc3e4eff5c37f22b1031614746a4e70e",
+      "sha256": "205cf68fb1dff51a49e1f4997b305a720289fb49640f194e6533c59f32072095",
       "baselineSha256": null,
       "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled."
     },
     {
       "path": "tests/family-api-integration.test.cjs",
-      "sha256": "44697e5644f92ab00ebc917a3259f3c6900a32431cfb3dd02d85d0cd5007425f",
-      "purpose": "2026-12-02 七项需求草稿及限定修复：已核对固定基础提交和原始草稿，审阅执行源、接口、测试或说明；仅离线来源登记，非部署放行。",
+      "sha256": "54ad3632ae400e9b08f0cb50068539e1ffdd4f9960779b77f92fde28e192f346",
+      "purpose": "2026-12-02 七项需求草稿及限定修复：已核对固定基础提交和原始草稿，审阅执行源、接口、测试或说明；仅离线来源登记，非部署放行。 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation.",
       "baselineSha256": null
     },
     {
@@ -1359,7 +1359,7 @@
     },
     {
       "path": "tools/door-command-worker/bin.mjs",
-      "sha256": "16e4173eb4a1709833e03a96cb184d0eccbeb86c4a9b3f84eff1c82c31358ee6",
+      "sha256": "65c04a5f6ac21162cd6e9950936bd867b15d93387c14c3d52374e5bdcd51639b",
       "baselineSha256": null,
       "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled."
     },
@@ -1401,7 +1401,7 @@
     },
     {
       "path": "tools/door-command-worker/worker-runtime.mjs",
-      "sha256": "653f984ed29102ac6e887ecf1248b919359bfc1c22bf64e64212eb025ca09d6e",
+      "sha256": "40fdbd2d514fa3d7ef3423ca4932df70509f0cf5e0eb49f98fba1783604988a0",
       "baselineSha256": null,
       "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled."
     },
@@ -1671,9 +1671,9 @@
     },
     {
       "path": "tests/resident-access-journey.test.cjs",
-      "sha256": "54120575c94fa6e612b1f3529f47515fa31f2126cd09e7e5a613b4b1e959e846",
+      "sha256": "afaeb359cf8049f7f17fd06a46a3bf8d203bcdf8ad1e0e0723caf6ab736614e4",
       "baselineSha256": null,
-      "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
+      "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation."
     },
     {
       "path": "tests/resident-access-model.test.cjs",
@@ -1824,6 +1824,120 @@
       "sha256": "b6fdb151ec91b15d4055c89568eadca05aef3ba91d42040a94dedaca04bfb3ec",
       "purpose": "Remote-door 0.2.1 offline regression for unavailable UI, zero unsupported requests and malformed local storage handling.",
       "baselineSha256": null
+    },
+    {
+      "path": "tools/door-command-worker/gateway-preflight.mjs",
+      "baselineSha256": null,
+      "purpose": "2026-12-14 HTTP403 repair: offline-tested fail-closed preflight/readiness implementation or regression; no production activation.",
+      "sha256": "389db5f97035e05bc410f9a21d41f443fdc495387e47764e5ee6214655cc1eff"
+    },
+    {
+      "path": "tools/door-readiness/readiness.mjs",
+      "baselineSha256": null,
+      "purpose": "2026-12-14 HTTP403 repair: offline-tested fail-closed preflight/readiness implementation or regression; no production activation. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation.",
+      "sha256": "0c3a182733e477e8c7cc915b7f68529f2f232d1ed4d8356279c09d14dd4a206a"
+    },
+    {
+      "path": "tools/door-readiness/README.md",
+      "baselineSha256": null,
+      "purpose": "2026-12-14 HTTP403 repair: offline-tested fail-closed preflight/readiness implementation or regression; no production activation. 2026-12-14 Primary account pilot candidate. Trusted server-side single request scope, stopped read-only history checks and guarded offline regression. No production activation. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation.",
+      "sha256": "cbbb535a76d5a3ce0c89edc3b34b35ec668344b8a85578715c8aefcab60e8065"
+    },
+    {
+      "path": "tests/door-readiness.test.cjs",
+      "baselineSha256": null,
+      "purpose": "2026-12-14 HTTP403 repair: offline-tested fail-closed preflight/readiness implementation or regression; no production activation. 2026-12-14 Primary account pilot candidate. Trusted server-side single request scope, stopped read-only history checks and guarded offline regression. No production activation. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation.",
+      "sha256": "88ee7409bc75a1fab0240b619c1a408d3664aaba762116473600968f0b2960bf"
+    },
+    {
+      "path": "admin-web/lib/hikvision-gateway-open.mjs",
+      "baselineSha256": null,
+      "purpose": "HTTP403修复涉及的官方Gateway普通开门解析实现及离线回归；本轮新增来源登记。",
+      "sha256": "982b6e66bd029ddd4bc2e742e5028886310574b000f5c77481d23f531390f20e"
+    },
+    {
+      "path": "admin-web/tests/hikvision-gateway-open.test.mjs",
+      "baselineSha256": null,
+      "purpose": "HTTP403修复涉及的官方Gateway普通开门解析实现及离线回归；本轮新增来源登记。",
+      "sha256": "445c2eb840666fb19f741178a3670742d60e76aeb4f991e210eaba603f0bf675"
+    },
+    {
+      "path": "tools/door-reconciliation/reconciliation.mjs",
+      "baselineSha256": null,
+      "purpose": "2026-12-14 r2 exact audited historical-slot maintenance, native transaction safety or documented backend-source validation; no automatic door dispatch.",
+      "sha256": "f2e2e4c539a38731f55d1116e2e03fd0f39e52ebf96411d1e931a0ce4776ddac"
+    },
+    {
+      "path": "tools/door-reconciliation/cloudbase-adapter.mjs",
+      "baselineSha256": null,
+      "purpose": "2026-12-14 r2 exact audited historical-slot maintenance, native transaction safety or documented backend-source validation; no automatic door dispatch.",
+      "sha256": "1d51baf37f8064b7cec7e3bbcf65bfdeb3109d88b25013a2c01f40acf42bf334"
+    },
+    {
+      "path": "tools/door-reconciliation/README.md",
+      "baselineSha256": null,
+      "purpose": "2026-12-14 r2 exact audited historical-slot maintenance, native transaction safety or documented backend-source validation; no automatic door dispatch.",
+      "sha256": "b1378c83454fee41b44675ebe124c1109e6928e0e0372f132275e94777792667"
+    },
+    {
+      "path": "tests/door-reconciliation.test.cjs",
+      "baselineSha256": null,
+      "purpose": "2026-12-14 r2 exact audited historical-slot maintenance, native transaction safety or documented backend-source validation; no automatic door dispatch.",
+      "sha256": "7e6579f63ccfc009d0951e795104e3ca2dde485712d4d6a5298855504adee586"
+    },
+    {
+      "path": "tests/door-reconciliation-adapter.test.cjs",
+      "baselineSha256": null,
+      "purpose": "2026-12-14 r2 exact audited historical-slot maintenance, native transaction safety or documented backend-source validation; no automatic door dispatch.",
+      "sha256": "31816a5c3a8a3310db89460e334b48c6b94b5f1add42787a8a362720c8fc14f9"
+    },
+    {
+      "path": "tests/backend-provenance.test.cjs",
+      "baselineSha256": null,
+      "purpose": "2026-12-14 r2 exact audited historical-slot maintenance, native transaction safety or documented backend-source validation; no automatic door dispatch.",
+      "sha256": "f2b4204ceeda86616a61363eef252a1dc67c661541b59e75ce6ede53ea65c873"
+    },
+    {
+      "path": "scripts/verify-import.mjs",
+      "baselineSha256": null,
+      "purpose": "2026-12-14 r2 exact audited historical-slot maintenance, native transaction safety or documented backend-source validation; no automatic door dispatch.",
+      "sha256": "a5ca1641396f1e9b4fb399c3194af7a4fe3b801539cd65d883e3d3bd88589759"
+    },
+    {
+      "path": "docs/backend-changes.json",
+      "baselineSha256": null,
+      "purpose": "2026-12-14 r2 exact audited historical-slot maintenance, native transaction safety or documented backend-source validation; no automatic door dispatch.",
+      "sha256": "57284aad90b31e99a4d02283bb7a6c2b928a46348996700734a4d78537d88de7"
+    },
+    {
+      "path": "tests/source-vendor-boundary.test.cjs",
+      "baselineSha256": null,
+      "purpose": "Installed official npm dependency directories are excluded only from owned-source scanning; own unregistered sources and sensitive logging remain blocked.",
+      "sha256": "fbd927dc23e05541156ba17e690e5a3ce9f36b5364842b4abbebc8ab15aa36fc"
+    },
+    {
+      "path": "tests/door-primary-scope.test.cjs",
+      "baselineSha256": null,
+      "purpose": "2026-12-14 Primary account pilot candidate. Trusted server-side single request scope, stopped read-only history checks and guarded offline regression. No production activation. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation.",
+      "sha256": "0f31930f190bfdf03df8759c31d83ac4b425f98bd171d229a681075ee5262f48"
+    },
+    {
+      "path": "tools/door-readiness/primary-history.mjs",
+      "baselineSha256": null,
+      "purpose": "2026-12-14 Primary account pilot candidate. Trusted server-side single request scope, stopped read-only history checks and guarded offline regression. No production activation. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation.",
+      "sha256": "306a229e476d811a39dacd5f2447e385488329f428a7b489a759f6a53cbf75d8"
+    },
+    {
+      "path": "tools/door-readiness/history-audit.md",
+      "baselineSha256": null,
+      "purpose": "2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation.",
+      "sha256": "cf287dac2b9728a57f31f86aba1dfa059246df87f8398562aebc75e775c41751"
+    },
+    {
+      "path": "tools/door-readiness/history-audit.mjs",
+      "baselineSha256": null,
+      "purpose": "2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation.",
+      "sha256": "3cf60937bd6e328c1e0d6c8a8ff645552608f3568f437df42eba1bbef37ead40"
     }
   ]
 }

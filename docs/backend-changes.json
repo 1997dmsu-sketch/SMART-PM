@@ -41,8 +41,8 @@
   },
   "cloudfunctions/getDevices/index.js": {
     "originalSha256": "20f50a1e83a383ea56705131fa00cb7fc2da5c6a021910a9a31fe4ac12e4bb20",
-    "sha256": "c6e8d895e43d2eda990ce5acc0ec3964a09cc3d3a1018fc13b7deb2195eb9972",
-    "reason": "2026-12-02 LOCK-01: existing server-side users.houses/device permission model retained; display actual uniquely bound room metadata, never invent a room or map deviceKey to deviceId. No live device validation. 2026-12-02: expose allowlisted server-owned provider DTO for direct trusted-WX doorCommand routing; no permission grant. 2026-12-08: confirmed residency/lease/device authority; TTLock-only unit provider; legacy credential/provisioning/projection bypasses disabled. Offline candidate, no device verification."
+    "sha256": "ddb367afde8f4a47bec6430caeac6baf2c45db2775f10922cdd458b4d5f5c833",
+    "reason": "2026-12-02 LOCK-01: existing server-side users.houses/device permission model retained; display actual uniquely bound room metadata, never invent a room or map deviceKey to deviceId. No live device validation. 2026-12-02: expose allowlisted server-owned provider DTO for direct trusted-WX doorCommand routing; no permission grant. 2026-12-08: confirmed residency/lease/device authority; TTLock-only unit provider; legacy credential/provisioning/projection bypasses disabled. Offline candidate, no device verification. 2026-12-14 补记既有祖先提交 f0494ede65a528e17f7da7ee765dfc1b79cdb705（2026-12-10 Asia/Shanghai）：getDevices 顶层 catch 增加错误码及消息诊断日志，原授权和返回分支保留。该提交遗漏变更登记；4c162e08da7a06aa7c307bbc0937ab12117527ff 的已登记 blob 为 c6e8d895e43d2eda990ce5acc0ec3964a09cc3d3a1018fc13b7deb2195eb9972，f0494ed 的 blob 与本轮基线 62fe74dd1906700741027f2394b36efa0e2836f9 均为现登记 ddb367afde8f4a47bec6430caeac6baf2c45db2775f10922cdd458b4d5f5c833。初次迁入提交 08d00a59d7b33af078b20a21f6e75646bec1567e 的 blob 对应 immutable originalSha256，原始来源清单保持。此次仅恢复已提交代码的来源登记，不代表重新部署或真实服务验收。"
   },
   "cloudfunctions/unlockRecords/index.js": {
     "originalSha256": "98b0acde7f7414904180bce869ebb45c402be3ade3a3f52a5c51b7582f8dc507",

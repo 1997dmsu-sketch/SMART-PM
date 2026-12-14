@@ -40,19 +40,21 @@ async function privateCall(name, data) {
   return result;
 }
 async function call(name, data = {}) {
+  const doorAction = name === 'doorCommand' || name === 'unlock';
   if (isDemo()) throw new Error('演示模式不会调用云端服务');
   if (!config.cloudEnv) throw new Error('请先配置微信云开发环境');
   if (!wx.cloud || !wx.cloud.callFunction) throw new Error('当前环境不支持微信云开发');
   let response;
   try { response = await wx.cloud.callFunction({ name, data, config: {env:config.cloudEnv} }); }
   catch (error) {
+    if (doorAction) throw new Error('开门失败');
     const code = error && (error.errCode || error.code);
     const hint = typeof code === 'number' || (typeof code === 'string' && /^-?\d+$/.test(code)) ? `，错误码 ${code}` : '';
     throw new Error(`[${name}] 服务连接失败${hint}，请检查云环境及该函数是否已部署`);
   }
   const result = response && response.result;
   if (!result || result.code !== 0) {
-    const error = new Error((result && result.msg) || '服务返回异常');
+    const error = new Error(doorAction ? '开门失败' : (result && result.msg) || '服务返回异常');
     // 保留服务端错误码，页面才能按码区分「走既有审核渠道」与「其他明确错误」，
     // 不再依赖消息文案猜状态。code 只在非零时附加，成功路径不受影响。
     if (result && typeof result.code === 'string') error.code = result.code;
@@ -320,15 +322,13 @@ async function listUnlockRecords() {
   assertSameLogin(stamp);
   if(!r.data || !Array.isArray(r.data.records))throw new Error('平台开门记录格式异常，请重试');
   return r.data.records.filter(x=>x&&x.source==='miniprogram'&&x.method==='remote').map(x=>{
-    const labels = { queued:'请求已排队', claimed:'正在处理', executing:'正在处理',
-      command_accepted:'指令成功', device_rejected:'设备拒绝', unknown_no_retry:'结果未确认',
-      result_unknown:'结果未确认', replay_rejected:'请求已停止', invalid_command:'请求已停止',
-      invalidated:'请求已停止', expired:'请求已过期', request_failed:'指令失败' };
+    const labels = { queued:'请求已排队', claimed:'正在处理', executing:'正在处理', command_accepted:'指令成功' };
     const unresolved = ['queued','claimed','executing','unknown_no_retry','result_unknown'].includes(x.status);
     const rejected = ['device_rejected','replay_rejected','invalid_command','invalidated','expired','request_failed'].includes(x.status);
     const success=unresolved?null:x.status==='command_accepted'?true:rejected?false:typeof x.success==='boolean'?x.success:null;
     return {id:x.id,name:x.doorName,time:x.time,source:x.source,method:x.method,success,
-      status:Object.hasOwn(labels,x.status)?labels[x.status]:(success===null?'结果未确认':success?'指令成功':'指令失败')};
+      // Presentation only. Unknown receipts still have success === null.
+      status:Object.hasOwn(labels,x.status)?labels[x.status]:(success === true ? '指令成功' : '开门失败')};
   });
 }
 async function listConversations() {

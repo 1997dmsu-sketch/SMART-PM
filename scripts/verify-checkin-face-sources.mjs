@@ -161,9 +161,21 @@ const ALLOWED_LOCAL = [
   'cloudfunctions/unlock/device-route.js',
   'tests/device-route.test.cjs',
   'admin-web/lib/hikvision-door-open.mjs',
+  'admin-web/lib/hikvision-gateway-open.mjs',
+  'admin-web/tests/hikvision-gateway-open.test.mjs',
   'tests/hikvision-door-open.test.cjs',
   'tools/door-command-adapter/',
   'tools/door-command-worker/',
+  'tools/door-readiness/',
+  'tools/door-reconciliation/',
+  'tests/door-reconciliation.test.cjs',
+  'tests/door-reconciliation-adapter.test.cjs',
+  'tests/backend-provenance.test.cjs',
+  'tests/source-vendor-boundary.test.cjs',
+  'scripts/verify-import.mjs',
+  'docs/backend-changes.json',
+  'tests/door-readiness.test.cjs',
+  'tests/door-primary-scope.test.cjs',
   'tests/door-cloud.test.cjs',
   'tests/door-worker.test.cjs',
   'tests/door-journal.test.cjs',
@@ -211,6 +223,9 @@ function isLegalRelativePath(value) {
   if (/[\x00-\x1f\x7f]/.test(value)) return false;
   const segments = value.split('/');
   if (segments.some((segment) => !segment || segment === '.' || segment === '..' || segment.startsWith('.'))) return false;
+  // Installed dependencies are verified through their package manifests/locks
+  // and backend dependency loading, never registered as application-owned code.
+  if (segments.some(segment => segment.toLowerCase() === 'node_modules')) return false;
   return true;
 }
 
@@ -271,6 +286,9 @@ function walkFiles(dirAbs, extensions, baseAbs = dirAbs) {
   const result = [];
   for (const entry of readdirSync(dirAbs, { withFileTypes: true })) {
     const full = join(dirAbs, entry.name);
+    // Release archives exclude installed dependencies. Skip only this exact
+    // directory name; every other directory retains the source-closure check.
+    if (entry.isDirectory() && entry.name === 'node_modules') continue;
     if (entry.isDirectory()) result.push(...walkFiles(full, extensions, baseAbs));
     else if (extensions.some((ext) => entry.name.endsWith(ext))) {
       result.push(relative(baseAbs, full).replaceAll('\\', '/'));

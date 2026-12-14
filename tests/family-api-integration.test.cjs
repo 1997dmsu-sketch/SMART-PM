@@ -282,7 +282,7 @@ test('页面被真实房屋快照变更拒绝后保留输入，主动重选才�
   assert.equal(f.state.calls.filter(request => request.data.action === 'submit').length, 1);
 });
 
-test('unlock成功保留真实云msg中的记录不完整警示，message及非字符串均安全兜底', async () => {
+test('缺少明确受理回执时统一提示开门失败，不透传服务端 msg 或 message', async () => {
   for (const response of [{ msg: '指令已提交，记录未完整保存，勿重复开门', message: '旧文案' }, { message: '合成旧接口提示' }, { msg: {}, message: [] }]) {
     const f = fixture(); await f.login(); const page = f.page('unlock');
     page.load = async () => {}; f.api.unlockDevice = async () => response;
@@ -291,8 +291,10 @@ test('unlock成功保留真实云msg中的记录不完整警示，message及非�
     await page.requestUnlock(authorizedLock);
     const confirm = f.state.modals.find(value => value.title === '确认开门'); assert.ok(confirm);
     await confirm.success({ confirm: true });
-    const receipt = f.state.modals.find(value => value.title === '开门请求已提交'); assert.ok(receipt);
-    assert.equal(receipt.content, typeof response.msg === 'string' ? response.msg : typeof response.message === 'string' ? response.message : '请确认门锁实际响应。');
+    const receipt = f.state.modals.at(-1);
+    assert.equal(receipt.title, '开门失败');
+    assert.equal(receipt.content || '', '');
+    assert.equal(receipt.showCancel, false);
   }
 });
 
@@ -306,6 +308,6 @@ test('API记录保留显式成功/失败与null未确认，未知状态无bool�
   f.state.recordData.push({ id: 'physical', source: 'device', method: 'card', success: true });
   const records = await f.api.listUnlockRecords();
   assert.equal(records.length, 5); assert.equal(records[0].success, true); assert.equal(records[0].status, '指令成功');
-  assert.equal(records[1].success, false); assert.equal(records[1].status, '指令失败');
-  for (const row of records.slice(2)) { assert.equal(row.success, null); assert.equal(row.status, '结果未确认'); }
+  assert.equal(records[1].success, false); assert.equal(records[1].status, '开门失败');
+  for (const row of records.slice(2)) { assert.equal(row.success, null); assert.equal(row.status, '开门失败'); }
 });

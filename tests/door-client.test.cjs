@@ -133,8 +133,32 @@ test('platform records keep queued/unknown separate from accepted despite bogus 
     ({ id: String(i), source: 'miniprogram', method: 'remote', status, success: true })) } }));
   const rows = await f.api.listUnlockRecords();
   assert.deepEqual(rows.map(row => row.success), [null,null,null,true,false]);
-  assert.deepEqual(rows.map(row => row.status), ['请求已排队','正在处理','结果未确认','指令成功','设备拒绝']);
+  assert.deepEqual(rows.map(row => row.status), ['请求已排队','正在处理','开门失败','指令成功','开门失败']);
 });
+
+test('every failed door record shows the uniform label while preserving unknown vs negative evidence', async () => {
+  const f = apiFixture(); await f.login();
+  const states = ['device_rejected','replay_rejected','invalid_command','invalidated','expired','request_failed','unknown_no_retry','result_unknown'];
+  f.handler(async () => ({ code: 0, data: { records: states.map(status => ({
+    status, id: status, source: 'miniprogram', method: 'remote', success: true, msg: 'SYNTHETIC_ERROR',
+  })) } }));
+  const rows = await f.api.listUnlockRecords();
+  assert.deepEqual(rows.map(r => r.status), states.map(() => '开门失败'));
+  assert.deepEqual(rows.map(r => r.success), [false,false,false,false,false,false,null,null]);
+});
+for (const platform of ['hikvision','ttlock']) {
+  test(platform + ' transport and backend errors never supply displayable codes or service text', async () => {
+    const f = apiFixture(); await f.login();
+    for (const handler of [
+      async () => { throw Object.assign(new Error('SYNTHETIC_REASON'), { errCode: -403 }); },
+      async () => ({ code:'DEVICE_COMMAND_UNRESOLVED', msg:'SYNTHETIC_REASON' }),
+    ]) {
+      f.handler(handler);
+      await assert.rejects(f.api.unlockDevice({ deviceId: ID, platform }), e => e.message === '开门失败');
+    }
+    assert.equal(f.calls.length, 2);
+  });
+}
 
 function pageFixture() {
   const state = { authenticated: true, epoch: 1 };
@@ -202,25 +226,25 @@ test('deadline finishes a hung status request without resending or rendering its
   f.setStatus(() => new Promise(resolve => { finish = resolve; }));
   const confirm = await f.begin(); const action = confirm.success({ confirm: true }); await flush();
   const poll = f.clock.start(600); await flush(); f.clock.start(12000); await action;
-  assert.equal(f.calls.modals.at(-1).title, '结果未确认'); assert.equal(f.calls.requests, 1);
+  assert.equal(f.calls.modals.at(-1).title, '开门失败'); assert.equal(f.calls.requests, 1);
   const count = f.calls.modals.length; finish({ ...queued(), status: 'COMMAND_ACCEPTED' }); await poll;
   assert.equal(f.calls.modals.length, count); assert.equal(f.calls.statuses, 1); assert.equal(f.clock.count(), 0);
 });
-for (const state of ['UNKNOWN_NO_RETRY','DEVICE_REJECTED','EXPIRED']) {
+for (const state of ['UNKNOWN_NO_RETRY','DEVICE_REJECTED','EXPIRED','REPLAY_REJECTED','INVALID_COMMAND','INVALIDATED']) {
   test(`terminal ${state} never says physically opened and never retries`, async () => {
     const f = pageFixture(); f.setStatus(async () => ({ ...queued(), status: state }));
     const confirm = await f.begin(); const action = confirm.success({ confirm: true }); await flush();
     await f.clock.start(600); await action;
     assert.equal(f.calls.requests, 1); assert.equal(f.calls.statuses, 1);
-    assert.notEqual(f.calls.modals.at(-1).title, '指令已接受');
-    assert.doesNotMatch(f.calls.modals.at(-1).content, /门已打开|开门成功/);
+    assert.equal(f.calls.modals.at(-1).title, '开门失败');
+    assert.equal(f.calls.modals.at(-1).content || '', '');
   });
 }
 test('status failure keeps the outcome unconfirmed and never creates a second command', async () => {
   const f = pageFixture(); f.setStatus(async () => { throw Error('SYNTHETIC_PRIVATE_REASON'); });
   const confirm = await f.begin(); const action = confirm.success({ confirm: true }); await flush();
   await f.clock.start(600); await action;
-  assert.equal(f.calls.requests, 1); assert.equal(f.calls.modals.at(-1).title, '结果未确认');
+  assert.equal(f.calls.requests, 1); assert.equal(f.calls.modals.at(-1).title, '开门失败');
   assert.doesNotMatch(JSON.stringify(f.calls.modals), /SYNTHETIC_PRIVATE_REASON/);
 });
 test('provider mutation while confirmation is open cancels before any command', async () => {
@@ -231,5 +255,5 @@ test('malformed status response remains bounded and unconfirmed', async () => {
   const f = pageFixture(); f.setStatus(async () => undefined);
   const confirm = await f.begin(); const action = confirm.success({ confirm: true }); await flush();
   await f.clock.start(600); await action;
-  assert.equal(f.calls.modals.at(-1).title, '结果未确认'); assert.equal(f.clock.count(), 0);
+  assert.equal(f.calls.modals.at(-1).title, '开门失败'); assert.equal(f.clock.count(), 0);
 });

@@ -24,6 +24,9 @@ function sourceFiles(relativeDir, extensions) {
   const walk = (dir) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const full = join(dir, entry.name);
+      // Installed vendor dependencies have their own manifest/lock validation;
+      // only this exact directory is outside the application-source scan.
+      if (entry.isDirectory() && entry.name === 'node_modules') continue;
       if (entry.isDirectory()) walk(full);
       else if (extensions.some((ext) => entry.name.endsWith(ext))) result.push(full);
     }

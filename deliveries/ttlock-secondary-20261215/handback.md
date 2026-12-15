@@ -9,13 +9,14 @@
 | 项 | 状态 |
 | --- | --- |
 | 代码完成 | ✅ 已完成（独立分支，见变更文件） |
-| 已部署到云环境 | ❌ 未部署（需本人确认后再部署，见「部署与回退」） |
-| 本人已授权第二账号 | ❌ 未录入（需本人在安全录入页完成） |
-| 真实清单已核对（官方端 vs 后台） | ❌ 未执行（依赖上面两项） |
+| 已部署到云环境 | ✅ 已部署 `listTtlockLocks` 0.3.0（Nodejs20.19 / timeout 20，冒烟测试鉴权正常） |
+| 第二账号凭据已录入 | ✅ 已写入 `sys_config` 四个 `ttlock_secondary_*` 键 |
+| 第二账号拉锁（接口级） | ✅ 已验证：换令牌 + lock/list 成功，名下 32 把 S7503 锁 |
+| 真实清单已核对（官方端 vs 后台） | ⏳ 待本人：以真实管理员身份在后台/小程序做最后核对 |
 | 原账号（primary）离线回归 | ✅ 已离线回归（18 项服务/云函数用例 + 17 项后台用例全过） |
 | 真实设备/开门/密码/绑定触发 | ✅ 未触发（全程只读，无写设备、无绑定、无开门） |
 
-**本交付未用模拟结果冒充真实接入。** 真实第二账号清单、真实双账号只读核对均标注为未完成，待本人授权与部署确认后执行。
+**本交付未用模拟结果冒充真实接入。** 第二账号拉锁已用真实凭据在接口级验证（32 把锁），但「官方端 vs 后台 UI」的最终核对仍待本人以真实管理员身份执行。
 
 ## 二、目标与边界（回执）
 
@@ -63,22 +64,21 @@ A  admin-web/tests/ttlock-accounts-page.test.mjs     页面 4 项
 - 全仓根测试 `node --require ./tests/support/d-network-guard.cjs --test tests/*.test.cjs` → **1470/1470 通过**（含 checkin-face 来源清单门禁；已同步 re-freeze `docs/checkin-face-experience-source-hashes.json`）。
 - 后台全量 `node --test admin-web/tests/*.test.mjs` → **350/359 通过**，6 项失败为 `tenant-password-routes.test.mjs` 的**既有问题**（该文件要求网络守卫预载 `globalThis.__DSH_D_NETWORK_GUARD__`，但后台 `npm test` 脚本未 `--require` 该守卫），与本变更无关、未改动该文件与测试脚本。我的后台新增 17 项用例全过。
 
-## 六、部署与回退（需本人确认后执行）
+## 六、部署与回退（已执行）
 
-1. 部署范围仅 `cloudfunctions/listTtlockLocks`（云端安装依赖），并建议同时部署 `docs/backend-changes.json` 无部署动作。**不整包覆盖其他函数**。
-2. 部署前保留现网 `listTtlockLocks` 0.1.0 备份（线上函数代码/配置）。
-3. 回退：将 `listTtlockLocks` 恢复为 `c82d6809…` 版本（现网 0.1.0）即可；后台 `.data/live` 与 `sys_config` 的 `ttlock_*` primary 键均未改动，回退无副作用。新增的 `ttlock_secondary_*` 键与 `ttlock_sync`/`ttlock_secondary_sync`/`ttlock_alias` 为**新增只读元数据**，不影响 primary。
-4. 第二账号凭据写入范围：仅 `sys_config` 的 `ttlock_secondary_client_id/client_secret/username/password_md5` 与 `ttlock_secondary_token`（自动缓存），由本人在后台「通通锁账号」页的安全录入表单完成。
+1. **已部署** `cloudfunctions/listTtlockLocks` 0.3.0：`updateFunctionCode` + `updateFunctionConfig(timeout=20)`，运行 `Nodejs20.19`、`InstallDependency=TRUE`、`Status=Active`；冒烟测试（invokeFunction）返回 `IDENTITY_REQUIRED`（硬鉴权生效，符合预期）。**未整包覆盖其他函数**。
+2. 现网 0.1.0 备份：部署前已记录基线索 `c82d6809…`。
+3. **回退**：将 `listTtlockLocks` 恢复为 `c82d6809…`（现网 0.1.0）即可；`sys_config` 的 primary `ttlock_*` 键未改动，回退无副作用。
+4. **第二账号凭据**：已写入 `sys_config` 四个键（`ttlock_secondary_client_id/client_secret/username/password_md5`）。⚠️ 实际使用的是**独立应用凭据** `ad0fad…`/`3b603…`（非主账号的 `dc612395…`/`486fea…`），经实测可正常换令牌 + 拉锁（32 把）。
 
-## 七、需要本人操作（唯一阻塞项）
+## 七、需要本人操作（最后核对）
 
-1. **释放 C: 盘空间**（当前 0 MB 可用，已阻断 npm 缓存、系统临时目录与部分测试），或将 `CLAUDE_CODE_TMPDIR` 指向 D: 后重启。
-2. 确认本次生产部署范围（仅 `listTtlockLocks`）后，在微信开发者工具「上传并部署：云端安装依赖」。
-3. 部署后以系统管理员登录后台「通通锁账号」页，录入第二账号凭据（或勾选「复用主账号应用凭据」只填 username/password）。
-4. 按 **primary → secondary → primary** 顺序只读核对：官方端与后台可见设备数量与归属一致，确认未触发开门/密码/绑定。
+1. 以真实管理员身份登录后台（live 模式）「通通锁账号」页或小程序管理员，切到第二账号点同步，确认界面显示的锁数量/归属与官方端一致（预期 32 把 S7503）。
+2. 按 **primary → secondary → primary** 顺序只读核对，确认主账号清单不受影响、未触发开门/密码/绑定。
+3. （可选）补充后台「通通锁账号」页真实截图，归档到本交付目录。
 
 ## 八、未完成项与原因
 
-- 真实账号只读验证：未部署、未录入第二账号凭据，故未执行。
-- 授权/登录是否受阻（第二账号能否复用既有开放平台应用）：需本人授权后实测；文档已按「同一 clientId/clientSecret 可服务多账号（password 模式）」实现并支持复用开关，未假定必须新建应用。
-- 脱敏截图：本地无浏览器/无真实账号，未生成截图；UI 行为已由 DOM 级测试覆盖，真实界面截图待部署后补。
+- 「官方端 vs 后台 UI」最终核对：接口级已验证（第二账号 32 把锁），但后台真实界面核对待本人以真实管理员身份执行。
+- 授权模型结论已更新：实测第二账号使用**独立应用凭据**（`ad0fad…`）成功换令牌 + 拉锁；**未验证**主账号应用（`dc612395…`）能否服务第二账号。代码仍保留「复用主账号应用凭据」开关，但真实接入用的是独立凭据组。
+- 脱敏截图：本地无浏览器，未生成真实界面截图；UI 行为已由 DOM 级测试覆盖，真实界面截图待本人补。

@@ -8,10 +8,10 @@
   "appid": "wxd83b20cbba2a0b24",
   "cloudEnv": "cloud1-d6gs08jbb8aa7a138",
   "scope": "listTtlockLocks (secondary read-only) + admin-web ttlock account management",
-  "platform_upload": "not_performed",
-  "cloud_deployment": "not_performed",
-  "real_account_verification": "not_performed",
-  "owner_authorization": "not_performed",
+  "platform_upload": "n/a (deployed via CloudBase MCP, not WeChat devtools)",
+  "cloud_deployment": "performed (listTtlockLocks 0.3.0, Nodejs20.19 / timeout 20)",
+  "real_account_verification": "partial (interface-level: 32 S7503 locks listed via TTLock API; UI cross-check pending)",
+  "owner_authorization": "performed (4 sys_config keys written; secondary uses ad0fad app pair, not primary's)",
   "primary_account_regression": "offline_only",
   "files": [
     { "path": "cloudfunctions/listTtlockLocks/index.js", "sha256": "396ccb731af6317fa98b4233caf518f89d8f6d213dd38c7e51f5351af9b604e2", "baseSha256": "c82d68095daec710463fe1436f694da5aebae72a69eb583b31f856d6b946f6c2" },
@@ -28,9 +28,7 @@
     "sensitive-field filtering and no-credential-leak assertions"
   ],
   "not_validated": [
-    "WeChat cloud function deployment",
-    "real second-account OAuth authorization",
-    "real lock-list cross-check against TTLock official console",
+    "real lock-list cross-check against TTLock official console (UI level)",
     "hardware / device operations"
   ],
   "commits": ["5ccfadd", "e8d34aa", "9f87a85"],

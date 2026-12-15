@@ -1,6 +1,7 @@
 # 第二通通锁账号只读接入 —— 交付报告（handback）
 
-日期：2026-12-15（Asia/Shanghai）。分支 `feat/ttlock-secondary-20261215`，代码提交 `5ccfadd`。
+日期：2026-12-15（Asia/Shanghai）。分支 `feat/ttlock-secondary-20261215`。
+提交：代码 `5ccfadd`、文档 `e8d34aa`、来源清单 re-freeze `9f87a85`。
 仓库基线：`012661c`（= production 与 launch 的 merge-base，即现网 `release/primary-production-20261214` 基线）。
 
 ## 一、完成状态（如实标注）
@@ -59,7 +60,8 @@ A  admin-web/tests/ttlock-accounts-page.test.mjs     页面 4 项
 
 - `node --test tests/ttlock-secondary-account.test.cjs` → **18/18 通过**（服务 + 云函数：primary 兼容、两账号隔离、无权拒绝、空清单、2500 把跨 3 页、partial、过期令牌仅重取一次、并发单飞、失败不串号、敏感过滤、重复提示、同步回写、鉴权修复）。
 - `node --test admin-web/tests/ttlock-accounts.test.mjs ttlock-routes.test.mjs ttlock-accounts-page.test.mjs` → **17/17 通过**（门面 9 + 路由 4 + 页面 4：MD5 落库不回显、复用应用凭据、换凭据失效旧 token、非管理员 403、CSRF、切换竞态、密码先清空再等待）。
-- 全仓 `npm test`：**1465/1470 通过**，5 项失败均为 `checkin-face-qa-gates.test.cjs` 的 C1 用例，失败原因是本机 **C: 盘已满（ENOSPC，0 MB 可用）** 导致其复制整树到系统临时目录失败，与本变更无关（环境性）。
+- 全仓根测试 `node --require ./tests/support/d-network-guard.cjs --test tests/*.test.cjs` → **1470/1470 通过**（含 checkin-face 来源清单门禁；已同步 re-freeze `docs/checkin-face-experience-source-hashes.json`）。
+- 后台全量 `node --test admin-web/tests/*.test.mjs` → **350/359 通过**，6 项失败为 `tenant-password-routes.test.mjs` 的**既有问题**（该文件要求网络守卫预载 `globalThis.__DSH_D_NETWORK_GUARD__`，但后台 `npm test` 脚本未 `--require` 该守卫），与本变更无关、未改动该文件与测试脚本。我的后台新增 17 项用例全过。
 
 ## 六、部署与回退（需本人确认后执行）
 

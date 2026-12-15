@@ -33,5 +33,6 @@
     "real lock-list cross-check against TTLock official console",
     "hardware / device operations"
   ],
-  "environmental_note": "Full npm test ran 1470 tests: 1465 pass, 5 fail in checkin-face-qa-gates.test.cjs due to C: drive ENOSPC (0 MB free), unrelated to this change."
+  "commits": ["5ccfadd", "e8d34aa", "9f87a85"],
+  "environmental_note": "Root suite 1470/1470 pass (checkin-face source manifest re-frozen in 9f87a85). Admin suite 350/359: 6 pre-existing failures in tenant-password-routes.test.mjs (requires network-guard preload absent from admin npm test script); unrelated to this change."
 }

@@ -83,5 +83,10 @@
     "originalSha256": "69536fdd8334f7c0b4cdba987e40bafc5c9550711d7bce9aab02ba6e431fb5e9",
     "sha256": "da8fcf6b7820744f729c6570af5277a79f84b6661d651bf255d3c08314dd671b",
     "reason": "2026-12-08: confirmed residency/lease/device authority; TTLock-only unit provider; legacy credential/provisioning/projection bypasses disabled. Offline candidate, no device verification."
+  },
+  "cloudfunctions/listTtlockLocks/index.js": {
+    "originalSha256": "c82d68095daec710463fe1436f694da5aebae72a69eb583b31f856d6b946f6c2",
+    "sha256": "396ccb731af6317fa98b4233caf518f89d8f6d213dd38c7e51f5351af9b604e2",
+    "reason": "2026-12-15 第二通通锁账号只读接入：primary/secondary 双账号独立配置与令牌缓存，完整分页（pageSize=1000、防御上限200页），锁 DTO 脱敏（lockId 统一为字符串），明确区分未配置/未授权/空清单/部分成功/失败；缺失微信身份一律拒绝，不再把无身份当作受信操作者。新增 lib/service 纯服务供 admin-web 复用。Offline candidate，未部署、未真实账号验证。"
   }
 }

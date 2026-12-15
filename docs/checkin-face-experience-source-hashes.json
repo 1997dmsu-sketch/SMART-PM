@@ -1,6 +1,6 @@
 {
-  "revisionBaseCommit": "03b4c796aa626ebad161c4b350b0fb2c2e65619d",
-  "revisionReason": "2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only.",
+  "revisionBaseCommit": "5ccfadde4964754c5962055ca60109d1635a3c2f",
+  "revisionReason": "2026-12-15 第二通通锁账号只读接入：listTtlockLocks 升级 0.3.0（primary/secondary 双账号、完整分页、硬鉴权），admin-web 新增 /api/ttlock/* 多账号管理页与安全录入。Offline candidate only。",
   "schema": "checkin-face-experience-source-hashes/v1",
   "baselineCommit": "67051b2bacfc68363dd2c424f5b9686d6ac787b5",
   "branch": "release/primary-production-20261214",
@@ -51,9 +51,9 @@
     },
     {
       "path": "admin-web/public/index.html",
-      "purpose": "2026-11-25账号密码与栖山苑隔离测试基准的实现、页面、部署契约或可执行离线验证。",
+      "purpose": "2026-11-25账号密码与栖山苑隔离测试基准的实现、页面、部署契约或可执行离线验证。 2026-12-15 第二通通锁账号只读接入：新增 /api/ttlock/* 路由与工厂注入、页脚入口、listTtlockLocks 来源登记（secondary 双账号只读，未部署、未真实账号验证）。",
       "baselineSha256": null,
-      "sha256": "0f3f2d8a7c1382fbdf3aaa61d8618f3685d19dfc857447c0c64549ffbc6ef4b4"
+      "sha256": "448d4c59157e92ae3db082b362aa3ec0454be33321d80e88f730743b0ac91041"
     },
     {
       "path": "admin-web/public/qishanyuan-test.html",
@@ -87,8 +87,8 @@
     },
     {
       "path": "admin-web/server.mjs",
-      "sha256": "b110917ca88d347036a7f2a27c96148a67e818fe0f01d9c11b16e580fa78dd16",
-      "purpose": "管理后台服务：/api/* 对 HEAD 一律 405（封堵 /api/accounts 非GET保存分支的 Origin/CSRF 绕过）；新增 GET /api/tenant-password-accounts/residents 路由；公开错误码增加 USER_NOT_VERIFIED/IDENTITY_UNVERIFIED。",
+      "sha256": "3e80eba1fe17aa6c8a095978ba358ae18428bc7365a164b6f1faf5bd7217290d",
+      "purpose": "管理后台服务：/api/* 对 HEAD 一律 405（封堵 /api/accounts 非GET保存分支的 Origin/CSRF 绕过）；新增 GET /api/tenant-password-accounts/residents 路由；公开错误码增加 USER_NOT_VERIFIED/IDENTITY_UNVERIFIED。 2026-12-15 第二通通锁账号只读接入：新增 /api/ttlock/* 路由与工厂注入、页脚入口、listTtlockLocks 来源登记（secondary 双账号只读，未部署、未真实账号验证）。",
       "baselineSha256": null
     },
     {
@@ -1906,8 +1906,8 @@
     {
       "path": "docs/backend-changes.json",
       "baselineSha256": null,
-      "purpose": "2026-12-14 r2 exact audited historical-slot maintenance, native transaction safety or documented backend-source validation; no automatic door dispatch.",
-      "sha256": "57284aad90b31e99a4d02283bb7a6c2b928a46348996700734a4d78537d88de7"
+      "purpose": "2026-12-14 r2 exact audited historical-slot maintenance, native transaction safety or documented backend-source validation; no automatic door dispatch. 2026-12-15 第二通通锁账号只读接入：新增 /api/ttlock/* 路由与工厂注入、页脚入口、listTtlockLocks 来源登记（secondary 双账号只读，未部署、未真实账号验证）。",
+      "sha256": "eef6a1d9efbde6fa2e5a3de6e8b939acf77bb1c03af0aaae62f329e156d16abb"
     },
     {
       "path": "tests/source-vendor-boundary.test.cjs",

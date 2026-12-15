@@ -1155,6 +1155,7 @@ test('云函数路径无 console.log 请求体、无 unlimited 兜底', () => {
   const walk = (dir) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
+      if (entry.isDirectory() && entry.name === 'node_modules') continue;
       if (entry.isDirectory()) walk(full);
       else if (/\.(js|json)$/.test(entry.name)) files.push(full);
     }

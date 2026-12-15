@@ -107,11 +107,9 @@ Page({
     wx.navigateTo({ url: `/pages/chat/index?id=${encodeURIComponent(id)}` });
   },
   async openCategory(event) {
-    if (!await this.requirePrivate('查看通知分类') || !this.canUsePrivate()) return;
-    wx.showModal({ title: event.currentTarget.dataset.title, content: '该分类的独立通知接口尚未接入。下方会话列表可查看物业消息。', showCancel: false, confirmColor: '#ff2450' });
+    wx.showModal({ title: event.currentTarget.dataset.title, content: '通知分类未开发。物业消息可在下方会话列表查看。', showCancel: false, confirmColor: '#ff2450' });
   },
   async selectCommunity() {
-    if (!await this.requirePrivate('查看关联物业') || !this.canUsePrivate()) return;
-    wx.showModal({ title: '当前物业', content: this.data.demo ? '当前展示设计演示社区，未绑定真实物业。' : '当前为账号关联的物业，暂不支持切换。', showCancel: false, confirmColor: '#ff2450' });
+    wx.showModal({ title: '切换物业', content: '未开发', showCancel: false, confirmColor: '#ff2450' });
   },
 });

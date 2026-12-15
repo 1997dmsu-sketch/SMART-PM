@@ -1,10 +1,10 @@
 <view class="rental-page">
   <view class="rental-nav {{scrolled || !house ? 'solid' : ''}}" style="padding-top:{{statusBarHeight}}px;">
-    <view class="nav-row">
-      <button class="nav-icon back" bindtap="goBack" aria-label="返回">‹</button>
-      <text wx:if="{{scrolled}}" class="nav-title">{{house.title}}</text>
-      <view class="nav-actions">
-        <button class="nav-icon" bindtap="consult" aria-label="消息"><image src="/assets/rental-chat.png" /></button>
+    <view class="nav-row" style="height:{{navRowHeight}}px;padding-right:{{navSideWidth}}px;">
+      <button class="nav-icon" bindtap="goBack" aria-label="返回"><view class="back-chevron" aria-hidden="true"></view></button>
+      <text wx:if="{{scrolled && house}}" class="nav-title">{{house.title}}</text>
+      <view wx:if="{{house}}" class="nav-actions">
+        <button class="nav-icon" bindtap="consult" aria-label="在线咨询"><image src="/assets/rental-chat.png" /></button>
         <button class="nav-icon share" open-type="share" aria-label="分享房源">↗</button>
       </view>
     </view>
@@ -75,8 +75,11 @@
           </view>
         </view>
         <text class="facility-note">灰色设施表示暂未确认配备</text>
-        <view class="questions">
-          <button wx:for="{{questions}}" wx:key="*this" bindtap="consult"><text class="question-icon">☏</text>{{item}}</button>
+        <view class="questions" aria-label="常见问题">
+          <button wx:for="{{questions}}" wx:key="*this" class="question" bindtap="consult">
+            <text class="question-icon" aria-hidden="true">☏</text>
+            <text class="question-text">{{item}}</text>
+          </button>
         </view>
       </view>
 

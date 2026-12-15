@@ -18,10 +18,15 @@ Page({
     appointment: null, pin: '', pinVisible: false, pinValidText: '', pinStatusText: '',
     myAppointments: [],
   },
-  onLoad(options) {
+  onLoad(options = {}) {
+    options = options || {};
+    let title = '预约看房';
+    if (typeof options.title === 'string' && options.title) {
+      try { title = decodeURIComponent(options.title); } catch (_) {}
+    }
     this.houseId = options.houseId || '';
     this.setData({ houseId: this.houseId,
-      title: options.title ? decodeURIComponent(options.title) : '预约看房',
+      title,
       ...getNavigationLayout() });
     this.load();
   },

@@ -86,6 +86,7 @@ export async function runDoorWorkerOnce(options = {}) {
         commandId: job.commandId, journalStatus, reportStatus: 'ACKNOWLEDGED', recovery,
         ...(result.httpStatus !== undefined ? { httpStatus: result.httpStatus } : {}),
         ...(result.deviceStatusCode !== undefined ? { deviceStatusCode: result.deviceStatusCode } : {}),
+        ...(result.subStatusCode !== undefined ? { subStatusCode: result.subStatusCode } : {}),
         ...(result.cleanupStatus ? { cleanupStatus: result.cleanupStatus } : {}),
       });
     };
@@ -129,7 +130,7 @@ export async function runDoorWorkerOnce(options = {}) {
       const validStart = () => { const value = currentTime(now); return !dispatchStopped && value !== null && value < job.expiresAt && value < claim.claimExpiresAt; };
       if (!validStart()) return { outcome: 'INVALID_COMMAND', physicalStateVerified: false, retryAllowed: false };
       try {
-        const created = await bounded(() => factory(job), timeoutMs);
+        const created = await bounded(() => factory(job, { canSend: validStart }), timeoutMs);
         const execute = own(created, 'execute');
         if (typeof execute !== 'function') return unknown();
         if (!validStart()) return { outcome: 'INVALID_COMMAND', physicalStateVerified: false, retryAllowed: false };

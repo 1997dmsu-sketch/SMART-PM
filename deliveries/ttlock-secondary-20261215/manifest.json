@@ -1,0 +1,36 @@
+{
+  "name": "smart-pm-ttlock-secondary-20261215",
+  "version": "listTtlockLocks 0.3.0 · admin-web 0.2.0-beta.7 + ttlock-accounts",
+  "branch": "feat/ttlock-secondary-20261215",
+  "commit": "5ccfadd",
+  "base": "012661c",
+  "mode": "live",
+  "appid": "wxd83b20cbba2a0b24",
+  "cloudEnv": "cloud1-d6gs08jbb8aa7a138",
+  "scope": "listTtlockLocks (secondary read-only) + admin-web ttlock account management",
+  "platform_upload": "n/a (deployed via CloudBase MCP, not WeChat devtools)",
+  "cloud_deployment": "performed (listTtlockLocks 0.3.0, Nodejs20.19 / timeout 20)",
+  "real_account_verification": "partial (interface-level: 32 S7503 locks listed via TTLock API; UI cross-check pending)",
+  "owner_authorization": "performed (4 sys_config keys written; secondary uses ad0fad app pair, not primary's)",
+  "primary_account_regression": "offline_only",
+  "files": [
+    { "path": "cloudfunctions/listTtlockLocks/index.js", "sha256": "396ccb731af6317fa98b4233caf518f89d8f6d213dd38c7e51f5351af9b604e2", "baseSha256": "c82d68095daec710463fe1436f694da5aebae72a69eb583b31f856d6b946f6c2" },
+    { "path": "cloudfunctions/listTtlockLocks/lib/service.js", "sha256": "09a4330a36caf98a9d1b874fe97cac72a862665c9abd332a387ae18f527a5121" },
+    { "path": "cloudfunctions/listTtlockLocks/package.json", "sha256": "2e06dd8b89ff129c386047ab12d8068c076df86c0da3062098a7843b95571f34" },
+    { "path": "admin-web/lib/ttlock-accounts.mjs", "sha256": "a1c50e0ef5f2786a8f1b687340ac6ad179ff62613db9c631c790855b0a781ccd" },
+    { "path": "admin-web/public/ttlock-accounts.js", "sha256": "5625271ecc5b67e760095ffdd08bc8aa9c543656206ef579bb830d7705b744a2" },
+    { "path": "admin-web/public/ttlock-accounts.html", "sha256": "2c9a4af92b789081b85b94dbd7b2e865ad604d6617591a12a8a267b385904d13" }
+  ],
+  "validated": [
+    "listTtlockLocks service + cloud-function offline regression (18)",
+    "admin-web ttlock facade + routes + page offline regression (17)",
+    "primary account path compatibility (offline)",
+    "sensitive-field filtering and no-credential-leak assertions"
+  ],
+  "not_validated": [
+    "real lock-list cross-check against TTLock official console (UI level)",
+    "hardware / device operations"
+  ],
+  "commits": ["5ccfadd", "e8d34aa", "9f87a85"],
+  "environmental_note": "Root suite 1470/1470 pass (checkin-face source manifest re-frozen in 9f87a85). Admin suite 350/359: 6 pre-existing failures in tenant-password-routes.test.mjs (requires network-guard preload absent from admin npm test script); unrelated to this change."
+}

@@ -2,9 +2,11 @@ const api = require('../../services/api');
 const { hasLogin, requireLogin, canActNow } = require('../../utils/require-login');
 const { getNavigationLayout } = require('../../utils/layout');
 const { community, openCommunityMap } = require('../../utils/community-map');
+const { toCommunityPost } = require('../../utils/community-post');
 const FOLLOW_KEY = 'smart-pm-followed-posts';
-function imageOf(item) {
-  return item.cover || item.image || item.coverImage || (item.images && item.images[0]) || '';
+function readFollowedPosts() {
+  const stored = wx.getStorageSync(FOLLOW_KEY);
+  return Array.isArray(stored) ? stored : [];
 }
 Page({
   data: {
@@ -51,17 +53,8 @@ Page({
       if (!isCurrent()) return;
       const list = Array.isArray(result) ? result : (result.data || []);
       this.posts = list.map((item, index) => ({
-        id: String(item._id || item.id || `post-${index}`),
-        title: item.title || item.name || '社区生活分享',
-        cover: imageOf(item),
-        author: typeof item.author === 'string' ? item.author : ((item.author && item.author.name) || '社区小管家'),
-        avatar: item.avatar || (item.author && item.author.avatar) || '/assets/home-avatar.png',
-        likes: Number(item.likes || item.likeCount || 0),
-        tags: Array.isArray(item.tags) ? item.tags.slice(0, 3) : [],
-        description: item.description || item.content || item.summary || '',
+        ...toCommunityPost(item, index),
         imageHeight: index % 4 === 1 ? 478 : 398,
-        houseId: item.houseId || '',
-        vrUrl: typeof item.vrUrl === 'string' && /^https:\/\//.test(item.vrUrl) ? item.vrUrl : '',
       }));
       await this.applyFilter();
     } catch (err) {
@@ -76,7 +69,11 @@ Page({
     if (this._unloaded || revision !== this._filterRevision) return;
     // Public browsing stays open without a modal; signed-out visitors do not
     // read or display the previous user's personalized follow cache.
-    const followed = authenticated ? (wx.getStorageSync(FOLLOW_KEY) || []) : [];
+    let followed = [];
+    if (authenticated) {
+      try { followed = readFollowedPosts(); }
+      catch (_) { wx.showToast({ title: '关注记录读取失败，请稍后重试', icon: 'none' }); }
+    }
     const keyword = this.data.keyword.trim().toLowerCase();
     const posts = (this.posts || []).map(item => ({ ...item, followed: followed.includes(item.id), displayLikes: item.likes + (followed.includes(item.id) ? 1 : 0) }))
       .filter(item => this.data.activeTab !== 'follow' || item.followed)
@@ -95,25 +92,24 @@ Page({
   async toggleFollow(event) {
     if (!(await requireLogin(api, '关注内容')) || !canActNow(api)) return;
     const id = event.currentTarget.dataset.id;
-    const followed = wx.getStorageSync(FOLLOW_KEY) || [];
-    wx.setStorageSync(FOLLOW_KEY, followed.includes(id) ? followed.filter(item => item !== id) : [...followed, id]);
+    try {
+      const followed = readFollowedPosts();
+      wx.setStorageSync(FOLLOW_KEY, followed.includes(id) ? followed.filter(item => item !== id) : [...followed, id]);
+    } catch (_) {
+      wx.showToast({ title: '关注记录保存失败，请稍后重试', icon: 'none' });
+      return;
+    }
     return this.applyFilter();
   },
   openPost(event) {
     const post = (this.posts || []).find(item => item.id === event.currentTarget.dataset.id);
     if (!post) return;
     if (post.houseId) { wx.navigateTo({ url: `/pages/rental/index?id=${encodeURIComponent(post.houseId)}` }); return; }
-    this.setData({ selectedPost: post });
-  },
-  openVR() {
-    const post = this.data.selectedPost;
-    if (post && post.vrUrl) wx.navigateTo({url:`/pages/vr/index?id=${encodeURIComponent(post.id)}`});
-  },
-  closePost() { this.setData({ selectedPost: null }); },
-  stopTap() {},
-  previewPostImage() {
-    const post = this.data.selectedPost;
-    if (post && post.cover) wx.previewImage({ current: post.cover, urls: [post.cover] });
+    wx.navigateTo({
+      url: `/pages/post-detail/index?id=${encodeURIComponent(post.id)}`,
+      success({ eventChannel }) { eventChannel?.emit('post', post); },
+      fail() { wx.showToast({ title: '文章暂时无法打开', icon: 'none' }); },
+    });
   },
   showCommunity() { openCommunityMap(wx); },
 });

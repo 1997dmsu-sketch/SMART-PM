@@ -7,3 +7,5 @@ page{background:#f7f7f7;color:#202124;font-family:-apple-system,BlinkMacSystemFo
 .status-pill.fail{background:#fff0f0;color:#b42318}
 .status-pill.review{background:#fff7e6;color:#a16207}
 .pending-config{display:block;box-sizing:border-box;font-size:24rpx;line-height:1.7;color:#a16207;background:#fff9e8;border-radius:16rpx;padding:16rpx 18rpx;margin-top:12rpx}
+
+.feature-unavailable{display:flex;flex-direction:column;gap:18rpx;margin:28rpx 24rpx;padding:36rpx 28rpx;border-radius:24rpx;background:#fff}.feature-unavailable .title{font-size:32rpx;font-weight:600;color:#333}.feature-unavailable .hint{font-size:28rpx;line-height:1.7;color:#777}

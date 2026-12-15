@@ -21,6 +21,8 @@ import { HikvisionClient } from './hikvision-client.mjs';
 // implies physical release.
 
 const CLOSE_TIMEOUT_MS = 50;
+const confirmedOfflineRejections = new WeakSet();
+const responseStatusFields = new Set(['requestURL', 'statusCode', 'statusString', 'subStatusCode', 'errorCode', 'errorMsg', 'rebootRequired']);
 
 function configurationError() {
   const error = new Error('Invalid Hikvision gateway ordinary-open configuration.');
@@ -118,17 +120,23 @@ export function createGatewayOpenProvider({ client, buildRequest, parseAcceptanc
           } else {
             const response = await Reflect.apply(requestMethod, client, [request]);
             const httpStatus = Number.isInteger(response?.status) && response.status >= 100 && response.status <= 599 ? response.status : null;
-            // Gateway acceptance is only meaningful on a transport success (HTTP 2xx).
-            // A non-2xx response is transport-level: acceptance stays unknown.
-            const raw = (httpStatus !== null && httpStatus >= 200 && httpStatus < 300)
+            const transportOk = httpStatus !== null && httpStatus >= 200 && httpStatus < 300;
+            // Only the official parser can establish the observed HTTP 403
+            // offline rejection. Injected parsers retain their 2xx-only contract.
+            const raw = (transportOk || parseAcceptance === parseGatewayOrdinaryAcceptance)
               ? parseAcceptance(response) : null;
             // Accept a boolean/null (generic) or a rich {accepted,statusCode,subStatusCode} (official).
             const parsed = (typeof raw === 'boolean' || raw === null || raw === undefined)
               ? { accepted: raw, statusCode: null, subStatusCode: null } : raw;
             const accepted = parsed?.accepted === true || parsed?.accepted === false ? parsed.accepted : null;
-            const statusCode = Number.isInteger(parsed?.statusCode) ? parsed.statusCode : null;
-            const subStatusCode = typeof parsed?.subStatusCode === 'string' ? parsed.subStatusCode : null;
-            result = outcome(httpStatus, accepted, statusCode, subStatusCode);
+            const statusCode = Number.isInteger(parsed?.statusCode)
+              && (transportOk || Number.isSafeInteger(parsed.statusCode) && parsed.statusCode >= 0 && parsed.statusCode <= 9999) ? parsed.statusCode : null;
+            const subStatusCode = typeof parsed?.subStatusCode === 'string'
+              && (transportOk || /^[A-Za-z0-9_-]{1,128}$/.test(parsed.subStatusCode)) ? parsed.subStatusCode : null;
+            result = outcome(httpStatus, transportOk ? accepted : null, statusCode, subStatusCode);
+            if (httpStatus === 403 && parseAcceptance === parseGatewayOrdinaryAcceptance && confirmedOfflineRejections.has(parsed)) {
+              result = { ...result, outcome: 'REJECTED', reason: 'GATEWAY_REJECTED', gatewayAccepted: false };
+            }
           }
         }
       } catch {
@@ -190,14 +198,55 @@ export function parseGatewayOrdinaryAcceptance(response) {
   const none = { accepted: null, statusCode: null, subStatusCode: null };
   try {
     if (!response || !Buffer.isBuffer(response.body) || response.body.length === 0 || response.body.length > 65536) return none;
-    const body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(response.body));
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(response.body);
+    const body = JSON.parse(text);
     if (!body || typeof body !== 'object' || Array.isArray(body)) return none;
+    // ResponseStatus is a flat schema. A member count mismatch rejects duplicate
+    // names, including escaped spellings that JSON.parse would otherwise merge.
+    const fields = Object.keys(body);
+    if (fields.some(key => !responseStatusFields.has(key))
+      || text.match(/"(?:[^"\\]|\\.)*"\s*:/g)?.length !== fields.length) return none;
     const statusCode = body.statusCode;
     const subStatusCode = typeof body.subStatusCode === 'string' ? body.subStatusCode : null;
-    if (!Number.isInteger(statusCode)) return none;
-    if (statusCode === 1 && subStatusCode === 'ok') return { accepted: true, statusCode, subStatusCode };
-    if (statusCode === 1 && subStatusCode === 'riskPassword') return { accepted: false, statusCode, subStatusCode };
-    if (statusCode !== 1) return { accepted: false, statusCode, subStatusCode }; // StatusCode 2-7 device busy/error/invalid ...
+    if (!Number.isSafeInteger(statusCode) || statusCode < 1 || statusCode > 7
+      || typeof subStatusCode !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(subStatusCode)
+      || ['statusString', 'errorMsg', 'requestURL'].some(key => Object.hasOwn(body, key) && typeof body[key] !== 'string')
+      || Object.hasOwn(body, 'errorCode') && (!Number.isSafeInteger(body.errorCode) || body.errorCode < 0 || body.errorCode > 0xffffffff)
+      || Object.hasOwn(body, 'rebootRequired') && !Number.isSafeInteger(body.rebootRequired)) return none;
+    if (response.status === 403 && fields.length === 5
+      && statusCode === 3 && body.statusString === 'Device Error'
+      && subStatusCode === 'theDeviceIsOffline' && body.errorCode === 805339143
+      && body.errorMsg === 'The device is offline.') {
+      // The exact flat envelope also excludes duplicate (including escaped)
+      // members. Retain private evidence without exporting response text.
+      const rejection = { accepted: false, statusCode, subStatusCode };
+      confirmedOfflineRejections.add(rejection);
+      return rejection;
+    }
+    const unconfirmed = { accepted: null, statusCode, subStatusCode };
+    if (statusCode === 1 && subStatusCode === 'ok') {
+      // A.110 requires all three status fields. The observed HTTP 200
+      // completion also carries the Appendix D ok code and a nonempty message.
+      // Match only that envelope, never interpret arbitrary text as success.
+      if (!Object.hasOwn(body, 'statusCode') || !Object.hasOwn(body, 'subStatusCode')
+        || !Object.hasOwn(body, 'statusString') || body.statusString !== 'OK'
+        || Object.hasOwn(body, 'errorCode') && body.errorCode !== 1
+        || Object.hasOwn(body, 'rebootRequired') && body.rebootRequired !== 0) return unconfirmed;
+      if (Object.hasOwn(body, 'errorMsg') && body.errorMsg !== '') {
+        const observedCompletion = response.status === 200 && fields.length === 5
+          && Object.hasOwn(body, 'errorCode') && body.errorCode === 1 && body.errorMsg === 'Operation completed.';
+        if (!observedCompletion) return unconfirmed;
+      }
+      return { accepted: true, statusCode, subStatusCode };
+    }
+    if (statusCode === 1 && subStatusCode === 'riskPassword') {
+      if (body.statusString === 'OK' || Object.hasOwn(body, 'errorCode') && body.errorCode !== 268435458) return unconfirmed;
+      return { accepted: false, statusCode, subStatusCode };
+    }
+    if (statusCode !== 1) {
+      if (subStatusCode === 'ok' || body.statusString === 'OK' || body.errorCode === 1) return unconfirmed;
+      return { accepted: false, statusCode, subStatusCode }; // StatusCode 2-7 device busy/error/invalid ...
+    }
     return { accepted: null, statusCode, subStatusCode }; // statusCode 1, unrecognised subStatusCode
   } catch { return none; }
 }

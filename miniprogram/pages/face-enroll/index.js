@@ -147,7 +147,7 @@ Page({
     statusBarHeight: 20,
     navHeight: 44,
     navSideWidth: 104,
-    loading: true,
+    featureUnavailable: false, loading: true,
     error: '',
     // task 完全来自服务端 getFaceTask / createFaceTask 的返回，只读展示。
     task: { room: {}, lease: {} },
@@ -168,6 +168,7 @@ Page({
   async onLoad(options) {
     this.setData(getNavigationLayout());
     this._destroyed = false;
+    if (this.blockUnavailable()) return;
     this._fetching = false;
     this._timer = null;
     this._applicationId = '';
@@ -208,6 +209,7 @@ Page({
   },
 
   async loginGate(action, expected) {
+    if (this.blockUnavailable()) return null;
     if (this._destroyed) return null;
     try {
       const requestEpoch = expected ? expected.authEpoch : (typeof api.getLoginEpoch === 'function' ? api.getLoginEpoch() : null);
@@ -270,7 +272,13 @@ Page({
     }, () => this.refreshCanUpload());
   },
 
+  blockUnavailable() {
+    if (typeof api.residentFaceEnabled !== 'function' || api.residentFaceEnabled()) return false;
+    this.setData({ featureUnavailable: true, loading: false, error: '', uploading: false, canUpload: false, showUpload: false, cloudPathReady: false, consentConfirmed: false });
+    return true;
+  },
   async refreshTask() {
+    if (this.blockUnavailable()) return;
     if (this._destroyed || this._fetching) return;
     this._fetching = true;
     let session;

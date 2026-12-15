@@ -1,6 +1,24 @@
 'use strict';
 const { authorizeAccess, trustedUser } = require('./access-policy');
 const { fail, identifier, closedInput, identity, uniqueUser, currentUser } = require('./identity');
+const { primaryScope, eligible } = require('./primary-account');
+async function canOpenGate(tx, config, device, user, timestamp) {
+  if (config?.enabled !== true || config.dispatchEnabled !== true) return false;
+  try {
+    const scope = primaryScope(config, { ...device, deviceDocId: device._id }, timestamp, fail);
+    if (!eligible(scope, user, device)) return false;
+    if (!scope.account) return true;
+    // The card is an availability hint only. Never return a relay record or
+    // its private fields. doorCommand authenticates the relay independently.
+    const relay = await tx.get('door_relays', scope.account.relayKey);
+    return relay?.enabled === true && relay.relayKey === scope.account.relayKey
+      && Array.isArray(relay.deviceIds) && relay.deviceIds.length === 1
+      && relay.deviceIds[0] === scope.account.deviceId;
+  } catch {
+    // Invalid, missing or expired gate scope must not hide unrelated doors.
+    return false;
+  }
+}
 function display(value, fallback = '') {
   return typeof value === 'string' && value.length <= 128 && !/[\x00-\x1f\x7f]/.test(value) ? value : fallback;
 }
@@ -55,7 +73,7 @@ function createDeviceService({ store, now = Date.now } = {}) {
             houseId: device.houseId, community, roomNo: unit ? roomNo : '',
             supportBluetooth: false, // no lease-revocable offline key provider
             supportRemote: unit ? config?.enabled === true && config?.remoteUnlockEnabled === true
-              : main && gateConfig?.enabled === true && gateConfig?.dispatchEnabled === true,
+              : main && await canOpenGate(tx, gateConfig, device, user, timestamp),
             canManagePassword: unit && config?.enabled === true && config?.passwordDispatchEnabled === true,
             canEnrollFace: main && faceConfig?.enabled === true,
             accessValidFrom: grant.validFrom, accessValidTo: grant.validTo,

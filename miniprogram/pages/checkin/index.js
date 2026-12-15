@@ -37,7 +37,7 @@ Page({
     statusBarHeight: 20,
     navHeight: 44,
     navSideWidth: 104,
-    loading: true,
+    featureUnavailable: false, loading: true,
     error: '',
     config: EMPTY_CONFIG,
     // 仅 enabled && configured && accountEligible 全真时，才展示「自动通过」能力。
@@ -58,6 +58,7 @@ Page({
   onLoad() {
     this.setData(getNavigationLayout());
     this._destroyed = false;
+    if (this.blockUnavailable()) return;
     // 重入锁用独立实例标志，不复用渲染用的 data.loading。
     this._configLoading = false;
     this.loadConfig();
@@ -79,6 +80,7 @@ Page({
   },
 
   async loginGate(action, expected) {
+    if (this.blockUnavailable()) return null;
     if (this._destroyed) return null;
     try {
       const requestEpoch = expected ? expected.authEpoch : (typeof api.getLoginEpoch === 'function' ? api.getLoginEpoch() : null);
@@ -125,7 +127,13 @@ Page({
     this.loadConfig().finally(() => wx.stopPullDownRefresh());
   },
 
+  blockUnavailable() {
+    if (typeof api.residentFaceEnabled !== 'function' || api.residentFaceEnabled()) return false;
+    this.setData({ featureUnavailable: true, loading: false, error: '', eligible: false, leaseConfigured: false, primaryConfirmed: false, submitting: false, applied: false, reviewRequired: false, result: null });
+    return true;
+  },
   async loadConfig() {
+    if (this.blockUnavailable()) return;
     if (this._configLoading) return;
     this._configLoading = true;
     this.setData({ loading: true, error: '' });

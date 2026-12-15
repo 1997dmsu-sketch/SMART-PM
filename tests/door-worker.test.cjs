@@ -7,7 +7,7 @@ const os = require('node:os');
 const { spawnSync } = require('node:child_process');
 const guard = globalThis.__DSH_D_NETWORK_GUARD__;
 assert.ok(guard, 'Preload the independent network guard before business imports');
-let baseline, before, runtime, cloudApi, cli, configApi, pinned, syntheticCertificate;
+let baseline, before, runtime, cloudApi, cli, configApi, pinned, preflight, syntheticCertificate;
 test.before(async () => {
   guard.assertLoadTimeClean(); assert.equal(guard.selfTest().ok, true);
   assert.equal((await guard.verifyNamedBindings()).ok, true); baseline = guard.snapshot();
@@ -16,6 +16,7 @@ test.before(async () => {
   cli = await import('../tools/door-command-worker/bin.mjs');
   configApi = await import('../tools/door-command-worker/configuration.mjs');
   pinned = await import('../admin-web/lib/hikvision-door-open.mjs');
+  preflight = await import('../tools/door-command-worker/gateway-preflight.mjs');
   ({ SYNTHETIC_CERT: syntheticCertificate } = await import('../admin-web/tests/fixtures/hikvision-synthetic-certificates.mjs'));
   guard.assertNoViolations(baseline, 'worker imports');
 });
@@ -97,6 +98,18 @@ test('one issued job goes claim begin fsync provider result report with no physi
   assert.deepEqual(f.state.calls.map(call => call[0]), ['claim', 'begin', 'report']);
   assert.deepEqual(f.journal.events, ['pending', 'SEND_STARTED_FSYNC', 'RESULT_FSYNC', 'REPORTED_FSYNC']);
   assert.equal(f.state.calls[2][1].revision, 2); assert.equal(f.state.calls[2][1].httpStatus, 200); assert.equal(f.state.calls[2][1].deviceStatusCode, 1);
+});
+
+test('worker logs preserve a validated offline substatus already stored in journal and cloud report', async () => {
+  const f = fixture({ providerFactory: () => ({ async execute() {
+    return { outcome: 'REJECTED', httpStatus: 403, deviceStatusCode: 3,
+      subStatusCode: 'theDeviceIsOffline', physicalStateVerified: false };
+  } }) });
+  const result = await f.run();
+  assert.equal(result.outcome, 'DEVICE_REJECTED');
+  assert.equal(result.subStatusCode, 'theDeviceIsOffline');
+  assert.equal(f.journal.entries.get('synthetic-command').result.subStatusCode, 'theDeviceIsOffline');
+  assert.equal(f.state.calls.find(call => call[0] === 'report')[1].subStatusCode, 'theDeviceIsOffline');
 });
 
 test('claim job:null is idle and constructs no provider', async () => {
@@ -233,6 +246,154 @@ test('runtime uses validated BEGIN snapshot with real adapter and real provider 
   const result = await f.run(); assert.equal(result.outcome, 'COMMAND_ACCEPTED'); assert.equal(requests.length, 1);
   assert.equal(requests[0].method, 'PUT'); assert.equal(requests[0].path, '/ISAPI/AccessControl/RemoteControl/door/1');
   assert.match(requests[0].body.toString(), /<cmd>open<\/cmd>/);
+});
+
+const syntheticDevIndex = '00000000-0000-4000-8000-000000000001';
+const onlineDevice = extra => ({ devIndex: syntheticDevIndex, devMode: binding().expectedModel,
+  protocolType: 'ehomeV5', devStatus: 'online', activeStatus: true, ...extra });
+const deviceListReply = devices => ({ status: 200, body: Buffer.from(JSON.stringify({ SearchResult: {
+  totalMatches: devices.length, numOfMatches: devices.length, MatchList: devices.map(Device => ({ Device })),
+} })) });
+
+test('preflight permits only a complete unique online Gateway target before one PUT', async () => {
+  for (const activeStatus of [true, undefined]) {
+    const f = fixture();
+    const requests = [];
+    let closes = 0;
+    f.options.providerFactory = (command, { canSend }) => preflight.createGatewayPreflightProvider({
+      binding: binding(), devIndex: syntheticDevIndex, now: () => f.state.now, canSend,
+      client: { async request(request) {
+        requests.push(request);
+        return request.method === 'POST' ? deviceListReply([onlineDevice({ activeStatus,
+          metadata: { caption: 'A string can contain "devStatus":"offline" without creating another key.' } })]) :
+          { status: 200, body: Buffer.from('{"statusCode":1,"statusString":"OK","subStatusCode":"ok"}') };
+      }, close() { closes++; } },
+    });
+    const result = await f.run();
+    assert.equal(result.outcome, 'COMMAND_ACCEPTED');
+    assert.deepEqual(requests.map(request => request.method), ['POST', 'PUT']);
+    assert.equal(requests[0].path, '/ISAPI/ContentMgmt/DeviceMgmt/deviceList?format=json');
+    assert.equal(requests[0].contentType, 'application/json');
+    assert.deepEqual(JSON.parse(requests[0].body), { SearchDescription: { position: 0, maxResult: 20 } });
+    assert.equal(requests[1].path, `/ISAPI/AccessControl/RemoteControl/door/1?format=json&devIndex=${syntheticDevIndex}`);
+    assert.equal(closes, 1);
+    await f.run();
+    assert.equal(requests.length, 2, 'a consumed command cannot query or write again');
+  }
+});
+
+test('offline, nonunique, malformed, mismatched and timed-out preflights send zero PUT without retry', async () => {
+  const incomplete = deviceListReply([onlineDevice()]);
+  incomplete.body = Buffer.from(JSON.stringify({ SearchResult: { totalMatches: 21, numOfMatches: 1, MatchList: [{ Device: onlineDevice() }] } }));
+  const cases = [
+    deviceListReply([onlineDevice({ devStatus: 'offline', activeStatus: undefined })]),
+    deviceListReply([]),
+    deviceListReply([onlineDevice(), onlineDevice()]),
+    deviceListReply([onlineDevice({ devIndex: '00000000-0000-4000-8000-000000000002' })]),
+    deviceListReply([onlineDevice({ devMode: 'OTHER-MODEL' })]),
+    deviceListReply([onlineDevice({ protocolType: 'ehomeV4' })]),
+    ...[false, null, 'true', 'unknown'].map(activeStatus => deviceListReply([onlineDevice({ activeStatus })])),
+    incomplete,
+    { status: 200, body: Buffer.from('{"SearchResult":{"totalMatches":0,"numOfMatches":0,"MatchList":{}}}') },
+    { status: 403, body: Buffer.from('{"statusCode":3}') },
+    { status: 200, body: Buffer.from('invalid-json') },
+    null,
+  ];
+  for (const response of cases) {
+    const f = fixture();
+    const methods = [];
+    let closes = 0;
+    f.options.providerFactory = (command, { canSend }) => preflight.createGatewayPreflightProvider({
+      binding: binding(), devIndex: syntheticDevIndex, now: () => f.state.now, canSend, preflightTimeoutMs: 5,
+      client: { request(request) { methods.push(request.method); return response === null ? new Promise(() => {}) : Promise.resolve(response); },
+        close() { closes++; } },
+    });
+    const result = await f.run();
+    assert.equal(result.outcome, 'INVALID_COMMAND');
+    assert.equal(result.retryAllowed, false);
+    assert.equal(Object.hasOwn(result, 'httpStatus'), false, 'query HTTP status is separate from a door response');
+    assert.deepEqual(methods, ['POST']);
+    assert.equal(closes, 1);
+    await f.run();
+    assert.deepEqual(methods, ['POST']);
+  }
+});
+
+test('duplicate JSON keys and contradictory business status cannot pass an online preflight', async () => {
+  const validText = deviceListReply([onlineDevice()]).body.toString('utf8');
+  assert.equal(preflight.checkGatewayDeviceList(deviceListReply([onlineDevice()]),
+    { devIndex: syntheticDevIndex, expectedModel: binding().expectedModel }), 'READY');
+  const duplicateStatus = validText.replace('"devStatus":', '"devStatus":"offline","devStatus":');
+  const escapedDuplicate = validText.replace('"devStatus":', '"devSt\\u0061tus":"offline","devStatus":');
+  const duplicateTopLevel = validText.replace('{', '{"statusCode":3,"statusCode":1,');
+  const nestedDuplicate = validText.slice(0, -1) + ',"extra":{"value":1,"value":2}}';
+  const responses = [duplicateStatus, escapedDuplicate, duplicateTopLevel, nestedDuplicate].map(text => ({ status: 200, body: Buffer.from(text) }));
+  for (const status of [
+    { statusCode: 3, subStatusCode: 'theDeviceIsOffline' },
+    { statusCode: 1, subStatusCode: 'ok', statusString: 'Device Error' },
+    { statusCode: 1, subStatusCode: 'ok', errorCode: 805339143 },
+    { statusCode: 1, subStatusCode: 'ok', errorMsg: 'The device is offline.' },
+    { statusCode: null }, { statusCode: '1' }, { subStatusCode: null },
+    { errorCode: 0 }, { errorCode: 1 },
+    ...['MORE', 'PROCESSING', 'OK'].map(responseStatusStrg => ({ responseStatusStrg })),
+    ...[false, true, null].map(responseStatus => ({ responseStatus })),
+    ...[50, 100, null].map(progress => ({ progress })),
+  ]) {
+    const body = JSON.parse(validText);
+    Object.assign(body, status);
+    responses.push({ status: 200, body: Buffer.from(JSON.stringify(body)) });
+    const nested = JSON.parse(validText);
+    Object.assign(nested.SearchResult, status);
+    responses.push({ status: 200, body: Buffer.from(JSON.stringify(nested)) });
+    responses.push(deviceListReply([onlineDevice(status)]));
+  }
+  for (const response of responses) {
+    const f = fixture(), methods = [];
+    f.options.providerFactory = (command, { canSend }) => preflight.createGatewayPreflightProvider({
+      binding: binding(), devIndex: syntheticDevIndex, now: () => f.state.now, canSend,
+      client: { async request(request) { methods.push(request.method); return response; }, close() {} },
+    });
+    const result = await f.run();
+    assert.equal(result.outcome, 'INVALID_COMMAND');
+    assert.equal(result.retryAllowed, false);
+    assert.equal(Object.hasOwn(result, 'httpStatus'), false);
+    assert.deepEqual(methods, ['POST']);
+    await f.run();
+    assert.deepEqual(methods, ['POST']);
+  }
+});
+
+test('an outer worker timeout prevents a late online query from releasing a PUT', async () => {
+  const f = fixture({ options: { operationTimeoutMs: 10 } });
+  const methods = [];
+  let resolveQuery;
+  f.options.providerFactory = (command, { canSend }) => preflight.createGatewayPreflightProvider({
+    binding: binding(), devIndex: syntheticDevIndex, now: () => f.state.now, canSend, preflightTimeoutMs: 100,
+    client: { request(request) { methods.push(request.method); return new Promise(resolve => { resolveQuery = resolve; }); }, close() {} },
+  });
+  const result = await f.run();
+  assert.equal(result.outcome, 'UNKNOWN_NO_RETRY');
+  assert.equal(typeof resolveQuery, 'function');
+  resolveQuery(deviceListReply([onlineDevice()]));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(methods, ['POST']);
+  assert.equal(f.journal.entries.get('synthetic-command').result.outcome, 'UNKNOWN_NO_RETRY');
+});
+
+test('expiry or clock rollback during preflight stops before PUT', async () => {
+  for (const invalidTime of [999999, 1030000]) {
+    const f = fixture(), methods = [];
+    f.options.providerFactory = (command, { canSend }) => preflight.createGatewayPreflightProvider({
+      binding: binding(), devIndex: syntheticDevIndex, now: () => f.state.now, canSend,
+      client: { async request(request) {
+        methods.push(request.method);
+        f.state.now = invalidTime;
+        return deviceListReply([onlineDevice()]);
+      }, close() {} },
+    });
+    assert.equal((await f.run()).outcome, 'INVALID_COMMAND');
+    assert.deepEqual(methods, ['POST']);
+  }
 });
 
 test('cloud client wraps exactly claim/begin/report and keeps token out of returned values', async () => {

@@ -15,11 +15,12 @@ const messages = {
 
 Page({
   data: { statusBarHeight: 20, navHeight: 44, navSideWidth: 104, deviceName: '房门开锁密码',
-    loading: false, busy: false, enabled: false, pin: '', credentials: [], selectedIndex: -1,
+    featureUnavailable: false, loading: false, busy: false, enabled: false, pin: '', credentials: [], selectedIndex: -1,
     action: 'add', error: '', notice: '', commandId: '', unresolved: false },
   onLoad(options) {
     this.setData(getNavigationLayout());
     this._version = 1; this._hidden = false; this._deviceId = '';
+    if (this.blockUnavailable()) return;
     const value = options && options.id;
     try { this._deviceId = decodeURIComponent(value || ''); } catch (_) {}
     if (!safeId(this._deviceId)) { this.setData({ error: '请选择服务端已授权的房门' }); return; }
@@ -32,11 +33,18 @@ Page({
   back() { wx.navigateBack({ delta: 1 }); },
   current(stamp) { return !this._hidden && stamp.version === this._version && canActNow(api, stamp.epoch); },
   async session(action) {
+    if (this.blockUnavailable()) return null;
     const stamp = { version: this._version, epoch: api.getLoginEpoch() };
     if (!await requireLogin(api, action) || !this.current(stamp)) return null;
     return stamp;
   },
+  blockUnavailable() {
+    if (typeof api.lockCredentialEnabled !== 'function' || api.lockCredentialEnabled()) return false;
+    this.setData({ featureUnavailable: true, loading: false, busy: false, enabled: false, pin: '', credentials: [], selectedIndex: -1, commandId: '', error: '', notice: '' });
+    return true;
+  },
   async load() {
+    if (this.blockUnavailable()) return;
     if (this.data.loading || !safeId(this._deviceId)) return;
     const stamp = await this.session('管理房门开锁密码');
     if (!stamp) { this.setData({ pin: '', credentials: [], enabled: false }); return; }

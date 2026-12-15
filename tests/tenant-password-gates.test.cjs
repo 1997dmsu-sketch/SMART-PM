@@ -15,7 +15,9 @@ test('tenant password input exception still rejects embedded device secrets in e
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.cpSync(path.join(root, rel), target, { recursive: true });
   }
-  const run = () => spawnSync(process.execPath, ['scripts/checkin-face-static-check.mjs'], {
+  const runtime = require(path.join(temporary, 'miniprogram/config/runtime.js'));
+  const profile = runtime.allowDeviceOperations === true ? ['--remote-door'] : [];
+  const run = () => spawnSync(process.execPath, ['scripts/checkin-face-static-check.mjs', ...profile], {
     cwd: temporary, encoding: 'utf8', env: process.env,
   });
   const baseline = run();

@@ -3,6 +3,8 @@
     <view class="nav-back" bindtap="back" aria-label="返回">‹</view>
     <text class="nav-title" style="left:{{navSideWidth}}px;right:{{navSideWidth}}px;">测试入住</text>
   </view>
+  <view wx:if="{{featureUnavailable}}" class="feature-unavailable"><text class="title">测试入住 · 未开发</text><text class="hint">该功能尚未开发完成，本版暂不可使用。</text></view>
+  <block wx:else>
   <view class="test-badge-line"><text class="test-badge">测试流程</text><text class="test-scope">仅对受邀测试成员开放 · 房号与租期均由服务端下发</text></view>
 
   <view wx:if="{{error}}" class="error-panel"><text>{{error}}</text><button bindtap="loadConfig">重新加载</button></view>
@@ -60,5 +62,6 @@
       <text class="result-hint">{{reviewReason}}</text>
       <text class="review-hint">测试入住不自动审批普通账号；本页不会替您提交人工审核申请，请走既有审核流程。</text>
     </view>
+  </block>
   </block>
 </view>

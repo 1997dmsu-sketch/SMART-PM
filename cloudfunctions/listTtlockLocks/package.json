@@ -1,6 +1,6 @@
 {
   "name": "smart-pm-list-ttlock-locks",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "main": "index.js",
   "engines": { "node": ">=20" },

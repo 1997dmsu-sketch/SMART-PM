@@ -26,12 +26,13 @@ function leaseText(task) {
 }
 
 Page({
-  data: { statusBarHeight: 20, navHeight: 44, navSideWidth: 104, loading: false, busy: false,
+  data: { statusBarHeight: 20, navHeight: 44, navSideWidth: 104, featureUnavailable: false, loading: false, busy: false,
     enabled: false, canUpload: false, consent: false, statusLabel: '尚未读取资格',
     leaseText: '由服务端租期决定', taskId: '', error: '', deviceName: '大门人脸通行' },
   onLoad(options) {
     this.setData(getNavigationLayout());
     this._version = 1; this._hidden = false; this._deviceId = ''; this._taskId = '';
+    if (this.blockUnavailable()) return;
     try { this._deviceId = decodeURIComponent(options && options.id || ''); } catch (_) {}
     if (!safeId(this._deviceId)) { this.setData({ error: '请选择已授权的大门' }); return; }
     return this.load();
@@ -48,6 +49,7 @@ Page({
   back() { wx.navigateBack({ delta: 1 }); },
   current(stamp) { return !this._hidden && stamp.version === this._version && canActNow(api, stamp.epoch); },
   async session(action) {
+    if (this.blockUnavailable()) return null;
     const stamp = { version: this._version, epoch: api.getLoginEpoch() };
     return await requireLogin(api, action) && this.current(stamp) ? stamp : null;
   },
@@ -56,7 +58,13 @@ Page({
     this.setData({ taskId: task.taskId, statusLabel: task.revocationRequested ? '撤权已请求，设备清理结果待核实' : views[task.status] || '结果待核', leaseText: leaseText(task),
       canUpload: !task.revocationRequested && task.status === 'AWAITING_UPLOAD' && api.residentAccessEnabled(), consent: false });
   },
+  blockUnavailable() {
+    if (typeof api.residentFaceEnabled !== 'function' || api.residentFaceEnabled()) return false;
+    this.setData({ featureUnavailable: true, loading: false, busy: false, enabled: false, canUpload: false, consent: false, error: '', taskId: '' });
+    return true;
+  },
   async load() {
+    if (this.blockUnavailable()) return;
     if (this.data.loading || this.data.busy || !safeId(this._deviceId)) return;
     const stamp = await this.session('查看本人租期内人脸登记');
     if (!stamp) { this.setData({ enabled: false, canUpload: false, consent: false, taskId: '' }); return; }

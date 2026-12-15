@@ -1,6 +1,20 @@
 const api = require('../../services/api');
 const { requireLogin, hasLogin, canActNow } = require('../../utils/require-login');
-const { buildAccessCards, resolveAuthorizedLock, getResidenceSummary, getProfileResidences } = require('../../utils/access-cards');
+const { buildAccessCards, resolveAuthorizedLock, canOpenRemotely, getResidenceSummary, getProfileResidences } = require('../../utils/access-cards');
+
+const unlockFailed = '开门失败';
+const pending = status => ['QUEUED', 'CLAIMED', 'EXECUTING'].includes(status);
+
+function showUnlockFailure() {
+  wx.showModal({ title: unlockFailed, showCancel: false });
+}
+
+function displayRecord({ id, name, time, status, success }) {
+  const successful = success !== false && ['指令成功', 'command_accepted', 'COMMAND_ACCEPTED'].includes(status);
+  if (successful) status = '指令成功';
+  else if (!['请求已排队', '正在处理', '演示记录'].includes(status)) status = unlockFailed;
+  return { id, name, time, status, success, successful };
+}
 
 Page({
   data: {
@@ -120,10 +134,7 @@ Page({
         if (version !== (this._viewVersion || 0) || this._destroyed) return;
         if (!await this.requirePrivate('查看开门记录') || !this.canUsePrivate(loginEpoch)) return;
         if (version !== (this._viewVersion || 0) || this._destroyed) return;
-        this.setData({ records: (records || []).map(record => ({
-          ...record,
-          successful: record.success === true || record.status === '指令成功' || record.status === 'command_accepted',
-        })) });
+        this.setData({ records: (records || []).map(displayRecord) });
       }).catch(() => { if (version === (this._viewVersion || 0) && !this._destroyed) this.setData({ records: [], recordsError: '开门记录暂时无法加载，请重试' }); }),
     ]);
     if (version === (this._viewVersion || 0) && !this._destroyed) this.setData({ loading: false });
@@ -141,7 +152,7 @@ Page({
       ownHouseIds: this.data.ownHouseIds, defaultGate: this.data.defaultGate }).find(row => row.kind === 'gate');
     const lock = gate && gate.canOpen ? resolveAuthorizedLock(this.data.locks, gate.deviceId) : null;
     if (lock) return this.requestUnlock(lock, loginEpoch);
-    wx.showToast({ title: '无权限', icon: 'none' });
+    wx.showToast({ title: unlockFailed, icon: 'none' });
   },
   async onUnlock(event) {
     if (!await this.requirePrivate('开门') || !this.canUsePrivate()) return;
@@ -156,7 +167,7 @@ Page({
       lock = matches.length === 1 ? resolveAuthorizedLock(this.data.locks, matches[0].deviceId) : null;
     } else lock = resolveAuthorizedLock(this.data.locks, dataset.id);
     if (lock) return this.requestUnlock(lock, loginEpoch);
-    wx.showToast({ title: '无权限', icon: 'none' });
+    wx.showToast({ title: unlockFailed, icon: 'none' });
   },
   async manageLockPassword(event) {
     if (!await this.requirePrivate('管理房门开锁密码') || !this.canUsePrivate()) return;
@@ -181,13 +192,10 @@ Page({
     if (watch) watch.cancel();
   },
   followDoorCommand(initial, { version, loginEpoch, currentLock }) {
-    const pending = status => ['QUEUED', 'CLAIMED', 'EXECUTING'].includes(status);
     if (!initial || !initial.data || !pending(initial.data.status)) return Promise.resolve(initial);
-    if (typeof api.getDoorCommandStatus !== 'function') return Promise.resolve({ ...initial,
-      observationTimedOut: true, msg: '结果暂未确认，请勿重复操作。' });
+    if (typeof api.getDoorCommandStatus !== 'function') return Promise.resolve({ observationTimedOut: true });
     this.cancelDoorCommandWatch();
     return new Promise(resolve => {
-      let last = initial;
       const watch = { finished: false, deadline: null, next: null, cancel: () => finish(null) };
       const finish = value => {
         if (watch.finished) return;
@@ -199,8 +207,7 @@ Page({
       };
       const active = () => !watch.finished && !this._destroyed
         && version === (this._viewVersion || 0) && this.canUsePrivate(loginEpoch) && currentLock();
-      const unconfirmed = () => ({ ...last, observationTimedOut: true,
-        msg: '请求已提交，结果暂未确认，请勿重复操作。' });
+      const unconfirmed = () => ({ observationTimedOut: true });
       const schedule = () => {
         if (!active()) { finish(null); return; }
         watch.next = setTimeout(async () => {
@@ -215,8 +222,7 @@ Page({
                 'REPLAY_REJECTED','INVALID_COMMAND','INVALIDATED','EXPIRED'].includes(data.status)) {
             finish(unconfirmed()); return;
           }
-          last = { code: 0, data };
-          if (!pending(data.status)) finish(last);
+          if (!pending(data.status)) finish({ code: 0, data });
           else schedule();
         }, 600);
       };
@@ -233,10 +239,12 @@ Page({
     if (this.data.pendingId || this.data.confirming) return;
     const deviceId = lock && lock.id === lock.deviceId ? lock.deviceId : '';
     const authorizedLock = resolveAuthorizedLock(this.data.locks, deviceId);
-    if (!authorizedLock) { wx.showToast({ title: '无权限', icon: 'none' }); return; }
+    if (!canOpenRemotely(authorizedLock)) { wx.showToast({ title: unlockFailed, icon: 'none' }); return; }
+    const supportRemote = authorizedLock.supportRemote;
     const lockSnapshot = JSON.stringify([authorizedLock.id, authorizedLock.deviceId, authorizedLock.houseId,
       authorizedLock.type, authorizedLock.name, authorizedLock.platform]);
     const currentLock = () => resolveAuthorizedLock(this.data.locks, deviceId) === authorizedLock
+      && canOpenRemotely(authorizedLock) && authorizedLock.supportRemote === supportRemote
       && JSON.stringify([authorizedLock.id, authorizedLock.deviceId, authorizedLock.houseId,
         authorizedLock.type, authorizedLock.name, authorizedLock.platform]) === lockSnapshot;
     if (api.isDemo()) {
@@ -265,33 +273,35 @@ Page({
         if (this.data.pendingId) { this.setData({ confirming: false }); return; }
         if (!currentLock()) {
           this.setData({ confirming: false });
-          wx.showToast({ title: '门锁信息已变化，请重新选择', icon: 'none' }); return;
+          wx.showToast({ title: unlockFailed, icon: 'none' }); return;
         }
         this.setData({ confirming: false, pendingId: deviceId });
+        let resultShown = false;
         try {
           let response = await api.unlockDevice(authorizedLock);
           if (version !== (this._viewVersion || 0) || this._destroyed) return;
           if (!await this.requirePrivate('查看开门结果') || !this.canUsePrivate(loginEpoch)) return;
           if (version !== (this._viewVersion || 0) || this._destroyed) return;
-          if (authorizedLock.platform === 'hikvision' && response && response.data && response.data.commandId) {
+          const gate = authorizedLock.platform === 'hikvision';
+          if (gate && response && response.code === 0 && response.data && response.data.commandId) {
             response = await this.followDoorCommand(response, { version, loginEpoch, currentLock });
             if (!response || version !== (this._viewVersion || 0) || this._destroyed || !this.canUsePrivate(loginEpoch)) return;
           }
-          const message = response && (typeof response.msg === 'string' && response.msg.trim() ? response.msg
-            : typeof response.message === 'string' && response.message.trim() ? response.message : '');
-          const state = response && response.data && response.data.status;
-          const accepted = state === 'COMMAND_ACCEPTED';
-          const unresolved = response && response.observationTimedOut || state === 'UNKNOWN_NO_RETRY';
-          const rejected = ['DEVICE_REJECTED','REPLAY_REJECTED','INVALID_COMMAND','INVALIDATED','EXPIRED'].includes(state);
-          wx.showModal({ title: unresolved ? '结果未确认' : accepted ? '指令已接受' : rejected ? '开门未完成' : '开门请求已提交',
-            content: message || (unresolved ? '结果暂未确认，请勿重复操作。' : accepted ? '设备已接受开门指令，请现场确认门锁响应。'
-              : rejected ? '本次请求未完成，请联系物业；如门锁已有响应，请勿重复操作。' : '请确认门锁实际响应。'), showCancel: false });
+          // Only recognized outcomes have their own customer-facing text.
+          const data = response && response.code === 0 && !response.observationTimedOut && response.data;
+          const state = data && (!gate || data.commandId) && data.status;
+          if (state === 'COMMAND_ACCEPTED') {
+            wx.showModal({ title: '指令已接受', content: '设备已接受开门指令，请现场确认门是否已打开。', showCancel: false });
+          } else if (pending(state) || state === 'PREPARED') {
+            wx.showModal({ title: '开门请求已提交', content: '正在等待设备响应。', showCancel: false });
+          } else {
+            showUnlockFailure();
+          }
+          resultShown = true;
           await this.load();
-        } catch (err) {
-          if (version === (this._viewVersion || 0) && !this._destroyed && this.canUsePrivate(loginEpoch)) {
-            const reason = err && typeof err.message === 'string' && err.message.trim() ? err.message.trim().slice(0, 120) : '';
-            wx.showModal({ title: '开门未完成', content: reason ? `原因：${reason}\n如门锁已有响应，请勿重复操作。`
-              : '暂时无法完成开门，请稍后重试或联系物业；如门锁已有响应，请勿重复操作。', showCancel: false });
+        } catch (_) {
+          if (!resultShown && version === (this._viewVersion || 0) && !this._destroyed && this.canUsePrivate(loginEpoch)) {
+            showUnlockFailure();
           }
         } finally {
           if (version === (this._viewVersion || 0) && !this._destroyed) this.setData({ pendingId: '' });

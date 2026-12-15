@@ -3,6 +3,7 @@ const { hasLogin, requireLogin, canActNow, beginLoginReturn, finishLoginReturn, 
 const { getNavigationLayout } = require('../../utils/layout');
 const release = require('../../config/version');
 const runtime = require('../../config/runtime');
+const testProperties = runtime.mode === 'live' && runtime.testPropertyPreset === 'qishanyuan-test-v1';
 const EMPTY_PROFILE = { nickname: '未登录', avatar: '/assets/profile-avatar.png', propertyId: '—', community: '', house: '', points: '—', coupons: '—', orders: '—' };
 
 Page({
@@ -17,7 +18,7 @@ Page({
     ],
     menus: [
       { id: 'house', name: '我的房子' }, { id: 'family', name: '家庭成员' },
-      { id: 'access', name: '门禁管理' }, { id: 'coupon', name: '优惠券' },
+      { id: 'access', name: '门禁管理' }, { id: 'coupon', name: '优惠券', unavailable: true },
       { id: 'favorite', name: '我的收藏' }, { id: 'about', name: '关于我们' },
     ],
     // 纯 UI 显隐开关；不是服务端审批依据，也不改变 mode / allowDeviceOperations。
@@ -29,7 +30,9 @@ Page({
     this._visible = true;
     this._loginAttempt = 0;
     this._profileVersion = 0;
-    this.setData({ ...getNavigationLayout(), demo: api.isDemo(), checkinFaceEntry: runtime.checkinFaceTestEntry === true });
+    const demo = api.isDemo();
+    const channel = demo ? '设计演示' : testProperties ? '测试房源' : release.channel;
+    this.setData({ ...getNavigationLayout(), demo, release: { ...release, channel }, checkinFaceEntry: runtime.checkinFaceTestEntry === true });
   },
   onResize() { this.setData(getNavigationLayout()); },
   onShow() {
@@ -104,15 +107,16 @@ Page({
     } catch (_) { this._openingAccountLogin = false; clearLoginReturn(); }
   },
   async unavailable(title) {
-    if (!(await requireLogin(api, title)) || !canActNow(api)) return;
-    wx.showModal({ title, content: '该服务暂时无法使用，请联系物业。', showCancel: false, confirmColor: '#ff2450' });
+    wx.showModal({ title, content: '未开发', showCancel: false, confirmColor: '#ff2450' });
   },
   editProfile() { return this.unavailable('编辑资料'); },
   openService(event) { return this.unavailable(event.currentTarget.dataset.name || '物业服务'); },
   async openMenu(event) {
     const id = event.currentTarget.dataset.id;
     if (id === 'about') {
-      wx.showModal({ title: '宇宙物业智联', content: `版本 v${release.version} · ${release.channel}\n连接社区生活与物业服务。\n演示内容不代表真实房源、账户或设备状态。`, showCancel: false, confirmColor: '#ff2450' }); return;
+      const notice = this.data.demo ? '演示内容不代表真实房源、账户或设备状态。'
+        : testProperties ? '测试房源仅供浏览，不可预约或付款。' : '连接社区生活与物业服务。';
+      wx.showModal({ title: '宇宙物业智联', content: `版本 v${release.version} · ${this.data.release.channel}\n${notice}`, showCancel: false, confirmColor: '#ff2450' }); return;
     }
     if (id === 'coupon') return this.unavailable('优惠券');
     const label = { house: '我的房子', family: '家庭成员', access: '门禁管理', favorite: '我的收藏', checkinTest: '测试入住' }[id];
@@ -129,9 +133,21 @@ Page({
       wx.switchTab({ url: '/pages/unlock/index' }); return;
     }
     if (id === 'favorite') {
-      const stored = wx.getStorageSync('favorites') || [];
-      const favorites = (Array.isArray(stored) ? stored : []).map(item => typeof item === 'object' ? { ...item, id: item.id || item._id, title: item.title || item.name || '已收藏房源' } : { id: item, title: `房源 ${item}` });
-      this.setData({ showFavorites: true, favorites }); return;
+      try {
+        const stored = wx.getStorageSync('favorites');
+        const favorites = (Array.isArray(stored) ? stored : []).filter(item => item &&
+          (typeof item === 'string' || typeof item === 'number' || typeof item === 'object' && !Array.isArray(item))).map(item => {
+          const record = typeof item === 'object' ? item : { id: item, title: `房源 ${item}` };
+          const id = record.id || record._id;
+          return { id: typeof id === 'number' && Number.isFinite(id) ? String(id) : id,
+            title: typeof record.title === 'string' && record.title || typeof record.name === 'string' && record.name || '已收藏房源' };
+        }).filter(item => typeof item.id === 'string' && item.id.length > 0 && item.id.length <= 256);
+        this.setData({ showFavorites: true, favorites });
+      } catch (_) {
+        this.setData({ showFavorites: false, favorites: [] });
+        wx.showToast({ title: '收藏暂时无法读取，请重试', icon: 'none' });
+      }
+      return;
     }
   },
   closeFavorites() { this.setData({ showFavorites: false }); },

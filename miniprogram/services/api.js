@@ -40,19 +40,21 @@ async function privateCall(name, data) {
   return result;
 }
 async function call(name, data = {}) {
+  const doorAction = name === 'doorCommand' || name === 'unlock';
   if (isDemo()) throw new Error('演示模式不会调用云端服务');
   if (!config.cloudEnv) throw new Error('请先配置微信云开发环境');
   if (!wx.cloud || !wx.cloud.callFunction) throw new Error('当前环境不支持微信云开发');
   let response;
   try { response = await wx.cloud.callFunction({ name, data, config: {env:config.cloudEnv} }); }
   catch (error) {
+    if (doorAction) throw new Error('开门失败');
     const code = error && (error.errCode || error.code);
     const hint = typeof code === 'number' || (typeof code === 'string' && /^-?\d+$/.test(code)) ? `，错误码 ${code}` : '';
     throw new Error(`[${name}] 服务连接失败${hint}，请检查云环境及该函数是否已部署`);
   }
   const result = response && response.result;
   if (!result || result.code !== 0) {
-    const error = new Error((result && result.msg) || '服务返回异常');
+    const error = new Error(doorAction ? '开门失败' : (result && result.msg) || '服务返回异常');
     // 保留服务端错误码，页面才能按码区分「走既有审核渠道」与「其他明确错误」，
     // 不再依赖消息文案猜状态。code 只在非零时附加，成功路径不受影响。
     if (result && typeof result.code === 'string') error.code = result.code;
@@ -117,12 +119,14 @@ async function getCheckinFaceConfig(input) {
 
 async function applyTestCheckin(input) {
   const payload = assertCheckinFaceInput('applyTestCheckin', input, ['applicationVersion']);
+  if (config.allowResidentFaceOperations === false) throw new Error('人脸登记暂未开放，请联系物业');
   if (!payload.applicationVersion) throw new Error('[applyTestCheckin] 缺少服务端配置版本');
   return callCheckinFace({ action: 'applyCheckin', applicationVersion: payload.applicationVersion });
 }
 
 async function uploadTestFace(input) {
   assertCheckinFaceInput('uploadTestFace', input, ['applicationId', 'cloudPath', 'filePath']);
+  if (config.allowResidentFaceOperations === false) throw new Error('人脸登记暂未开放，请联系物业');
   if (isDemo()) throw new Error('演示模式不会上传真实人脸照片');
   const authStamp = requireAuthenticated();
   const payload = input || {};
@@ -145,6 +149,7 @@ async function uploadTestFace(input) {
 
 async function createFaceTask(input) {
   const payload = assertCheckinFaceInput('createFaceTask', input, ['applicationId', 'fileId', 'consent']);
+  if (config.allowResidentFaceOperations === false) throw new Error('人脸登记暂未开放，请联系物业');
   if (!payload.applicationId) throw new Error('[createFaceTask] 缺少入住申请标识');
   if (!payload.fileId) throw new Error('[createFaceTask] 缺少上传文件标识');
   if (payload.consent !== true) throw new Error('[createFaceTask] 需要本人确认照片用途');
@@ -259,7 +264,12 @@ async function getAccessOverview() {
   const data=r.data;
   if(!data || !Array.isArray(data.devices))throw new Error('门锁数据格式异常，请重试');
   return {
-    locks:data.devices.filter(d=>d&&typeof d==='object'&&typeof d.deviceId==='string'&&d.deviceId&&d.platform!=='tuya').map(d=>Object.assign({},d,{id:d.deviceId,address:d.location,status:d.status})),
+    locks:data.devices.filter(d=>d&&typeof d==='object'&&typeof d.deviceId==='string'&&d.deviceId&&d.platform!=='tuya').map(d=>{
+      const lock = Object.assign({},d,{id:d.deviceId,address:d.location,status:d.status});
+      if (config.allowResidentFaceOperations === false && lock.canEnrollFace === true) lock.canEnrollFace = false;
+      if (config.allowLockCredentialOperations === false && lock.canManagePassword === true) lock.canManagePassword = false;
+      return lock;
+    }),
     residences:Array.isArray(data.residences)?clone(data.residences):[],
     residencesUnavailable:data.residencesUnavailable===true
   };
@@ -312,15 +322,13 @@ async function listUnlockRecords() {
   assertSameLogin(stamp);
   if(!r.data || !Array.isArray(r.data.records))throw new Error('平台开门记录格式异常，请重试');
   return r.data.records.filter(x=>x&&x.source==='miniprogram'&&x.method==='remote').map(x=>{
-    const labels = { queued:'请求已排队', claimed:'正在处理', executing:'正在处理',
-      command_accepted:'指令成功', device_rejected:'设备拒绝', unknown_no_retry:'结果未确认',
-      result_unknown:'结果未确认', replay_rejected:'请求已停止', invalid_command:'请求已停止',
-      invalidated:'请求已停止', expired:'请求已过期', request_failed:'指令失败' };
+    const labels = { queued:'请求已排队', claimed:'正在处理', executing:'正在处理', command_accepted:'指令成功' };
     const unresolved = ['queued','claimed','executing','unknown_no_retry','result_unknown'].includes(x.status);
     const rejected = ['device_rejected','replay_rejected','invalid_command','invalidated','expired','request_failed'].includes(x.status);
     const success=unresolved?null:x.status==='command_accepted'?true:rejected?false:typeof x.success==='boolean'?x.success:null;
     return {id:x.id,name:x.doorName,time:x.time,source:x.source,method:x.method,success,
-      status:Object.hasOwn(labels,x.status)?labels[x.status]:(success===null?'结果未确认':success?'指令成功':'指令失败')};
+      // Presentation only. Unknown receipts still have success === null.
+      status:Object.hasOwn(labels,x.status)?labels[x.status]:(success === true ? '指令成功' : '开门失败')};
   });
 }
 async function listConversations() {
@@ -543,8 +551,12 @@ function residentInput(value, fields) {
   return copy;
 }
 function residentAccessEnabled() { return config.mode === 'live' && config.allowDeviceOperations === true; }
-function residentMutationGate() {
-  if (!residentAccessEnabled()) throw new Error('设备操作暂未开放，请联系物业');
+function residentFaceEnabled() { return residentAccessEnabled() && config.allowResidentFaceOperations !== false; }
+function lockCredentialEnabled() { return residentAccessEnabled() && config.allowLockCredentialOperations !== false; }
+function propertyDetailsEnabled() { return isDemo(); }
+function meterReadingsEnabled() { return isDemo(); }
+function residentMutationGate(feature) {
+  if (!residentAccessEnabled() || config[feature] === false) throw new Error('设备操作暂未开放，请联系物业');
   return requireAuthenticated();
 }
 function credentialView(data) {
@@ -571,7 +583,7 @@ async function listLockCredentials(deviceId) {
   });
 }
 async function changeLockCredential(input) {
-  const stamp = residentMutationGate();
+  const stamp = residentMutationGate('allowLockCredentialOperations');
   const action = input && Object.getOwnPropertyDescriptor(input, 'action');
   const kind = action && Object.hasOwn(action, 'value') ? action.value : null;
   const fields = { add: ['action','deviceId','requestId','pin'],
@@ -614,7 +626,7 @@ function residentFaceView(data) {
     revocationRequested: data.revocationRequested === true };
 }
 async function prepareResidentFace(input) {
-  const stamp = residentMutationGate();
+  const stamp = residentMutationGate('allowResidentFaceOperations');
   const payload = residentInput(input, ['deviceId']);
   if (!residentId(payload.deviceId)) throw new Error('请选择已授权的大门');
   const result = await privateCall('residentFaceAccess', { action: 'prepare', deviceId: payload.deviceId });
@@ -640,7 +652,7 @@ function residentFacePreparation(taskId, stamp) {
 }
 function cancelResidentFacePreparation(taskId) { residentFacePreparations.delete(taskId); }
 async function uploadResidentFace(input) {
-  const stamp = residentMutationGate();
+  const stamp = residentMutationGate('allowResidentFaceOperations');
   const payload = residentInput(input, ['taskId','filePath']);
   const prepared = residentFacePreparation(payload.taskId, stamp);
   if (typeof payload.filePath !== 'string' || !payload.filePath || payload.filePath.length > 4096
@@ -656,7 +668,7 @@ async function uploadResidentFace(input) {
   return fileId;
 }
 async function createResidentFaceTask(input) {
-  const stamp = residentMutationGate();
+  const stamp = residentMutationGate('allowResidentFaceOperations');
   const payload = residentInput(input, ['taskId','fileId','consent']);
   const prepared = residentFacePreparation(payload.taskId, stamp);
   if (payload.consent !== true || !prepared.fileId || payload.fileId !== prepared.fileId) throw new Error('请确认本人照片用途并完成本次照片上传');
@@ -709,4 +721,4 @@ async function reissueViewingPin(appointmentId) {
   assertSameLogin(stamp);
   return result.data;
 }
-module.exports={isDemo,isAuthenticated,getLoginEpoch,getDefaultGate,listContent,listHouses,getHouse,getAccessOverview,listLocks,unlockDevice,getDoorCommandStatus,listUnlockRecords,listConversations,markRead,getMessages,sendMessage,getProfile,loginWithPhone,loginWithPassword,cancelPasswordLogin,logout,getFamilyOverview,listFamily,prepareFamilyUpload,uploadFamilyDocument,submitFamily,addFamily,getProperty,listMeters,getCheckinFaceConfig,applyTestCheckin,uploadTestFace,createFaceTask,getFaceTask,isReviewChannelCode,REVIEW_CHANNEL_CODES,residentAccessEnabled,listLockCredentials,changeLockCredential,getLockCredentialStatus,prepareResidentFace,uploadResidentFace,createResidentFaceTask,getResidentFaceTask,cancelResidentFacePreparation,listViewingSlots,bookViewing,myViewingAppointments,cancelViewing,reissueViewingPin};
+module.exports={isDemo,isAuthenticated,getLoginEpoch,getDefaultGate,listContent,listHouses,getHouse,getAccessOverview,listLocks,unlockDevice,getDoorCommandStatus,listUnlockRecords,listConversations,markRead,getMessages,sendMessage,getProfile,loginWithPhone,loginWithPassword,cancelPasswordLogin,logout,getFamilyOverview,listFamily,prepareFamilyUpload,uploadFamilyDocument,submitFamily,addFamily,getProperty,listMeters,getCheckinFaceConfig,applyTestCheckin,uploadTestFace,createFaceTask,getFaceTask,isReviewChannelCode,REVIEW_CHANNEL_CODES,residentAccessEnabled,residentFaceEnabled,lockCredentialEnabled,propertyDetailsEnabled,meterReadingsEnabled,listLockCredentials,changeLockCredential,getLockCredentialStatus,prepareResidentFace,uploadResidentFace,createResidentFaceTask,getResidentFaceTask,cancelResidentFacePreparation,listViewingSlots,bookViewing,myViewingAppointments,cancelViewing,reissueViewingPin};

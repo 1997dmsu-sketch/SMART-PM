@@ -9,24 +9,24 @@
       <view wx:if="{{profile.community || profile.house}}" class="identity-address"><text wx:if="{{profile.community}}" class="community-label">{{profile.community}}</text><text class="house-address">{{profile.house}}</text></view>
       <text wx:elif="{{!authenticated}}" class="login-hint">登录后查看您的房屋与服务</text>
     </view>
-    <button wx:if="{{authenticated}}" class="edit-profile" bindtap="editProfile">编辑资料 ›</button>
+    <button wx:if="{{authenticated}}" class="edit-profile" bindtap="editProfile">编辑资料 · 未开发</button>
   </view>
   <button wx:if="{{!authenticated && !demo}}" class="login-button" open-type="getPhoneNumber" bindgetphonenumber="login" loading="{{loggingIn}}" disabled="{{loggingIn}}">手机号快捷登录</button>
   <button wx:if="{{!authenticated && !demo}}" class="account-login-button" bindtap="openAccountLogin" disabled="{{loggingIn}}">账号密码登录</button>
   <view wx:if="{{error}}" class="error-panel"><text>{{error}}</text><button bindtap="loadProfile">重新加载</button></view>
   <view class="profile-stats">
-    <button bindtap="openService" data-name="我的积分"><text class="stat-value">{{profile.points}}</text><text>我的积分</text></button>
-    <button bindtap="openService" data-name="优惠券"><text class="stat-value">{{profile.coupons}}</text><text>优惠券</text></button>
-    <button bindtap="openService" data-name="我的工单"><text class="stat-value">{{profile.orders}}</text><text>我的工单</text></button>
+    <button bindtap="openService" data-name="我的积分"><text class="stat-value">{{profile.points}}</text><text>我的积分</text><text class="development-label">未开发</text></button>
+    <button bindtap="openService" data-name="优惠券"><text class="stat-value">{{profile.coupons}}</text><text>优惠券</text><text class="development-label">未开发</text></button>
+    <button bindtap="openService" data-name="我的工单"><text class="stat-value">{{profile.orders}}</text><text>我的工单</text><text class="development-label">未开发</text></button>
   </view>
   <view class="service-card">
     <text class="section-heading">常用服务</text>
-    <view class="service-grid"><button wx:for="{{services}}" wx:key="id" data-name="{{item.name}}" bindtap="openService"><image src="/assets/profile-{{item.icon}}.png" /><text>{{item.name}}</text></button></view>
+    <view class="service-grid"><button wx:for="{{services}}" wx:key="id" data-name="{{item.name}}" bindtap="openService"><image src="/assets/profile-{{item.icon}}.png" /><text>{{item.name}}</text><text class="development-label">未开发</text></button></view>
   </view>
   <view class="menu-card">
     <text class="section-heading">更多服务</text>
     <button wx:if="{{checkinFaceEntry && authenticated}}" class="menu-row test-entry" data-id="checkinTest" bindtap="openMenu"><text class="test-entry-icon">住</text><text class="test-entry-name">{{checkinTestMenu.name}}</text><text class="test-badge">测试</text><text class="chevron">›</text></button>
-    <button wx:for="{{menus}}" wx:key="id" class="menu-row" data-id="{{item.id}}" bindtap="openMenu"><image src="/assets/profile-{{item.id}}.png" /><text>{{item.name}}</text><text class="chevron">›</text></button>
+    <button wx:for="{{menus}}" wx:key="id" class="menu-row" data-id="{{item.id}}" bindtap="openMenu"><image src="/assets/profile-{{item.id}}.png" /><text>{{item.name}}</text><text wx:if="{{item.unavailable}}" class="development-label">未开发</text><text class="chevron">›</text></button>
   </view>
   <view class="release-info">v{{release.version}} · {{release.channel}}</view>
   <view wx:if="{{showFavorites}}" class="modal-mask" bindtap="closeFavorites">

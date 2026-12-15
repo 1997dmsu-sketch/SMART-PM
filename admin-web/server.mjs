@@ -9,6 +9,7 @@ import { PropertyService } from "./lib/property.mjs";
 import { LocalStore, CloudStore } from "./lib/store.mjs";
 import { LocalCloudDatabase } from "./lib/local-cloud-database.mjs";
 import { AdminTenantPasswordAccounts } from "./lib/tenant-password-accounts.mjs";
+import { AdminTtlockAccounts } from "./lib/ttlock-accounts.mjs";
 import { adaptDatabase } from "./lib/sdk-database-adapter.mjs";
 import { resolvePublicFile } from "./lib/static-path.mjs";
 import { Accounts, publicAccount } from "./lib/auth.mjs";
@@ -92,6 +93,7 @@ export async function createApp({
   secure = false,
   faceServiceFactory = () => new FaceEnrollmentService(),
   checkinFaceTestConfigFactory = null,
+  ttlockAccountsFactory = null,
   serverFactory = http.createServer,
 } = {}) {
   if (!["demo", "live"].includes(mode))
@@ -293,6 +295,48 @@ export async function createApp({
             const code = publicCodes.has(error.code) ? error.code : "SERVICE_UNAVAILABLE";
             const status = code === "SERVICE_UNAVAILABLE" ? 503 : error.status || 400;
             return send({ code, error: "账号操作未获确认，请刷新列表核对" }, status);
+          }
+        }
+
+        if (path.startsWith("/api/ttlock/")) {
+          if (account.role !== "admin") fail("仅系统管理员可管理通通锁账号", 403);
+          const makeTtlock = async () => {
+            if (typeof ttlockAccountsFactory === "function") {
+              return ttlockAccountsFactory({ mode, store, actor: account });
+            }
+            const rawDb = mode === "live" && store.app && typeof store.app.database === "function"
+              ? store.app.database()
+              : null;
+            const database = rawDb
+              ? adaptDatabase(rawDb)
+              : new LocalCloudDatabase(store, audit("通通锁账号管理"));
+            return new AdminTtlockAccounts({ database });
+          };
+          const actor = { id: account._id, username: account.username, role: account.role };
+          try {
+            const ttlock = await makeTtlock();
+            if (path === "/api/ttlock/accounts" && method === "GET") {
+              return send({ accounts: await ttlock.listAccounts(actor) });
+            }
+            if (path === "/api/ttlock/locks" && method === "GET") {
+              const target = url.searchParams.get("account") || "primary";
+              return send(await ttlock.listLocks(actor, target));
+            }
+            if (method !== "POST") fail("接口不存在", 404);
+            const data = await body(req, 16384);
+            if (path === "/api/ttlock/sync") return send(await ttlock.sync(actor, data));
+            if (path === "/api/ttlock/alias") return send(await ttlock.saveAlias(actor, data));
+            if (path === "/api/ttlock/credentials") return send(await ttlock.saveCredentials(actor, data));
+            fail("接口不存在", 404);
+          } catch (error) {
+            // 不把供应商错误原文或凭据回显给浏览器。
+            const publicCodes = new Set(["ADMIN_REQUIRED", "TTLOCK_INVALID_ACCOUNT", "INVALID_INPUT",
+              "INVALID_USERNAME", "INVALID_PASSWORD", "INVALID_APP_CREDENTIALS", "INVALID_ALIAS",
+              "PRIMARY_APP_NOT_CONFIGURED", "TTLOCK_NOT_CONFIGURED", "TTLOCK_AUTH_FAILED",
+              "TTLOCK_LIST_FAILED", "TTLOCK_CONFIG_CONFLICT"]);
+            const code = publicCodes.has(error.code) ? error.code : "SERVICE_UNAVAILABLE";
+            const status = code === "SERVICE_UNAVAILABLE" ? 503 : 400;
+            return send({ code, error: "通通锁操作未获确认，请刷新核对" }, status);
           }
         }
 

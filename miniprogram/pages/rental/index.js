@@ -1,5 +1,6 @@
 const api = require('../../services/api');
 const { requireLogin, hasLogin, canActNow } = require('../../utils/require-login');
+const { getNavigationLayout } = require('../../utils/layout');
 const FACILITIES = [
   { name: '冰箱', key: 'fridge', icon: '/assets/rental-fridge.png' },
   { name: '洗衣机', key: 'washer', icon: '/assets/rental-washer.png' },
@@ -40,7 +41,8 @@ function normalizeHouse(raw) {
 Page({
   data: {
     loading: true, error: '', house: null, recommendations: [], demo: false,
-    statusBarHeight: 20, navHeight: 64, scrolled: false, galleryMode: 'room', galleryImages: [], imageIndex: 0,
+    statusBarHeight: 20, navRowHeight: 44, navHeight: 64, navSideWidth: 104,
+    scrolled: false, galleryMode: 'room', galleryImages: [], imageIndex: 0,
     favorite: false, activeSection: 'overview', appointmentOpen: false,
     appointmentDate: '', appointmentTime: '', minimumDate: '', formError: '',
     tabs: [{ id: 'overview', label: '租房简介' }, { id: 'lease', label: '租住详情' }, { id: 'facilities', label: '房屋简介' }, { id: 'community', label: '小区详情' }],
@@ -48,16 +50,22 @@ Page({
   },
   onLoad(options) {
     this.houseId = options.id || '';
-    const app = getApp();
-    const statusBarHeight = app.globalData.statusBarHeight || 20;
     const today = new Date();
     const minimumDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    this.setData({ statusBarHeight, navHeight: statusBarHeight + 44, demo: api.isDemo(), minimumDate });
+    this.updateNavigationLayout();
+    this.setData({ demo: api.isDemo(), minimumDate });
     this.load();
   },
   async onShow() {
+    this.updateNavigationLayout();
     if (!(await hasLogin(api))) this.setData({ favorite: false, appointmentOpen: false });
     if (this.data.house) return this.loadFavorite();
+  },
+  onResize() { this.updateNavigationLayout(); },
+  updateNavigationLayout() {
+    const { statusBarHeight, navHeight: navRowHeight, navSideWidth } = getNavigationLayout();
+    this.setData({ statusBarHeight, navRowHeight, navHeight: statusBarHeight + navRowHeight,
+      navSideWidth: Math.max(navSideWidth, 104) });
   },
   async loadFavorite() {
     let favorites = [];

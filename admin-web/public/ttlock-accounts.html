@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>通通锁账号 · 管理工作台</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/ttlock-accounts.js"></script>
+  </head>
+  <body>
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="breadcrumb">管理控制台 <span>/ <b>通通锁账号</b></span></div>
+        <div class="top-right"><a class="link" href="/">返回管理工作台</a></div>
+      </header>
+      <main class="workspace">
+        <div class="page-head"><div><h1>通通锁账号</h1><p>只读查看两个通通锁账号的真实门锁清单，核对数据来源、授权状态与同步时间。</p></div></div>
+        <div class="notice">
+          本页面仅做<strong>只读拉取</strong>，不自动绑定房源、不新增任何通行权限、不执行开门/密码/钥匙/预约/表计等写操作。第二账号凭据录入后仅在服务端以密码摘要保存，明文与令牌不回显、不进入日志。切换账号会清空当前清单；较晚返回的请求不会覆盖当前账号。
+        </div>
+        <section id="account-login" class="panel" hidden>
+          <div class="panel-head"><h2>需要系统管理员登录</h2></div>
+          <p id="login-message">请先在管理工作台以系统管理员身份登录。</p>
+          <p><a class="link" href="/">前往管理工作台</a></p>
+        </section>
+        <div id="account-content" hidden>
+          <section class="panel">
+            <div class="panel-head"><h2>账号总览</h2><button id="reload-accounts" class="btn" type="button">刷新总览</button></div>
+            <div class="table-wrap"><table>
+              <thead><tr><th>账号</th><th>别名</th><th>授权状态</th><th>最近成功同步</th><th>设备总数</th><th>操作</th></tr></thead>
+              <tbody id="account-rows"></tbody>
+            </table></div>
+            <p id="accounts-message" class="muted" hidden></p>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head"><h2>门锁清单（<span id="lock-account-label">—</span>）</h2>
+              <div class="inline-actions">
+                <button id="select-primary" class="btn" type="button">主账号</button>
+                <button id="select-secondary" class="btn" type="button">第二账号</button>
+                <button id="sync-locks" class="btn primary" type="button">立即同步</button>
+              </div>
+            </div>
+            <div id="lock-summary" class="muted"></div>
+            <div class="table-wrap"><table>
+              <thead><tr><th>门锁 ID</th><th>名称</th><th>MAC</th><th>电量</th><th>网关</th><th>分组</th><th>备注</th></tr></thead>
+              <tbody id="lock-rows"></tbody>
+            </table></div>
+            <div class="actions">
+              <button id="lock-prev" class="btn" type="button">上一页</button>
+              <span id="lock-page-info" class="muted"></span>
+              <button id="lock-next" class="btn" type="button">下一页</button>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head"><h2>录入凭据（仅管理员，服务端安全保存）</h2></div>
+            <form id="credentials-form" autocomplete="off">
+              <div class="form-grid">
+                <label class="field">账号<select id="cred-account" name="account" required><option value="secondary">第二账号</option><option value="primary">主账号</option></select><small>录入新凭据会覆盖该账号旧配置并使旧令牌失效；请确认后再提交。</small></label>
+                <label class="field full"><input id="cred-reuse" name="reuseApp" type="checkbox" /> 复用主账号的开放平台应用凭据（clientId/clientSecret，服务端复制，不回显）</label>
+                <label class="field">clientId<input id="cred-client-id" name="clientId" autocomplete="off" /><small>开放平台应用 clientId；勾选复用时留空。</small></label>
+                <label class="field">clientSecret<input id="cred-client-secret" name="clientSecret" autocomplete="off" /><small>仅本次提交，服务端保存，不回显。</small></label>
+                <label class="field">通通锁账号<input id="cred-username" name="username" autocomplete="off" required /><small>第二账号的用户名（手机号/邮箱）。</small></label>
+                <label class="field">密码<input id="cred-password" name="password" type="password" autocomplete="new-password" required /><small>仅用于服务端计算 MD5 摘要，明文不落库。</small></label>
+              </div>
+              <div class="actions"><button class="btn primary" type="submit">保存凭据（服务端）</button></div>
+            </form>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head"><h2>账号别名</h2></div>
+            <form id="alias-form" autocomplete="off">
+              <div class="form-grid">
+                <label class="field">账号<select id="alias-account" name="account" required><option value="primary">主账号</option><option value="secondary">第二账号</option></select></label>
+                <label class="field">别名<input id="alias-name" name="alias" maxlength="50" required /><small>1–50 字，仅作展示。</small></label>
+              </div>
+              <div class="actions"><button class="btn primary" type="submit">保存别名</button></div>
+            </form>
+          </section>
+
+          <p id="page-message" class="muted" hidden></p>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>

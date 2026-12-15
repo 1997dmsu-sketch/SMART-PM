@@ -30,7 +30,9 @@ test('resident static gates permit only the reviewed identity mask and keep secr
   assert.ok(identityInput, 'the real family identity input must exist');
   assert.match(identityInput, /password="\{\{true\}\}"/);
   assert.match(identityInput, /bindinput="idInput"/);
-  const run = () => spawnSync(process.execPath, ['scripts/checkin-face-static-check.mjs'], {
+  const runtime = require(path.join(temporary, 'miniprogram/config/runtime.js'));
+  const profile = runtime.allowDeviceOperations === true ? ['--remote-door'] : [];
+  const run = () => spawnSync(process.execPath, ['scripts/checkin-face-static-check.mjs', ...profile], {
     cwd: temporary, encoding: 'utf8', env: process.env,
   });
   function passes(result) {

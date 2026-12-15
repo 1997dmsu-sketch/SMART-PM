@@ -2,24 +2,40 @@
 // No SDK is imported here. Transactions expose point operations only, matching
 // the existing CloudBase transaction contract rather than emulating a serial DB.
 const clone = value => value === undefined ? undefined : structuredClone(value);
-function missing(error) {
+function missing(error, documentId) {
   if (!error) return false;
   const code = error.code || error.errCode;
-  if (['NOT_FOUND', 'DOCUMENT_NOT_EXISTS', 'DATABASE_DOCUMENT_NOT_EXIST', 'DOCUMENT_NOT_FOUND'].includes(code)) return true;
-  const message = typeof error.message === 'string' ? error.message : '';
-  return /does not exist|document not exist|not found/i.test(message);
+  if (['DOCUMENT_NOT_EXISTS', 'DATABASE_DOCUMENT_NOT_EXIST', 'DOCUMENT_NOT_FOUND'].includes(code)) return true;
+  // The bundled wx-server-sdk can wrap this precise missing-document message.
+  // A collection, network or permission error must never masquerade as a free slot.
+  const message = typeof error === 'string' ? error : error.message || error.errMsg;
+  if (code === 'NOT_FOUND' && !message && !error.errMsg) return true;
+  return typeof message === 'string' && message.endsWith('document with _id ' + documentId + ' does not exist');
+}
+function assertActiveId(documentId) {
+  if (typeof documentId !== 'string' || !/^active_[a-f0-9]{64}$/.test(documentId)) throw Error('INVALID_ACTIVE_ID');
 }
 function createCloudStore(db) {
   if (!db || typeof db.collection !== 'function' || typeof db.runTransaction !== 'function') throw Error('TRANSACTION_UNAVAILABLE');
-  function points(context) {
+  function points(context, transaction = false) {
     return {
       async get(collection, documentId) {
-        try { const value = await context.collection(collection).doc(documentId).get(); return value && value.data ? value.data : null; }
-        catch (error) { if (missing(error)) return null; throw error; }
+        let value;
+        try { value = await context.collection(collection).doc(documentId).get(); }
+        catch (error) { if (missing(error, documentId)) return null; throw error; }
+        if (!value || value.code || value.errCode || !Object.hasOwn(value, 'data')
+          || (value.data !== null && (typeof value.data !== 'object' || Array.isArray(value.data)))) throw Error('DATABASE_RESULT_INVALID');
+        return value.data;
       },
+      ...(transaction ? { async removeActive(documentId) {
+        assertActiveId(documentId);
+        const result = await context.collection('door_commands').doc(documentId).remove();
+        if (result?.stats?.removed !== 1 || result.code || result.errCode) throw Error('ACTIVE_RELEASE_UNCONFIRMED');
+      } } : {}),
       async put(collection, documentId, value) {
         const { _id, ...fields } = value;
-        await context.collection(collection).doc(documentId).set({ data: fields });
+        const result = await context.collection(collection).doc(documentId).set({ data: fields });
+        if (!result || result.code || result.errCode || result._id !== documentId) throw Error('DATABASE_WRITE_UNCONFIRMED');
       },
     };
   }
@@ -36,7 +52,7 @@ function createCloudStore(db) {
     async transaction(work) {
       return db.runTransaction(tx => {
         if (!tx || typeof tx.collection !== 'function') throw Error('TRANSACTION_UNAVAILABLE');
-        return work(points(tx));
+        return work(points(tx, true));
       });
     },
   });
@@ -50,6 +66,10 @@ function createMemoryStore(seed = {}) {
   let queue = Promise.resolve();
   function points(target) {
     return {
+      async removeActive(documentId) {
+        assertActiveId(documentId);
+        if (!target.get('door_commands')?.delete(documentId)) throw Error('ACTIVE_RELEASE_UNCONFIRMED');
+      },
       async get(collection, documentId) { return clone(target.get(collection)?.get(documentId) || null); },
       async put(collection, documentId, value) {
         if (!target.has(collection)) target.set(collection, new Map());

@@ -3,6 +3,8 @@
     <view class="nav-back" bindtap="back" aria-label="返回">‹</view>
     <text class="nav-title" style="left:{{navSideWidth}}px;right:{{navSideWidth}}px;">人脸登记</text>
   </view>
+  <view wx:if="{{featureUnavailable}}" class="feature-unavailable"><text class="title">人脸登记 · 未开发</text><text class="hint">该功能尚未开发完成，本版暂不可使用。</text></view>
+  <block wx:else>
   <view class="test-badge-line"><text class="test-badge">测试流程</text><text class="test-scope">房号与租期由服务端下发，本页只读</text></view>
 
   <view wx:if="{{error}}" class="error-panel"><text>{{error}}</text><button bindtap="retry">重新查询</button></view>
@@ -52,4 +54,5 @@
 
   <!-- 隐藏 canvas：仅用于把所选照片转码为 JPEG 并压缩到合规尺寸，不参与渲染。 -->
   <canvas type="2d" id="photoCanvas" class="photo-canvas"></canvas>
+  </block>
 </view>

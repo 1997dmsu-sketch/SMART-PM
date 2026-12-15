@@ -3,13 +3,14 @@
     <text class="nav-title" style="left:{{navSideWidth}}px;right:{{navSideWidth}}px;">消息</text>
   </view>
   <view wx:if="{{demo}}" class="demo-label">设计演示 · 消息为示例数据</view>
-  <view class="message-tools"><button class="community" bindtap="selectCommunity"><text class="pin">●</text><text class="community-name">宇宙智联智慧物业</text><text class="dropdown">▾</text></button><button class="mark-read" bindtap="markAllRead" disabled="{{markingRead}}">{{markingRead ? '处理中' : '全部已读'}}</button></view>
+  <view class="message-tools"><button class="community" bindtap="selectCommunity"><text class="pin">●</text><text class="community-name">宇宙智联智慧物业</text><text class="dropdown">切换未开发</text></button><button class="mark-read" bindtap="markAllRead" disabled="{{markingRead}}">{{markingRead ? '处理中' : '全部已读'}}</button></view>
   <view class="notification-categories">
     <image class="notification-art" src="/assets/message-notifications.png" mode="widthFix" />
     <view class="notification-targets">
       <button wx:for="{{categories}}" wx:key="*this" class="category-target" aria-label="{{item}}" data-title="{{item}}" bindtap="openCategory"></button>
     </view>
   </view>
+  <text class="development-label">通知分类未开发</text>
   <view wx:if="{{loading && !conversations.length}}" class="state-panel">正在加载消息…</view>
   <view wx:if="{{error}}" class="state-panel error-panel">
     <text>{{error}}</text><button bindtap="loadConversations">重新加载</button>

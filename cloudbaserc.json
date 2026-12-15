@@ -13,7 +13,7 @@
     { "name": "getDevices", "runtime": "Nodejs20.19", "timeout": 10, "installDependency": true },
     { "name": "listLocks", "runtime": "Nodejs20.19", "timeout": 10, "installDependency": true },
     { "name": "doorCommand", "runtime": "Nodejs20.19", "timeout": 10, "installDependency": true },
-    { "name": "listTtlockLocks", "runtime": "Nodejs20.19", "timeout": 10, "installDependency": true },
+    { "name": "listTtlockLocks", "runtime": "Nodejs20.19", "timeout": 20, "installDependency": true },
     { "name": "getLockKey", "runtime": "Nodejs16.13", "timeout": 5, "installDependency": true },
     { "name": "openTuyaLock", "runtime": "Nodejs16.13", "timeout": 5, "installDependency": true },
     { "name": "getTuyaDynamicPassword", "runtime": "Nodejs16.13", "timeout": 5, "installDependency": true },

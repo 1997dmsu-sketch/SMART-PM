@@ -8,47 +8,69 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
 
-exports.main = async (event) => {
-  const { community, priceMin, priceMax, roomType, rentType, id, page = 1, pageSize = 20 } = event;
+exports.main = async (event = {}) => {
+  const { id, community, listingScope, priceMin, priceMax, roomType, rentType, page = 1, pageSize = 20 } = event;
+  const skip = (page - 1) * pageSize;
+  if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize)
+    || pageSize < 1 || pageSize > 100 || !Number.isSafeInteger(skip)) {
+    return { code: 400, msg: '分页参数无效' };
+  }
+  const empty = () => ({ code: 0, data: { houses: [], total: 0, page, pageSize, totalPages: 0 } });
+  if (id !== undefined && (typeof id !== 'string' || !id.trim() || id.length > 128)) return empty();
+  if (listingScope !== undefined && listingScope !== 'qsy-floor8') return empty();
+  if (!listingScope && community && community !== '栖山苑') return empty();
 
   try {
-    let query = db.collection('houses').where({ status: '在租', isPublic: _.neq(true) });
-    if (id) query = query.where({ _id: id });
-
-    // 按小区筛选
-    if (community) {
-      query = query.where({ community });
-    }
+    // 旧版未发送 listingScope。两个版本的列表、详情和推荐使用相同的上架范围。
+    const filter = {
+      status: _.in(['在租', '空房']),
+      community: '栖山苑', floor: _.in([8, '8', '8层', '8楼']),
+      availableForRent: true
+    };
+    if (id === 'public') return empty();
+    filter._id = id === undefined ? _.neq('public') : id;
 
     // 按价格区间
     if (priceMin !== undefined && priceMax !== undefined) {
-      query = query.where({ price: _.gte(priceMin).and(_.lt(priceMax)) });
+      filter.price = _.gte(priceMin).and(_.lt(priceMax));
     } else if (priceMin !== undefined) {
-      query = query.where({ price: _.gte(priceMin) });
+      filter.price = _.gte(priceMin);
     } else if (priceMax !== undefined) {
-      query = query.where({ price: _.lt(priceMax) });
+      filter.price = _.lt(priceMax);
     }
 
     // 按户型
     if (roomType) {
-      query = query.where({ rooms: new RegExp(`^${roomType}`) });
+      if (!/^[1-9]\d?$/.test(String(roomType))) return empty();
+      filter.rooms = db.RegExp({ regexp: '^' + Number(roomType) + '(?![0-9])', options: '' });
     }
 
     // 按租赁方式
     if (rentType && rentType !== 'all') {
       const rt = rentType === 'whole' ? '整租' : '合租';
-      query = query.where({ rentType: rt });
+      filter.rentType = rt;
     }
 
     // 分页
-    const skip = (page - 1) * pageSize;
+    // 同一查询条件用于总数和当前页，详情的 pageSize=1 仅在精确匹配后生效。
+    // 旧 SDK 会把同一对象中多个字段的 or 合并成一个 $or。各标记须分别满足。
+    const query = db.collection('houses').where(_.and([
+      filter,
+      { listingPublished: _.exists(false).or(_.eq(true)) },
+      { isPublic: _.exists(false).or(_.eq(false)) },
+      { isTestPreset: _.exists(false).or(_.eq(false)) }
+    ]));
     const total = await query.count();
-    const list = await query.skip(skip).limit(pageSize).get();
+    const list = await query.orderBy('_id', 'asc').skip(skip).limit(pageSize).get();
 
     return {
       code: 0,
       data: {
-        houses: list.data,
+        // 兼容旧客户端二次过滤。只转换返回值。
+        houses: list.data.map(row => ({
+          // 旧客户端优先使用 id 打开详情，必须与精确查询的 _id 一致。
+          ...row, id: row._id, status: event.houseStatusVersion === 2 ? '空房' : '在租'
+        })),
         total: total.total,
         page,
         pageSize,
@@ -56,7 +78,7 @@ exports.main = async (event) => {
       }
     };
   } catch (err) {
-    console.error('getHouses error:', err);
+    console.error('getHouses failed', err && (err.errCode || err.code));
     return { code: 500, msg: '查询失败' };
   }
 };

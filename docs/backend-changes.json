@@ -1,8 +1,8 @@
 {
   "cloudfunctions/getHouses/index.js": {
     "originalSha256": "204bb88b13078e19910038035420ae83d444b3e68ee57358c72066878614518d",
-    "sha256": "8c110cbb3302b7bf7155dbb7d4450782992f60c2fd1bc75114a7a04f6760edef",
-    "reason": "在分页和计数前排除公共用房；支持按 ID 重新验证客户房源详情可见性。"
+    "sha256": "3e99c590cd7c2d4609a7e69a326c1c3d863d5301a9b789e8d377f0bda8515e88",
+    "reason": "ecfa808 统一栖山苑八楼新旧客户端查询，分页计数前校验出租资格、上架标记及公共房排除条件，按精确 ID 返回并兼容新旧状态。"
   },
   "cloudfunctions/adminLogin/index.js": {
     "originalSha256": "9baec8d1b6bb46f12b13f823e0a7734b052a4deaf98bdf15aeb75b13d7565a7e",

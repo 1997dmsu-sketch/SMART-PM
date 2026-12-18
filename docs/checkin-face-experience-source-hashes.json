@@ -755,7 +755,7 @@
       "path": "miniprogram/app.json",
       "purpose": "2026-11-25账号密码与栖山苑隔离测试基准的实现、页面、部署契约或可执行离线验证。 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate.",
       "baselineSha256": null,
-      "sha256": "54c9777763c2cef384782962794e9dbf00b50edf0ff9ba93a1647930e69edd99"
+      "sha256": "f34ed98c7e93b1f71db970cc8264ef46e1d132e6747307e2fe88a688b08bcf9a"
     },
     {
       "path": "miniprogram/config/community.js",
@@ -935,19 +935,19 @@
       "path": "miniprogram/pages/profile/index.js",
       "purpose": "2026-11-25账号密码与栖山苑隔离测试基准的实现、页面、部署契约或可执行离线验证。 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only.",
       "baselineSha256": null,
-      "sha256": "11aacd784a8490a0ed76d6a92fe62689c3c795c527435a061d974e6f0c4b10ff"
+      "sha256": "7fbe004c39afb998f51ce6eb210c962af89f9bcf0c62133206d58c8290b3cba3"
     },
     {
       "path": "miniprogram/pages/profile/index.wxml",
       "purpose": "2026-11-25账号密码与栖山苑隔离测试基准的实现、页面、部署契约或可执行离线验证。",
       "baselineSha256": null,
-      "sha256": "321790c067bc69fae3127151db25cbdd2de1a62407592a482278e82afdea5b62"
+      "sha256": "9f9c479526cfca6f8ca79131bca698f5e79f57976653d853f4f03af7295893db"
     },
     {
       "path": "miniprogram/pages/profile/index.wxss",
       "purpose": "2026-11-25账号密码与栖山苑隔离测试基准的实现、页面、部署契约或可执行离线验证。",
       "baselineSha256": null,
-      "sha256": "3245c83a2c6ee532d4cc36c92d69e93dabbdbd644bd7a7574af647b621a3caa9"
+      "sha256": "09dc36f4468be8eb090a01729fc464d52f5b80d4d4e69cdd245718c55a4b1adb"
     },
     {
       "path": "miniprogram/pages/property/index.js",
@@ -1067,7 +1067,7 @@
       "path": "tests/account-login-pages.test.cjs",
       "purpose": "页面测试按新契约：无开户码入口断言，密码清理与提交保护断言保留。",
       "baselineSha256": null,
-      "sha256": "90b475df6aea61b5497ef651a77a8c553700872f7bde1226816ca8b059c2120f"
+      "sha256": "17175a2def20ece26dcd48b35d16006aa3faf923f3fe7ace93122c4e0cee3e97"
     },
     {
       "path": "tests/action-login-checkin-pages.test.cjs",
@@ -1091,7 +1091,7 @@
       "path": "tests/action-login-public-pages.test.cjs",
       "purpose": "统一业务登录门、8位密码规则及独立离线回归。",
       "baselineSha256": null,
-      "sha256": "d8b85f004742f33c931ad7ed468dbde18defd70ce89cb7e208928084b31670df"
+      "sha256": "aae1798f8e118d66cfa0e18e8e8d608f12bab510562edf2b29aebee8fcf2e80b"
     },
     {
       "path": "tests/checkin-face-api.test.cjs",
@@ -1215,7 +1215,7 @@
     },
     {
       "path": "tests/login-return.test.cjs",
-      "sha256": "1f4660eb07d1024c994544c21d40ab91531491bfbaba0612e5311babd478f8b5",
+      "sha256": "b5e4f5ce036108653d6cdcd870f3564acec6ce4fe920deb27a0d0b086e5d2627",
       "purpose": "Synthetic real-helper and page login-return flow, single-use safe navigation and no action replay; customer door layout regressions.",
       "baselineSha256": null
     },

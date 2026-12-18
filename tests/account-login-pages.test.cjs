@@ -49,15 +49,15 @@ function pageFixture(overrides = {}) {
   return { page, events };
 }
 
-test('密码输入隐藏且不进storage/URL；原手机号按钮仍保留，新页已注册', () => {
+test('密码输入隐藏且不进storage/URL；原手机号按钮仍保留，密码页已撤销注册', () => {
   const template = fs.readFileSync(path.join(ROOT, 'miniprogram/pages/account-login/index.wxml'), 'utf8');
   assert.match(template, /password="\{\{true\}\}"/);
   assert.match(template, /bindinput="onPasswordInput"/);
   assert.doesNotMatch(template, /获取开户码|prepareOpening|requestCode/, '获取开户码入口必须已移除');
   const profile = fs.readFileSync(path.join(ROOT, 'miniprogram/pages/profile/index.wxml'), 'utf8');
   assert.match(profile, /open-type="getPhoneNumber"/);
-  assert.match(profile, /bindtap="openAccountLogin"/);
-  assert.ok(JSON.parse(fs.readFileSync(path.join(ROOT, 'miniprogram/app.json'))).pages.includes('pages/account-login/index'));
+  assert.doesNotMatch(profile, /openAccountLogin|账号密码登录/);
+  assert.ok(!JSON.parse(fs.readFileSync(path.join(ROOT, 'miniprogram/app.json'))).pages.includes('pages/account-login/index'));
   const source = fs.readFileSync(FILE, 'utf8');
   assert.doesNotMatch(source, /setStorage|setClipboardData|console\.|openid|unionid|prepareAccountOpening/);
 });

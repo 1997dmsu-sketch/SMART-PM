@@ -48,8 +48,7 @@ Page({
     this._loginAttempt = (this._loginAttempt || 0) + 1;
     this._profileVersion = (this._profileVersion || 0) + 1;
     this.setData({ loggingIn: false, loading: false });
-    if (!this._openingAccountLogin) clearLoginReturn();
-    this._openingAccountLogin = false;
+    clearLoginReturn();
   },
   async onPullDownRefresh() { await this.loadProfile(); wx.stopPullDownRefresh(); },
   async loadProfile() {
@@ -96,15 +95,6 @@ Page({
     }
     catch (err) { if (current()) { clearLoginReturn(); wx.showToast({ title: err.message || '登录失败，请重试', icon: 'none' }); } }
     finally { if (current()) this.setData({ loggingIn: false }); }
-  },
-  openAccountLogin() {
-    if (this.data.loggingIn || this.data.authenticated || this.data.demo) return;
-    this._openingAccountLogin = true;
-    try {
-      wx.navigateTo({ url: '/pages/account-login/index', fail: () => {
-        this._openingAccountLogin = false; clearLoginReturn();
-      } });
-    } catch (_) { this._openingAccountLogin = false; clearLoginReturn(); }
   },
   async unavailable(title) {
     wx.showModal({ title, content: '未开发', showCancel: false, confirmColor: '#ff2450' });

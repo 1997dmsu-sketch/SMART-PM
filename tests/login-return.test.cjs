@@ -116,7 +116,8 @@ function fixture(overrides = {}) {
     await profile.login({ detail: { code: 'synthetic-one-time-phone-code' } }); return profile;
   }
   async function password() {
-    const profile = page('profile'); profile.onLoad(); profile.openAccountLogin();
+    // Exercise the dormant component in isolation, outside the registered app routes.
+    stack = [{ route: PASSWORD.slice(1), options: {} }];
     const login = page('account-login'); login.onLoad();
     login.onUsernameInput({ detail: { value: INPUT.username } }); login.onPasswordInput({ detail: { value: INPUT.password } });
     await login.submit(); return login;
@@ -143,7 +144,7 @@ test('真实 unlock 登录提示经手机号登录回到原开门页，原动作
   assert.deepEqual(f.calls.phones, ['synthetic-one-time-phone-code']); noAutoplay(f);
 });
 
-test('真实 unlock 登录提示经密码页登录回开门页，凭据只进入假认证调用', async () => {
+test('独立模拟未注册密码页从 unlock 提示登录回开门页，凭据只进入假认证调用', async () => {
   const f = fixture(); await f.promptUnlock(); await f.password();
   assert.deepEqual(last(f), { kind: 'switchTab', url: UNLOCK });
   assert.deepEqual(f.calls.passwords, [INPUT]);
@@ -187,7 +188,7 @@ test('直接进入我的页手机号登录保持我的页', async () => {
   assert.deepEqual(f.calls.navigation, []); assert.equal(f.current(), 'pages/profile/index'); noAutoplay(f);
 });
 
-test('直接密码登录仍返回我的页，没有旧来源时不猜开门页', async () => {
+test('独立模拟密码登录仍返回我的页，没有旧来源时不猜开门页', async () => {
   const f = fixture(); f.route(PROFILE); await f.password();
   assert.deepEqual(last(f), { kind: 'switchTab', url: PROFILE }); noAutoplay(f);
 });
@@ -214,7 +215,7 @@ test('密码认证失败不返回，原密码已清且无自动重试', async ()
   const f = fixture({ loginWithPassword: async () => { attempts++; throw new Error('synthetic authentication failed'); } });
   await f.promptUnlock(); const login = await f.password();
   assert.equal(attempts, 1); assert.equal(login.data.password, '');
-  assert.deepEqual(last(f), { kind: 'navigateTo', url: PASSWORD }); noAutoplay(f);
+  assert.deepEqual(last(f), { kind: 'switchTab', url: PROFILE }); noAutoplay(f);
 });
 
 test('非 Tab 私有页仅恢复安全 id，来源 options 的机密与动作字段不进入 URL', async () => {
@@ -252,7 +253,7 @@ test('原来源在登录页外被切走，旧上下文不劫持后来的登录',
 
 test('密码页隐藏后的迟到成功不返回，私密输入与自动开门保持清空', async () => {
   const d = deferred(); const f = fixture({ loginWithPassword: () => d.promise }); await f.promptUnlock();
-  const profile = f.page('profile'); profile.onLoad(); profile.openAccountLogin();
+  f.route(PASSWORD);
   const login = f.page('account-login'); login.onLoad(); login.onUsernameInput({ detail: { value: INPUT.username } }); login.onPasswordInput({ detail: { value: INPUT.password } });
   const pending = login.submit(); const count = f.calls.navigation.length; login.onHide(); f.authorize(); d.resolve(USER); await pending;
   assert.equal(f.calls.navigation.length, count); assert.equal(login.data.password, ''); noAutoplay(f);

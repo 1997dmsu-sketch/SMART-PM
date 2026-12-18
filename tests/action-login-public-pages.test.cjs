@@ -503,8 +503,8 @@ test('资料页空对象/伪认证/身份失效/异常均清旧身份和收藏�
     assert.equal(f.page.data.showFavorites, false);
     assert.equal(f.page.data.favorites.length, 0);
     assert.ok(!JSON.stringify(f.page.data.profile).includes('private-'));
-    f.page.openAccountLogin();
-    assert.deepEqual(f.calls.navigation, [{ kind: 'navigateTo', url: '/pages/account-login/index' }]);
+    assert.equal(f.page.openAccountLogin, undefined);
+    assert.deepEqual(f.calls.navigation, []);
     assert.deepEqual(f.calls.writes, []);
   }
 });
@@ -576,8 +576,8 @@ test('缺少同步认证能力也不能用旧profile真值执行关注/私有导
 
 test('登录入口不受动作门禁阻挡；缺失资料API或伪authenticated不能放行个人动作', async () => {
   const login = fixture('profile');
-  login.page.openAccountLogin();
-  assert.deepEqual(login.calls.navigation, [{ kind: 'navigateTo', url: '/pages/account-login/index' }]);
+  assert.equal(login.page.openAccountLogin, undefined);
+  assert.deepEqual(login.calls.navigation, []);
   await login.page.login({ detail: { code: 'synthetic-phone-code' } });
   assert.deepEqual(login.calls.phoneLogin, ['synthetic-phone-code']);
   assert.equal(login.page.data.authenticated, true);

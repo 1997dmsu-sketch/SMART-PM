@@ -5,6 +5,15 @@ const vm = require('node:vm');
 const { canShow } = require('../miniprogram/utils/qsy-panorama');
 const { gesture, move } = require('../miniprogram/pages/panorama/viewer');
 
+test('packaged 0.2.8 reference matches the original eight-floor WebP', () => {
+  const photo = require('../miniprogram/utils/qsy-panorama').source();
+  const bytes = Buffer.from(photo, 'base64');
+  assert.equal(require('node:crypto').createHash('sha256').update(bytes).digest('hex'),
+    'd6482198c97dc0f7bbfb20d43ea25850e57a1f48a664e171370a2a007d01d27d');
+  assert.equal(bytes.readUIntLE(24, 3) + 1, 2880);
+  assert.equal(bytes.readUIntLE(27, 3) + 1, 1440);
+});
+
 const room = { _id: 'sample', id: 'sample', community: '栖山苑', floor: '8楼',
   status: '空房', availableForRent: true, listingPublished: true };
 
@@ -38,10 +47,11 @@ test('rotation, pitch, pinch limits and switching touch counts', () => {
   assert.equal(camera.fov, 1.95);
 });
 
-function fixture(getHouse = async () => room) {
+function fixture(getHouse = async () => room, storage = {}) {
   let page, timeout, now = 0, destroyed = 0;
   const callbacks = [], images = [], frames = [];
   const canvas = {
+    getContext() { return {}; },
     createImage() {
       const image = { width: 2880, height: 1440 };
       images.push(image);
@@ -56,14 +66,15 @@ function fixture(getHouse = async () => room) {
   };
   const modules = {
     '../../services/api': { getHouse, isDemo: () => false },
-    '../../utils/qsy-panorama': { canShow, source: 'synthetic-only' },
+    '../../utils/qsy-panorama': { canShow, source: () => 'synthetic-only' },
     './viewer': { createViewer: () => ({ draw() {}, destroy() { destroyed++; } }) },
   };
   vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/pages/panorama/index.js'), 'utf8'), {
     Page(config) { page = config; }, require: id => modules[id],
-    wx: { createSelectorQuery: () => selector, getWindowInfo: () => ({ pixelRatio: 2 }) },
+    wx: { ...storage, getWindowInfo: () => ({ pixelRatio: 2 }) },
     Date: { now: () => now }, setTimeout(fn) { timeout = fn; return 1; }, clearTimeout() { timeout = null; },
   });
+  page.createSelectorQuery = () => selector;
   page.setData = values => Object.assign(page.data, values);
   page.onLoad({ id: room.id });
   return { page, callbacks, images, frames, expire: () => timeout(), advance: ms => { now += ms; },
@@ -115,4 +126,36 @@ test('direct entry rechecks visibility before mounting, including a missing room
   await f.page.load();
   assert.equal(f.page.data.retryable, false);
   assert.equal(f.callbacks.length, 0);
+});
+
+test('temporary WebP is cleaned on fallback, success and unload, stale errors are ignored', async () => {
+  const files = new Set();
+  const f = fixture(undefined, {
+    env: { USER_DATA_PATH: 'mock' },
+    getFileSystemManager: () => ({
+      writeFileSync(file) { files.add(file); },
+      unlinkSync(file) { files.delete(file); },
+    }),
+  });
+  for (const outcome of ['fallback', 'success', 'unload']) {
+    await f.page.load();
+    f.callbacks.shift()();
+    const image = f.images.at(-1);
+    assert.equal(files.has(image.src), true);
+    const fallback = image.onerror;
+    if (outcome === 'fallback') {
+      fallback();
+      assert.equal(image.src, 'data:image/webp;base64,synthetic-only');
+      image.onerror();
+      assert.equal(f.page.data.retryable, true);
+    } else if (outcome === 'success') {
+      image.onload();
+    } else {
+      f.page.onUnload();
+      const src = image.src;
+      fallback();
+      assert.equal(image.src, src);
+    }
+    assert.equal(files.size, 0);
+  }
 });

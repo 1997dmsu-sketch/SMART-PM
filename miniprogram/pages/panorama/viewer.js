@@ -20,9 +20,7 @@ void main() {
   gl_FragColor = texture2D(panorama, vec2(u, v));
 }`;
 
-function createViewer(canvas, image) {
-  const gl = canvas.getContext('webgl', { antialias: false, alpha: false });
-  if (!gl) throw Error('WebGL unavailable');
+function createViewer(canvas, image, gl) {
   const program = gl.createProgram();
   const buffer = gl.createBuffer();
   const texture = gl.createTexture();

@@ -5,6 +5,14 @@ const { createViewer, gesture, move } = require('./viewer');
 const initialCamera = () => ({ yaw: 0, pitch: 0, fov: 1.35 });
 const failure = '全景加载失败，请检查网络或稍后重试';
 
+let sequence = 0;
+
+function clearTexture(run) {
+  if (!run.file) return;
+  try { wx.getFileSystemManager().unlinkSync(run.file); } catch (_) { /* already removed */ }
+  run.file = null;
+}
+
 Page({
   data: { message: '正在加载全景…', rotating: false, retryable: false },
   onLoad(options) {
@@ -29,6 +37,7 @@ Page({
     const run = this.active;
     this.active = null;
     if (!run) return;
+    clearTexture(run);
     clearTimeout(run.timer);
     if (run.frame != null) run.canvas.cancelAnimationFrame(run.frame);
     if (run.image) {
@@ -53,7 +62,7 @@ Page({
       const house = await api.getHouse(this.houseId);
       if (this.active !== run) return;
       if (!canShow(house, this.houseId)) return unavailable();
-      wx.createSelectorQuery().in(this).select('#scene').fields({ node: true, size: true }).exec(results => {
+      this.createSelectorQuery().select('#scene').fields({ node: true, size: true }).exec(results => {
         if (this.active !== run) return;
         try {
           const { node, width, height } = results[0];
@@ -63,17 +72,32 @@ Page({
           const ratio = Math.min(2, wx.getWindowInfo().pixelRatio || 1);
           node.width = Math.round(width * ratio);
           node.height = Math.round(height * ratio);
+          const gl = node.getContext('webgl', { antialias: false, alpha: false, preserveDrawingBuffer: true });
+          if (!gl) return this.fail(run);
           const image = run.image = node.createImage();
-          image.onerror = () => this.fail(run);
+          const photo = source();
+          const inline = () => {
+            if (this.active !== run) return;
+            clearTexture(run);
+            image.onerror = () => this.fail(run);
+            try { image.src = 'data:image/webp;base64,' + photo; } catch (_) { this.fail(run); }
+          };
+          image.onerror = inline;
           image.onload = () => {
             if (this.active !== run) return;
             try {
               if (image.width !== 2880 || image.height !== 1440) return this.fail(run);
-              run.viewer = createViewer(node, image);
+              run.viewer = createViewer(node, image, gl);
+              clearTexture(run);
               this.schedule(run);
             } catch (_) { this.fail(run); }
           };
-          image.src = source;
+          try {
+            const file = wx.env.USER_DATA_PATH + '/qsy-view-' + Date.now() + '-' + (++sequence) + '.webp';
+            wx.getFileSystemManager().writeFileSync(file, photo, 'base64');
+            run.file = file;
+            image.src = file;
+          } catch (_) { inline(); }
         } catch (_) { this.fail(run); }
       });
     } catch (_) { this.fail(run); }

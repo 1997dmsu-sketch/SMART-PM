@@ -1047,7 +1047,7 @@
     },
     {
       "path": "scripts/verify-checkin-face-sources.mjs",
-      "sha256": "25e999a1e2d5c2f3975c7d6eb1927a0af75694b70ea93d2d6238559065901b50",
+      "sha256": "c8adcd1360be7e60467ace02bf2d4a83388b5111f6d48fd3c002602608f9fdf7",
       "purpose": "C1 新文件来源清单机器校验器：路径/哈希/云目录闭合/本地导入闭包/baseline 不伪造/旧来源隔离；接入 check:checkin-face。 2026-12-02 isolated door relay offline integration; default execution lock retained. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate. 2026-12-14 Primary account pilot candidate. Trusted server-side single request scope, stopped read-only history checks and guarded offline regression. No production activation. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only.",
       "baselineSha256": null
     },
@@ -1959,7 +1959,7 @@
     },
     {
       "path": "miniprogram/pages/panorama/index.js",
-      "sha256": "56c9dccd746bea5106bc929e83f9f705a65a8990f4e4aaed091e48aca4b3099e",
+      "sha256": "010fb4445e8b7987cdcf5b557d7e180934b7eefc7876ecf221534d389a58a43e",
       "purpose": "栖山苑同户型全景参考页面、资格校验与离线回归。缺少已核实素材时关闭入口。",
       "baselineSha256": null
     },
@@ -1983,20 +1983,26 @@
     },
     {
       "path": "miniprogram/pages/panorama/viewer.js",
-      "sha256": "1e21047a3fa1f602b650868ad221adc483b228d23e260d4bfbc1e705ef6839ff",
+      "sha256": "12f48655f545436f5479b8b2726c5943c6d2d16c8565b9aabe7d6885869f700f",
       "purpose": "栖山苑同户型全景参考页面、资格校验与离线回归。缺少已核实素材时关闭入口。",
       "baselineSha256": null
     },
     {
       "path": "miniprogram/utils/qsy-panorama.js",
-      "sha256": "59675f732a8aed9cc86c69f960a80b80f3897f952a2f80556097301aae29fd4d",
+      "sha256": "236cb006b07eda3f18dbe3d4f3abbcd42b4f78a960cb4928d200b1b0a3a11af4",
       "purpose": "栖山苑同户型全景参考页面、资格校验与离线回归。缺少已核实素材时关闭入口。",
       "baselineSha256": null
     },
     {
       "path": "tests/qsy-panorama.test.cjs",
-      "sha256": "72a7894fe284766c6d35a29d467221e6f758b3844359da6f7762482accb6aafd",
+      "sha256": "05fcead6e636f1ac54cf5321dc7de843fd9a55f36273d75dabdaf3e23468f521",
       "purpose": "栖山苑同户型全景参考页面、资格校验与离线回归。缺少已核实素材时关闭入口。",
+      "baselineSha256": null
+    },
+    {
+      "path": "miniprogram/assets/qsy-panorama.js",
+      "sha256": "6c9149c9fa6d83a244786b102d1d632b9a6d62159877a76ccb4e52bf0829d197",
+      "purpose": "栖山苑八楼同户型全景参考，来自 0.2.8 客户端，已核对原始 WebP。",
       "baselineSha256": null
     }
   ]

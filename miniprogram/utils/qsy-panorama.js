@@ -1,5 +1,7 @@
-// The verified local asset is enabled only after the source check succeeds.
-const source = '';
+// Defer the verified 0.2.8 reference until the listing is rechecked.
+function source() {
+  return require('../assets/qsy-panorama');
+}
 
 function canShow(house, id) {
   return Boolean(house && typeof id === 'string' && id && id !== 'public'

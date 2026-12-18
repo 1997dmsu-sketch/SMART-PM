@@ -30,10 +30,12 @@ const assert = require("node:assert/strict");
   });
   await page.locator('[data-nav="houses"]').click();
   await page.getByRole("button", { name: "新增房源" }).click();
-  await page.locator('[name="title"]').fill("浏览器验证 · 阳光两居");
-  await page.locator('[name="community"]').fill("测试社区");
-  await page.locator('[name="price"]').fill("3200");
-  await page.locator('[name="area"]').fill("85");
+  await page.locator('#editor [name="title"]').fill("浏览器验证 · 阳光两居");
+  await page.locator('#editor [name="community"]').fill("测试社区");
+  await page.locator('#editor [name="price"]').fill("3200");
+  await page.locator('#editor [name="area"]').fill("85");
+  await page.locator('#editor [name="status"]').selectOption("空房");
+  await page.locator('#editor [name="availableForRent"]').selectOption("true");
   await page
     .locator("#upload")
     .setInputFiles(path.resolve(__dirname, "../public/assets/room-1.jpg"));
@@ -43,9 +45,18 @@ const assert = require("node:assert/strict");
   await page.locator('[name="q"]').fill("浏览器验证");
   await page.getByRole("button", { name: "搜索", exact: true }).click();
   await page.getByText("浏览器验证 · 阳光两居", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "上架", exact: true }).click();
+  // 目标行定位：确保“上架/下架”按钮与“已下架”徽标均取自行内。
+  const houseRow = page.locator("tr", { hasText: "浏览器验证 · 阳光两居" });
+  // 新建房源默认下架：先断言目标行“已下架”发布位存在。
+  await houseRow.getByText("已下架", { exact: true }).waitFor();
+  await houseRow.getByRole("button", { name: "上架", exact: true }).click();
   await page.getByRole("button", { name: "确认操作" }).click();
-  await page.getByText("• 在租", { exact: true }).waitFor();
+  await page.getByText("• 空房", { exact: true }).waitFor();
+  // 上架异步刷新：等待目标行“下架”按钮出现（上架成功后按钮由上架变为下架），
+  // 再等待目标行“已下架”徽标从 DOM 移除，随后断言发布位 count 为 0。
+  await houseRow.getByRole("button", { name: "下架", exact: true }).waitFor();
+  await houseRow.getByText("已下架", { exact: true }).waitFor({ state: "detached" });
+  assert.equal(await houseRow.getByText("已下架", { exact: true }).count(), 0);
   await page.screenshot({
     path: path.join(output, "houses.png"),
     fullPage: true,
@@ -186,15 +197,18 @@ const assert = require("node:assert/strict");
   });
   await page.locator('[data-nav="houses"]').click();
   await page.getByRole("button", { name: "新增房源" }).click();
-  await page.locator('[name="propertyRoomId"]').selectOption({ index: 1 });
-  assert.equal(await page.locator('[name="rooms"]').inputValue(), "1室1厅");
+  await page.locator('#editor [name="propertyRoomId"]').selectOption({ index: 1 });
+  assert.equal(await page.locator('#editor [name="rooms"]').inputValue(), "1室1厅");
   assert.equal(
-    await page.locator('[name="community"]').inputValue(),
+    await page.locator('#editor [name="community"]').inputValue(),
     "星河公寓",
   );
-  await page.locator('[name="title"]').fill("已关联的公寓房源");
-  await page.locator('[name="price"]').fill("2100");
-  await page.locator('[name="area"]').fill("40");
+  await page.locator('#editor [name="title"]').fill("已关联的公寓房源");
+  await page.locator('#editor [name="price"]').fill("2100");
+  await page.locator('#editor [name="area"]').fill("40");
+  // 关联房源同样需显式选择有效状态与出租资格（新建默认下架/待核）。
+  await page.locator('#editor [name="status"]').selectOption("空房");
+  await page.locator('#editor [name="availableForRent"]').selectOption("true");
   await page.getByRole("button", { name: "保存更改" }).click();
   await page.locator("#editor").waitFor({ state: "hidden" });
   await page.locator('[data-nav="rooms"]').click();

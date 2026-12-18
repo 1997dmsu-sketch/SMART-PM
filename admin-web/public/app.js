@@ -185,9 +185,43 @@ function empty(text = "暂无记录") {
   return `<div class="empty">${icon("box")}<p>${esc(text)}</p></div>`;
 }
 function badge(value) {
-  const green = ["在租", true, "admin"].includes(value);
-  return `<span class="badge ${green ? "green" : value === "已租" ? "blue" : "amber"}">${green ? "• " : ""}${esc(value === true ? "已发布" : value === false ? "草稿" : value)}</span>`;
+  const green = ["空房", "在租", true, "admin"].includes(value);
+  const blue = value === "已租";
+  const rose = ["暂用", "占用"].includes(value);
+  const cls = green
+    ? "green"
+    : blue
+      ? "blue"
+      : rose
+        ? "rose"
+        : value === "维修"
+          ? "amber"
+          : value === "下架"
+            ? ""
+            : "amber";
+  const label =
+    value === true
+      ? "已发布"
+      : value === false
+        ? "草稿"
+        : value === "在租"
+          ? "空房"
+          : value === "占用"
+            ? "暂用"
+            : value;
+  return `<span class="badge ${cls}">${green ? "• " : ""}${esc(label)}</span>`;
 }
+// 旧状态归一为四态（表单/展示用；数据完整性由服务端 listing-scope 统一校验）。
+// 旧“下架”或未知/缺失占用状态返回空串（待核），绝不擅自默认成“空房”。
+const houseStatusForm = (status) =>
+  status === "在租"
+    ? "空房"
+    : status === "占用"
+      ? "暂用"
+      : ["空房", "已租", "维修", "暂用"].includes(status)
+        ? status
+        : "";
+const houseDelisted = (r) => r.listingPublished === false || r.status === "下架";
 async function loadRoute(reset = true) {
   if (!session) return;
   route = location.hash.slice(1) || "dashboard";
@@ -300,7 +334,7 @@ function dashboard(data) {
   );
 }
 function houseTable(items, compact = false) {
-  return `<div class="table-wrap"><table><thead><tr><th>房源信息</th>${compact ? "" : "<th>户型 / 面积</th>"}<th>月租金</th><th>状态</th>${compact ? "" : "<th>操作</th>"}</tr></thead><tbody>${items.map((r) => `<tr><td><div class="house-cell">${image(r.cover || r.images?.[0])}<div><strong>${esc(r.title)}</strong><small>${esc(r.community)} · ${esc(r.address)}</small></div></div></td>${compact ? "" : `<td>${esc(r.layoutName || r.rooms)} ${r.layoutCode ? `<span class="badge blue">${esc(r.layoutCode)}</span>` : ""}<br><small>${esc(r.area)} ㎡ · ${esc(r.rentType)}</small></td>`}<td class="price">¥ ${Number(r.price || 0).toLocaleString()}<small>/月</small></td><td>${badge(r.status)}</td>${compact ? "" : `<td><div class="actions"><button data-edit="${esc(r._id)}">${canWrite("houses") ? "编辑" : "查看"}</button>${canWrite("houses") ? `<button data-toggle="${esc(r._id)}">${r.status === "在租" ? "下架" : "上架"}</button>` : ""}</div></td>`}</tr>`).join("")}</tbody></table></div>`;
+  return `<div class="table-wrap"><table><thead><tr><th>房源信息</th>${compact ? "" : "<th>户型 / 面积</th>"}<th>月租金</th><th>状态</th>${compact ? "" : "<th>操作</th>"}</tr></thead><tbody>${items.map((r) => `<tr><td><div class="house-cell">${image(r.cover || r.images?.[0])}<div><strong>${esc(r.title)}</strong><small>${esc(r.community)} · ${esc(r.address)}</small></div></div></td>${compact ? "" : `<td>${esc(r.layoutName || r.rooms)} ${r.layoutCode ? `<span class="badge blue">${esc(r.layoutCode)}</span>` : ""}<br><small>${esc(r.area)} ㎡ · ${esc(r.rentType)}</small></td>`}<td class="price">¥ ${Number(r.price || 0).toLocaleString()}<small>/月</small></td><td>${badge(r.status)}${houseDelisted(r) && r.status !== "下架" ? '<span class="badge">已下架</span>' : ""}</td>${compact ? "" : `<td><div class="actions"><button data-edit="${esc(r._id)}">${canWrite("houses") ? "编辑" : "查看"}</button>${canWrite("houses") ? `<button data-toggle="${esc(r._id)}">${houseDelisted(r) ? "上架" : "下架"}</button>` : ""}</div></td>`}</tr>`).join("")}</tbody></table></div>`;
 }
 const descriptions = {
   houses: "维护房源信息、租金与展示状态，让好房源被看见。",
@@ -317,7 +351,7 @@ function listPage() {
       : "";
   $("#workspace").innerHTML =
     head(labels[route], descriptions[route], add) +
-    `<section class="panel"><div class="filters"><form class="search-form" id="search"><label class="search-box">${icon("search")}<input name="q" aria-label="搜索" placeholder="${route === "users" ? "搜索姓名、手机号" : "输入关键词搜索"}" value="${esc(query)}"></label>${["houses", "content"].includes(route) ? `<select class="filter-select" name="status" aria-label="筛选状态"><option value="">全部状态</option>${(route === "houses" ? ["在租", "已租", "下架"] : ["true", "false"]).map((v) => `<option value="${v}" ${status === v ? "selected" : ""}>${v === "true" ? "已发布" : v === "false" ? "草稿" : v}</option>`).join("")}</select>` : ""}<button class="btn">搜索</button></form><button class="btn" id="refresh">${icon("refresh")}刷新</button></div>${rows.length ? (route === "houses" ? houseTable(rows) : otherTable()) : empty(query || status ? "没有符合条件的记录" : "暂无记录，可从右上角开始新增")}<div class="pagination"><span>共 ${total} 条记录 · 每页 10 条</span><div class="pages"><button id="prev" aria-label="上一页" ${page === 1 ? "disabled" : ""}>‹</button><span>${page}</span><small>/ ${Math.max(1, Math.ceil(total / 10))}</small><button id="next" aria-label="下一页" ${page * 10 >= total ? "disabled" : ""}>›</button></div></div></section>` +
+    `<section class="panel"><div class="filters"><form class="search-form" id="search"><label class="search-box">${icon("search")}<input name="q" aria-label="搜索" placeholder="${route === "users" ? "搜索姓名、手机号" : "输入关键词搜索"}" value="${esc(query)}"></label>${["houses", "content"].includes(route) ? `<select class="filter-select" name="status" aria-label="筛选状态"><option value="">全部状态</option>${(route === "houses" ? ["空房", "已租", "维修", "暂用", "下架"] : ["true", "false"]).map((v) => `<option value="${v}" ${status === v ? "selected" : ""}>${v === "true" ? "已发布" : v === "false" ? "草稿" : v}</option>`).join("")}</select>` : ""}<button class="btn">搜索</button></form><button class="btn" id="refresh">${icon("refresh")}刷新</button></div>${rows.length ? (route === "houses" ? houseTable(rows) : otherTable()) : empty(query || status ? "没有符合条件的记录" : "暂无记录，可从右上角开始新增")}<div class="pagination"><span>共 ${total} 条记录 · 每页 10 条</span><div class="pages"><button id="prev" aria-label="上一页" ${page === 1 ? "disabled" : ""}>‹</button><span>${page}</span><small>/ ${Math.max(1, Math.ceil(total / 10))}</small><button id="next" aria-label="下一页" ${page * 10 >= total ? "disabled" : ""}>›</button></div></div></section>` +
     footer();
   $("#search").onsubmit = (e) => {
     e.preventDefault();
@@ -444,8 +478,27 @@ async function edit(resource, record) {
           ["合租", "合租"],
         ],
       }) +
-      field("status", "展示状态", r.status || "下架", {
-        choices: ["下架", "在租", "已租"].map((v) => [v, v]),
+      field("status", "房源状态 *", houseStatusForm(r.status), {
+        required: true,
+        choices: [
+          ["", "待核（请选择占用状态）"],
+          ["空房", "空房"],
+          ["已租", "已租"],
+          ["维修", "维修"],
+          ["暂用", "暂用"],
+        ],
+      }) +
+      field("listingPublished", "上架状态", houseDelisted(r) || !r._id ? "false" : "true", {
+        choices: [
+          ["true", "上架"],
+          ["false", "下架"],
+        ],
+      }) +
+      field("availableForRent", "出租资格", r.availableForRent === true ? "true" : "false", {
+        choices: [
+          ["true", "具备"],
+          ["false", "不具备"],
+        ],
       }) +
       field("tags", "标签（用逗号分隔）", (r.tags || []).join("，"), {
         full: true,
@@ -634,12 +687,18 @@ async function edit(resource, record) {
     for (const k of ["price", "area", "sortOrder"])
       if (k in d) d[k] = Number(d[k]);
     if ("enabled" in d) d.enabled = d.enabled === "true";
+    if ("listingPublished" in d) d.listingPublished = d.listingPublished === "true";
+    if ("availableForRent" in d) d.availableForRent = d.availableForRent === "true";
     if ("tags" in d)
       d.tags = d.tags
         .split(/[,，]/)
         .map((s) => s.trim())
         .filter(Boolean);
-    if (resource === "houses") d.images = r.images || [];
+    if (resource === "houses") {
+      d.images = r.images || [];
+      // 并发保护：既有记录始终携带版本号（旧行以 0 为初始版本）。
+      if (r._id) d.expectedRevision = r.revision ?? 0;
+    }
     if (resource === "content") d.vrFile = vrAttachment;
     const save = $("#save");
     save.disabled = true;
@@ -678,9 +737,9 @@ async function toggle(r) {
   const resource = route;
   const action =
     resource === "houses"
-      ? r.status === "在租"
-        ? "下架"
-        : "上架"
+      ? houseDelisted(r)
+        ? "上架"
+        : "下架"
       : r.enabled
         ? "撤回"
         : "发布";
@@ -692,21 +751,27 @@ async function toggle(r) {
   )
     return;
   try {
-    const d =
-      resource === "houses"
-        ? { ...r, status: r.status === "在租" ? "下架" : "在租" }
-        : {
-            ...r,
-            description: r.description || r.content || r.text || "",
-            image: r.image || r.cover || "",
-            author: typeof r.author === "string" ? r.author : "物业服务中心",
-            sortOrder: r.sortOrder || 0,
-            enabled: !r.enabled,
-          };
-    await api(`${resource}/${encodeURIComponent(r._id)}`, {
-      method: "PUT",
-      data: d,
-    });
+    if (resource === "houses") {
+      // 上下架只改发布位，由服务端按出租资格约束；不把整条过期 row 写回，
+      // 避免覆盖已租/隐藏/公共/测试等业务字段。
+      await api(`houses/${encodeURIComponent(r._id)}/publish`, {
+        method: "POST",
+        data: { listingPublished: houseDelisted(r), expectedRevision: r.revision ?? 0 },
+      });
+    } else {
+      const d = {
+        ...r,
+        description: r.description || r.content || r.text || "",
+        image: r.image || r.cover || "",
+        author: typeof r.author === "string" ? r.author : "物业服务中心",
+        sortOrder: r.sortOrder || 0,
+        enabled: !r.enabled,
+      };
+      await api(`${resource}/${encodeURIComponent(r._id)}`, {
+        method: "PUT",
+        data: d,
+      });
+    }
     toast(`已${action}`);
     await loadRoute(false);
   } catch (e) {

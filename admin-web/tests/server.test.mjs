@@ -71,7 +71,9 @@ const house = {
   area: 50,
   rooms: "1室1厅",
   rentType: "整租",
-  status: "下架",
+  status: "空房",
+  listingPublished: false,
+  availableForRent: true,
   cover: "",
   description: "测试",
 };
@@ -120,26 +122,183 @@ test("house creation, filtering, publishing, auditing and persistence", async ()
   });
   assert.equal(created.status, 201);
   assert.equal(created.data.role, undefined);
+  assert.equal(created.data.status, "空房");
+  assert.equal(created.data.listingPublished, false);
   const id = created.data._id;
   assert.equal(
     (
       await request(`houses/${id}`, {
         method: "PUT",
-        data: { ...house, status: "在租" },
+        data: { ...house, status: "空房", listingPublished: true, expectedRevision: 1 },
       })
     ).status,
     200,
   );
-  const list = await request("houses?q=测试房源&status=在租");
+  const list = await request("houses?q=测试房源&status=空房");
   assert.equal(list.data.total, 1);
   assert.equal(list.data.rows[0]._id, id);
+  assert.equal(list.data.rows[0].listingPublished, true);
   const audit = await request("audit?q=" + id);
   assert.equal(audit.data.total, 2);
   const persisted = await new LocalStore(dir).init();
+  const saved = (await persisted.list("houses")).find((h) => h._id === id);
+  assert.equal(saved.status, "空房");
+  assert.equal(saved.listingPublished, true);
+});
+test("house status supports four states, maps legacy values and keeps 下架 as publish only", async () => {
+  for (const status of ["空房", "已租", "维修", "暂用"]) {
+    const r = await request("houses", {
+      method: "POST",
+      data: { ...house, status },
+    });
+    assert.equal(r.status, 201, status);
+    assert.equal(r.data.status, status);
+  }
+  // 旧状态兼容：在租 → 空房；占用 → 暂用
   assert.equal(
-    (await persisted.list("houses")).find((h) => h._id === id).status,
-    "在租",
+    (await request("houses", { method: "POST", data: { ...house, status: "在租" } }))
+      .data.status,
+    "空房",
   );
+  assert.equal(
+    (await request("houses", { method: "POST", data: { ...house, status: "占用" } }))
+      .data.status,
+    "暂用",
+  );
+  // 下架是发布状态，不得写入房源状态
+  assert.equal(
+    (await request("houses", { method: "POST", data: { ...house, status: "下架" } }))
+      .status,
+    400,
+  );
+  // 上架状态必须是布尔
+  assert.equal(
+    (await request("houses", { method: "POST", data: { ...house, listingPublished: "true" } }))
+      .status,
+    400,
+  );
+});
+test("publish endpoint flips only the publish bit and refuses non-rentable houses", async () => {
+  const created = await request("houses", { method: "POST", data: house });
+  const id = created.data._id;
+  assert.equal(created.data.listingPublished, false);
+  assert.equal(created.data.revision, 1);
+  // 上架：只改发布位，业务字段不变
+  const published = await request(`houses/${id}/publish`, {
+    method: "POST",
+    data: { listingPublished: true, expectedRevision: 1 },
+  });
+  assert.equal(published.status, 200);
+  assert.equal(published.data.listingPublished, true);
+  assert.equal(published.data.status, "空房");
+  assert.equal(published.data.title, "测试房源");
+  assert.equal(published.data.price, 2000);
+  assert.equal(published.data.revision, 2);
+  // 已租/维修/暂用/不具备出租资格 不能上架
+  for (const patch of [
+    { status: "已租", availableForRent: false },
+    { status: "维修", availableForRent: false },
+    { status: "暂用", availableForRent: false },
+    { availableForRent: false },
+  ]) {
+    const r = await request("houses", { method: "POST", data: { ...house, ...patch } });
+    assert.equal(r.status, 201, JSON.stringify(patch));
+    const blocked = await request(`houses/${r.data._id}/publish`, {
+      method: "POST",
+      data: { listingPublished: true, expectedRevision: r.data.revision },
+    });
+    assert.equal(blocked.status, 400, JSON.stringify(patch));
+  }
+  // 公共/测试标记（非表单白名单字段）同样不能被上架
+  const publicRow = (await app.store.list("houses")).find((h) => h._id === id);
+  await app.store.change("houses", id, (old) => ({ isPublic: true, revision: (Number(old.revision) || 0) + 1 }), { actor: "test", actorId: "test", action: "test" });
+  const publicBlocked = await request(`houses/${id}/publish`, {
+    method: "POST",
+    data: { listingPublished: true, expectedRevision: (await app.store.list("houses")).find((h) => h._id === id).revision },
+  });
+  assert.equal(publicBlocked.status, 400, "isPublic");
+  await app.store.change("houses", id, (old) => ({ isPublic: false, isTestPreset: true, revision: (Number(old.revision) || 0) + 1 }), { actor: "test", actorId: "test", action: "test" });
+  const testBlocked = await request(`houses/${id}/publish`, {
+    method: "POST",
+    data: { listingPublished: true, expectedRevision: (await app.store.list("houses")).find((h) => h._id === id).revision },
+  });
+  assert.equal(testBlocked.status, 400, "isTestPreset");
+  assert.equal(publicRow.listingPublished, true, "原始记录未被测试改动的字段不受影响");
+});
+test("revision guard rejects missing, invalid and stale versions without losing updates", async () => {
+  const created = await request("houses", { method: "POST", data: house });
+  const id = created.data._id;
+  assert.equal(created.data.revision, 1);
+  // 缺失 / 无效 / 过期 / 脏版本 一律 409，不丢更新；不做类型强转
+  assert.equal((await request(`houses/${id}`, { method: "PUT", data: { ...house, price: 3000 } })).status, 409, "缺失版本");
+  assert.equal((await request(`houses/${id}`, { method: "PUT", data: { ...house, price: 3000, expectedRevision: "abc" } })).status, 409, "无效版本");
+  for (const dirty of [null, false, true, [], "0", "1", -1, 1.5]) {
+    assert.equal(
+      (await request(`houses/${id}`, { method: "PUT", data: { ...house, price: 3000, expectedRevision: dirty } })).status,
+      409,
+      `脏版本 ${JSON.stringify(dirty)} 不得被强转为合法版本`,
+    );
+  }
+  assert.equal((await request(`houses/${id}`, { method: "PUT", data: { ...house, price: 3000, expectedRevision: 0 } })).status, 409, "过期版本");
+  assert.equal((await request(`houses/${id}/publish`, { method: "POST", data: { listingPublished: true, expectedRevision: 0 } })).status, 409, "发布过期版本");
+  // 用正确版本编辑 → 200，revision 递增，业务字段保留
+  const okEdit = await request(`houses/${id}`, { method: "PUT", data: { ...house, price: 3000, expectedRevision: 1 } });
+  assert.equal(okEdit.status, 200);
+  assert.equal(okEdit.data.price, 3000);
+  assert.equal(okEdit.data.revision, 2);
+  const persisted = (await app.store.list("houses")).find((h) => h._id === id);
+  assert.equal(persisted.price, 3000);
+  assert.equal(persisted.status, "空房");
+});
+test("edit/create/saveListing force non-qualified houses to stay delisted", async () => {
+  // 新建即使提交 listingPublished=true 也一律下架
+  const created = await request("houses", { method: "POST", data: { ...house, listingPublished: true } });
+  assert.equal(created.data.listingPublished, false);
+  // 已租不可通过编辑直接上架
+  const rented = await request("houses", { method: "POST", data: { ...house, status: "已租", availableForRent: false } });
+  const rentedEdit = await request(`houses/${rented.data._id}`, {
+    method: "PUT",
+    data: { ...house, status: "已租", availableForRent: false, listingPublished: true, expectedRevision: rented.data.revision },
+  });
+  assert.equal(rentedEdit.status, 200);
+  assert.equal(rentedEdit.data.listingPublished, false, "已租编辑不得上架");
+  // 旧下架（占用未知）不能同一次提交改为空房并上架
+  const legacyDelisted = await request("houses", { method: "POST", data: { ...house, status: "空房", listingPublished: false } });
+  await app.store.change("houses", legacyDelisted.data._id, (old) => ({ status: "下架", listingPublished: false, revision: (Number(old.revision) || 0) + 1 }), { actor: "t", actorId: "t", action: "t" });
+  const legacyRow = (await app.store.list("houses")).find((h) => h._id === legacyDelisted.data._id);
+  const legacyEdit = await request(`houses/${legacyDelisted.data._id}`, {
+    method: "PUT",
+    data: { ...house, status: "空房", listingPublished: true, expectedRevision: legacyRow.revision },
+  });
+  assert.equal(legacyEdit.status, 200);
+  assert.equal(legacyEdit.data.listingPublished, false, "旧下架不能同一次提交改为空房并上架");
+});
+test("houses filter matches 下架 by listingPublished=false and normalizes legacy status", async () => {
+  const delisted = await request("houses", { method: "POST", data: { ...house, listingPublished: false } });
+  // 新建一律下架，只有走 publish 端点才转上架
+  const created = await request("houses", { method: "POST", data: house });
+  const live = await request(`houses/${created.data._id}/publish`, {
+    method: "POST",
+    data: { listingPublished: true, expectedRevision: created.data.revision },
+  });
+  assert.equal(live.data.listingPublished, true);
+  const filtered = await request("houses?status=下架&pageSize=100");
+  const ids = filtered.data.rows.map((r) => r._id);
+  assert.ok(ids.includes(delisted.data._id));
+  assert.ok(!ids.includes(created.data._id));
+  // 旧“在租”归一为“空房”后仍可被“空房”筛选命中
+  const legacy = await request("houses", { method: "POST", data: { ...house, status: "在租" } });
+  assert.equal(legacy.data.status, "空房");
+  const vacant = await request("houses?status=空房&pageSize=100");
+  assert.ok(vacant.data.rows.some((r) => r._id === legacy.data._id));
+});
+test("dashboard published count aligns with getHouses rent eligibility", async () => {
+  const all = await app.store.list("houses");
+  const expected = all.filter((h) =>
+    h.status === "空房" && h.availableForRent === true && h.listingPublished !== false &&
+    h.isPublic !== true && h.isTestPreset !== true).length;
+  const d = await request("dashboard");
+  assert.equal(d.data.counts.published, expected);
 });
 test("invalid fields, image schemes and missing records fail without writes", async () => {
   const count = (await app.store.list("houses")).length;

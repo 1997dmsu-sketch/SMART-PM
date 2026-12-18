@@ -5,6 +5,9 @@
 const cloud = require('wx-server-sdk');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
+// 房源状态与上架范围单一事实来源；未迁移的旧“在租”仍按可出租处理。
+const listing = require('./listing-scope');
+
 const db = cloud.database();
 const _ = db.command;
 
@@ -22,8 +25,9 @@ exports.main = async (event = {}) => {
 
   try {
     // 旧版未发送 listingScope。两个版本的列表、详情和推荐使用相同的上架范围。
+    // 可出租状态集合来自 listing-scope（空房 + 旧“在租”），避免重复维护口径。
     const filter = {
-      status: _.in(['在租', '空房']),
+      status: _.in(listing.rentableStatuses()),
       community: '栖山苑', floor: _.in([8, '8', '8层', '8楼']),
       availableForRent: true
     };
@@ -69,7 +73,7 @@ exports.main = async (event = {}) => {
         // 兼容旧客户端二次过滤。只转换返回值。
         houses: list.data.map(row => ({
           // 旧客户端优先使用 id 打开详情，必须与精确查询的 _id 一致。
-          ...row, id: row._id, status: event.houseStatusVersion === 2 ? '空房' : '在租'
+          ...row, id: row._id, status: event.houseStatusVersion === 2 ? listing.STATUS.VACANT : '在租'
         })),
         total: total.total,
         page,

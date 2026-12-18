@@ -87,7 +87,7 @@
     },
     {
       "path": "admin-web/server.mjs",
-      "sha256": "b110917ca88d347036a7f2a27c96148a67e818fe0f01d9c11b16e580fa78dd16",
+      "sha256": "afdc1c5d2e51cd835954f28d2fb4ddc4f8bd034d7721849b5055f0f0886e6c91",
       "purpose": "管理后台服务：/api/* 对 HEAD 一律 405（封堵 /api/accounts 非GET保存分支的 Origin/CSRF 绕过）；新增 GET /api/tenant-password-accounts/residents 路由；公开错误码增加 USER_NOT_VERIFIED/IDENTITY_UNVERIFIED。",
       "baselineSha256": null
     },
@@ -911,17 +911,17 @@
       "path": "miniprogram/pages/life/index.js",
       "purpose": "2026-11-25账号密码与栖山苑隔离测试基准的实现、页面、部署契约或可执行离线验证。",
       "baselineSha256": null,
-      "sha256": "5b9a6c7f6999151de23ba99f7b214b7bd1ffe90c725ae1434e6f6f28e452077d"
+      "sha256": "be05c123f117e15ebfe6daa34a87753166d6f906acdb720d5b4ab08840db61a6"
     },
     {
       "path": "miniprogram/pages/life/index.wxml",
       "purpose": "2026-11-25账号密码与栖山苑隔离测试基准的实现、页面、部署契约或可执行离线验证。",
       "baselineSha256": null,
-      "sha256": "abd66d4bfde265d4edbd31f5b59b70f908853919af9e3a555a498163af753198"
+      "sha256": "0509335c4f3d2ac672d3d97947fe2b38e6677c8fc7228986ec3c63a6cb54dabc"
     },
     {
       "path": "miniprogram/pages/life/index.wxss",
-      "sha256": "1192620babdcc6f046253d3e925273dda2baa3d76d53156244a84b17c6fe987d",
+      "sha256": "026c78aa746750720738d739b4886c320d60d2282d4ddf9648acb4f184ed990a",
       "purpose": "2026-12-02 七项需求草稿及限定修复：已核对固定基础提交和原始草稿，审阅执行源、接口、测试或说明；仅离线来源登记，非部署放行。",
       "baselineSha256": null
     },
@@ -1907,7 +1907,7 @@
       "path": "docs/backend-changes.json",
       "baselineSha256": null,
       "purpose": "2026-12-14 r2 exact audited historical-slot maintenance, native transaction safety or documented backend-source validation; no automatic door dispatch.",
-      "sha256": "57284aad90b31e99a4d02283bb7a6c2b928a46348996700734a4d78537d88de7"
+      "sha256": "3bd2733b9b23101e8714bd969fb579cd93164881dc4dd73cbc3857a24478aefd"
     },
     {
       "path": "tests/source-vendor-boundary.test.cjs",

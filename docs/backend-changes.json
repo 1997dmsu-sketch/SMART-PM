@@ -1,8 +1,8 @@
 {
   "cloudfunctions/getHouses/index.js": {
     "originalSha256": "204bb88b13078e19910038035420ae83d444b3e68ee57358c72066878614518d",
-    "sha256": "8c110cbb3302b7bf7155dbb7d4450782992f60c2fd1bc75114a7a04f6760edef",
-    "reason": "在分页和计数前排除公共用房；支持按 ID 重新验证客户房源详情可见性。"
+    "sha256": "3afcb28a48bb58a87e40414f41cb1fc790a72e02b0de9de0cea6b35f47dc973e",
+    "reason": "沿用 ecfa808 的栖山苑八楼、精确 ID、分页计数前的公共房与发布过滤及新旧客户端兼容。由同目录 listing-scope.js 统一可出租状态与四状态映射。"
   },
   "cloudfunctions/adminLogin/index.js": {
     "originalSha256": "9baec8d1b6bb46f12b13f823e0a7734b052a4deaf98bdf15aeb75b13d7565a7e",

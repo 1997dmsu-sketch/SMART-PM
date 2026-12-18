@@ -1,6 +1,7 @@
 import { floorPlan, roomPlan } from "../public/auto-fill.js";
 import { createHash } from "node:crypto";
-import { fail } from "./model.mjs";
+import { fail, checkRevision } from "./model.mjs";
+import listingScope from "../../cloudfunctions/getHouses/listing-scope.js";
 const ref = (collection, id) => ({ collection, id });
 const stable = (...parts) =>
   createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 24);
@@ -412,7 +413,7 @@ export class PropertyService {
     );
     return { count: selected.length };
   }
-  async saveListing(id, data, roomId, audit) {
+  async saveListing(id, data, roomId, audit, expectedRevision) {
     const creating = !id;
     const rooms = await this.store.list("rooms");
     const initial = rooms.find((r) => r._id === roomId);
@@ -431,6 +432,8 @@ export class PropertyService {
           fail("该房间已经关联另一条房源", 409);
         if (old?.propertyRoomId && old.propertyRoomId !== roomId)
           fail("已关联房源不可更换房间");
+        // 并发保护：既有关联房源要求有效版本（缺失/无效/过时一律拒绝）。
+        if (!creating) checkRevision(old, expectedRevision);
         const canonical = Object.fromEntries(
           [
             "communityId",
@@ -446,6 +449,13 @@ export class PropertyService {
             "rooms",
           ].map((k) => [k, room[k] || ""]),
         );
+        const merged = {
+          ...old,
+          ...data,
+          ...canonical,
+          isPublic: room.isPublic === true,
+          propertyRoomId: roomId,
+        };
         return [
           {
             collection: "houses",
@@ -455,6 +465,9 @@ export class PropertyService {
               ...canonical,
               isPublic: room.isPublic === true,
               propertyRoomId: roomId,
+              revision: (Number(old?.revision) || 0) + 1,
+              // 关联保存同样按服务端权威合并结果解析发布位，非资格强制下架。
+              listingPublished: listingScope.resolveListingPublished(data.listingPublished, old, merged),
             },
           },
           { collection: "rooms", id: roomId, data: { listingId: id } },

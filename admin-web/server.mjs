@@ -6,6 +6,7 @@ import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join, resolve, extname } from "node:path";
 import { PropertyService } from "./lib/property.mjs";
+import listingScope from "../cloudfunctions/getHouses/listing-scope.js";
 import { LocalStore, CloudStore } from "./lib/store.mjs";
 import { LocalCloudDatabase } from "./lib/local-cloud-database.mjs";
 import { AdminTenantPasswordAccounts } from "./lib/tenant-password-accounts.mjs";
@@ -19,6 +20,7 @@ import {
   publicRecord,
   filterRows,
   resources,
+  checkRevision,
   HttpError,
   fail,
 } from "./lib/model.mjs";
@@ -568,7 +570,10 @@ export async function createApp({
           return send({
             counts: {
               houses: houses.length,
-              published: houses.filter((h) => h.status === "在租").length,
+              // 全库口径：可上架资格 + 未下架。与 getHouses 的布尔语义一致
+              // （availableForRent 严格 true、isPublic/isTestPreset 缺失或 false、
+              // listingPublished 缺失或 true），但不含 getHouses 的 community/栖山苑·8楼范围。
+              published: houses.filter((h) => listingScope.isPublishedForRent(h)).length,
               content: content.length,
               drafts: content.filter((c) => !c.enabled).length,
               users: users.length,
@@ -625,7 +630,7 @@ export async function createApp({
             ...(await store.list("admin_audit")),
             ...accounts.events,
           ].sort((a, b) => b.createdAt - a.createdAt);
-          return send(filterRows(rows, Object.fromEntries(url.searchParams)));
+          return send(filterRows(rows, Object.fromEntries(url.searchParams), "audit"));
         }
         if (path === "/api/vr-upload" && method === "POST") {
           authorize(account.role, "uploads", true);
@@ -772,6 +777,29 @@ export async function createApp({
           );
           return send(publicRecord("users", result));
         }
+        if (parts[3] === "publish" && resource === "houses" && method === "POST") {
+          // 上下架只改发布位，受服务端出租资格约束；已租/维修/暂用/待核/公共/
+          // 测试不得被误开放。用 revision 乐观锁防止丢更新，只写 listingPublished。
+          const data = await body(req);
+          if (typeof data.listingPublished !== "boolean") fail("上架状态错误");
+          const expectedRevision = data.expectedRevision;
+          const result = await store.change(
+            "houses",
+            id,
+            (old) => {
+              if (!old) fail("记录不存在", 404);
+              checkRevision(old, expectedRevision);
+              if (data.listingPublished === true && !listingScope.isPublishable(old))
+                fail("该房源不具备出租资格（已租/维修/暂用/待核/公共/测试），不能上架");
+              return {
+                listingPublished: data.listingPublished,
+                revision: (Number(old.revision) || 0) + 1,
+              };
+            },
+            audit(data.listingPublished ? "上架" : "下架"),
+          );
+          return send(publicRecord("houses", result));
+        }
         if (parts[3]) fail("接口不存在", 404);
         if (method === "GET" && !id) {
           const rows = (await store.list(resource)).map((r) =>
@@ -781,12 +809,15 @@ export async function createApp({
             filterRows(
               rows.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)),
               Object.fromEntries(url.searchParams),
+              resource,
             ),
           );
         }
         if ((method === "POST" && !id) || (method === "PUT" && id)) {
           if (resource === "users" && !id) fail("用户由小程序授权登录创建");
           const input = await body(req);
+          // 并发保护：读取白名单剥离前的版本号，供下方乐观锁核对。
+          const expectedRevision = input.expectedRevision;
           const data = validate(resource, input);
           if (
             mode === "live" &&
@@ -814,6 +845,7 @@ export async function createApp({
                   data,
                   roomId,
                   audit(id ? "编辑关联房源" : "新增关联房源"),
+                  expectedRevision,
                 ),
                 id ? 200 : 201,
               );
@@ -832,6 +864,15 @@ export async function createApp({
             id,
             (old) => {
               if (id && !old) fail("记录不存在", 404);
+              if (resource === "houses") {
+                if (id) checkRevision(old, expectedRevision);
+                const merged = { ...old, ...data };
+                const patch = { ...data, revision: (Number(old?.revision) || 0) + 1 };
+                // 发布位始终按服务端权威合并结果解析（新建下架；非资格强制下架；
+                // 未提交也不保留旧已租/待核转空房的可见位，且绝不写入 undefined）。
+                patch.listingPublished = listingScope.resolveListingPublished(data.listingPublished, old, merged);
+                return patch;
+              }
               return data;
             },
             audit(id ? "编辑记录" : "新增记录"),

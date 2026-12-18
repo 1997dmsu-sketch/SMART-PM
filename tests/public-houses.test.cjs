@@ -37,9 +37,18 @@ function harness(rows) {
     },
   };
   const cloud = { init() {}, database: () => db };
+  const listingScope = require('../cloudfunctions/getHouses/listing-scope.js');
   const exports = {};
   vm.runInNewContext(fs.readFileSync(require.resolve('../cloudfunctions/getHouses/index.js'), 'utf8'),
-    { exports, require: () => cloud, console });
+    {
+      exports,
+      require: (id) => {
+        if (id === 'wx-server-sdk') return cloud;
+        if (id === './listing-scope') return listingScope;
+        throw new Error(`unexpected require in getHouses: ${id}`);
+      },
+      console,
+    });
   return exports.main;
 }
 

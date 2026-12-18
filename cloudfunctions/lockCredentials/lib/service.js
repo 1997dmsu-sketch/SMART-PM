@@ -7,7 +7,8 @@ const { deviceTarget, sameTarget, GRANT_FIELDS } = require('./access-policy');
 const C = Object.freeze({ commands: 'lock_credential_commands', credentials: 'lock_credentials',
   config: 'resident_access_config', users: 'users', devices: 'devices', identities: 'tenant_auth_identities',
   audit: 'lock_credential_audit', outbox: 'resident_access_outbox',
-  cleanupReceipts: 'lock_credential_cleanup_receipts', leases: 'resident_leases', bindings: 'resident_device_bindings' });
+  cleanupReceipts: 'lock_credential_cleanup_receipts', leases: 'resident_leases', bindings: 'resident_device_bindings',
+  rate: 'lock_credential_rate' });
 const TERMINAL = new Set(['COMMAND_ACCEPTED', 'DEVICE_REJECTED', 'UNKNOWN_NO_RETRY', 'INVALIDATED', 'EXPIRED']);
 const FIELDS = Object.freeze({ add: ['action', 'deviceId', 'requestId', 'pin'],
   change: ['action', 'deviceId', 'credentialId', 'revision', 'requestId', 'pin'],
@@ -86,7 +87,38 @@ function createLockCredentialService({ store, key, providers = {}, authorizeAcce
       || typeof provider.contractVersion !== 'string' || value.passwordContracts?.ttlock !== provider.contractVersion) fail('PROVIDER_CONFIGURATION_REQUIRED');
     const ttl = value.passwordCommandTtlMs ?? 30000;
     if (!Number.isSafeInteger(ttl) || ttl < 1000 || ttl > 60000) fail('PASSWORD_CONFIGURATION_INVALID');
-    return { provider, ttl, revision: value.revision };
+    // 撤权(cleanup)不依赖、也不校验限流字段；无效限流配置不得阻断独立撤权流程。
+    if (cleanup) return { provider, ttl, revision: value.revision };
+    // 住户改密频率限制：保守默认每 (住户,绑定门锁) 每 10 分钟最多 5 次，可在配置显式调整。
+    const rateMax = value.passwordRateLimitMax ?? 5;
+    const rateWindowMs = value.passwordRateLimitWindowMs ?? 600000;
+    if (!Number.isSafeInteger(rateMax) || rateMax < 1 || rateMax > 60) fail('PASSWORD_CONFIGURATION_INVALID');
+    if (!Number.isSafeInteger(rateWindowMs) || rateWindowMs < 60000 || rateWindowMs > 86400000) fail('PASSWORD_CONFIGURATION_INVALID');
+    return { provider, ttl, revision: value.revision, rateLimit: { max: rateMax, windowMs: rateWindowMs } };
+  }
+  // 固定窗口计数，键为 hash(userId\0deviceDocId)。事务内与命令创建同原子：
+  // 幂等重放已在调用前返回不计数；新命令无论最终成功/被拒/未知都在准备期计一次。
+  // 窗口起始按首笔锚定：时钟回退不会重置窗口（不会绕过限制），仅可能保守延长；
+  // 真实时间越过 windowStart+windowMs 即自动恢复。并发跨实例由事务提交隔离保证。
+  // 既有行必须与当前身份/绑定精确一致且 windowStart/count 为合法非负整数；
+  // 任何异常行在重置/写入前 fail-closed 拒绝，防止计数被破坏。
+  async function consumeRateBudget(tx, identity, device, cfg) {
+    const { max, windowMs } = cfg.rateLimit;
+    const nowMs = time();
+    const rateId = `rate_${hash(`${identity.userId}\0${device._id}`)}`;
+    const row = await tx.get(C.rate, rateId);
+    if (row) {
+      if (row._id !== rateId || row.userId !== identity.userId || row.deviceDocId !== device._id
+        || row.deviceId !== device.deviceId || !Number.isSafeInteger(row.windowStart) || row.windowStart < 1
+        || !Number.isSafeInteger(row.count) || row.count < 0) fail('RATE_STATE_INVALID');
+    }
+    const reset = !row || nowMs >= row.windowStart + windowMs;
+    const next = reset ? { _id: rateId, userId: identity.userId, deviceDocId: device._id,
+      deviceId: device.deviceId, windowStart: nowMs, count: 0, updatedAt: nowMs }
+      : { ...row, updatedAt: nowMs };
+    if (next.count >= max) fail('PASSWORD_RATE_LIMIT');
+    next.count += 1;
+    await tx.put(C.rate, rateId, next);
   }
   async function admin(tx, identity) {
     const value = await verifyUser(tx, identity.userId, identity);
@@ -213,6 +245,7 @@ function createLockCredentialService({ store, key, providers = {}, authorizeAcce
         || credential.leaseId !== grant.leaseId || credential.leaseRevision !== grant.leaseRevision
         || credential.bindingRevision !== grant.bindingRevision || credential.status !== 'ACTIVE'
         || credential.revision !== event.revision) fail('CREDENTIAL_REVISION_CONFLICT');
+      await consumeRateBudget(tx, identity, currentDevice, currentCfg);
       const commandId = freshId('pin');
       if (await tx.get(C.commands, commandId)) fail('IDENTIFIER_COLLISION');
       const command = { kind: 'command', commandId, userId: identity.userId, deviceId: event.deviceId,

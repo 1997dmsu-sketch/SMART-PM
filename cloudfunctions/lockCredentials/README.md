@@ -25,7 +25,9 @@
 
 无任何默认凭据、设备 ID、密钥或启用种子。`resident_access_config/main` 必须显式具备 `enabled:true`、`passwordDispatchEnabled:true`、正整数 revision、`passwordContracts.ttlock:'ttlock-keyboardpwd-v3-gateway-v1'`。命令TTL为 passwordCommandTtlMs（技术默认30000ms，允许1000–60000ms），始终受租期上界裁剪。该配置不是修改设备的授权记录；本轮未创建或开启。
 
-默认入口的 TTLock 传输还必须从函数本地环境读取 `TTLOCK_CLIENT_ID`、`TTLOCK_ACCESS_TOKEN`；不重用账号登录密码，不将 token 放入小程序、数据库命令、日志或响应。本实现不自动获取或刷新 OAuth token，不失败后自动重试。认证生命周期及实际权限由部署负责人配置核实。
+住户改密频率限制：`passwordRateLimitMax`（默认 5，允许 1–60）、`passwordRateLimitWindowMs`（默认 600000ms 即 10 分钟，允许 60000–86400000ms）。按「每住户 × 每绑定门锁」固定窗口计数，键为 `lock_credential_rate/rate_<hash(userId\0deviceDocId)>`，在 prepare 事务内与命令创建同原子。新命令（add/change/delete）无论最终成功/被拒/未知都在准备期计一次；幂等重放不重复计次；时钟回退不重置窗口（不会绕过限制，仅可能保守延长），真实时间越过 `windowStart+windowMs` 自动恢复；并发跨实例由事务提交隔离保证。超限返回 `PASSWORD_RATE_LIMIT`，不产生命令/审计/设备调用。既有计数行必须与当前身份/绑定一致且 windowStart/count 为合法非负整数，异常行在重置/写入前拒绝并返回 `RATE_STATE_INVALID`（fail-closed）。限流配置仅在改密路径（cleanup=false）校验；`gate(..., cleanup=true)` 不读取/不校验限流字段，独立撤权流程不受无效限流配置影响。撤权（revokeCredential/cleanup）不计频、不受限。
+
+默认入口的 TTLock 写传输只接受显式「第二账号 · keyboardPwd 写」凭据命名空间 `TTLOCK_SECONDARY_KEYBOARDPWD_CLIENT_ID`、`TTLOCK_SECONDARY_KEYBOARDPWD_ACCESS_TOKEN`；与只读 listTtlockLocks 使用的 sys_config `ttlock_secondary_client_id/client_secret/username/password_md5/token` 完全隔离——配置了只读账号绝不等于可写；不读取、也不回落通用/第一账号（`TTLOCK_CLIENT_ID`/`TTLOCK_ACCESS_TOKEN`）。在未确证第二账号 `keyboardPwd` 写能力并显式配置前，`runtimeProviders` 返回空，生产改密在 `gate()` 报 `PROVIDER_CONFIGURATION_REQUIRED` 保持不可用；只读拉锁独立。撤权不受频控预算限制，但仍需要有效的独立写配置和撤权授权。不重用账号登录密码，不将 token 放入小程序、数据库命令、日志或响应。本实现不自动获取或刷新 OAuth token，不失败后自动重试。认证生命周期及实际权限由部署负责人配置核实。
 
 必须配置 `LOCK_CREDENTIALS_AEAD_KEY_BASE64`，为32字节随机主密钥的规范Base64；代码没有回退密钥。这里只声明环境变量名，未读取真实环境或生成／注入部署密钥。密钥遗失或轮换未迁移时失败关闭，不恢复旧命令。
 
@@ -44,6 +46,6 @@
 
 ## 离线验证与外部缺件
 
-定向命令：`node --require ./tests/support/d-network-guard.cjs --test tests/lock-credentials.test.cjs`。测试使用合成账号／密钥、memory store及注入的假传输，不加载真实云SDK、不访问设备。
+定向命令（沙箱内以进程内直跑，`--test` 隔离模式受 `spawn EPERM` 限制）：`node --require ./tests/support/d-network-guard.cjs tests/lock-credentials.test.cjs`（34 项）与 `node --require ./tests/support/d-network-guard.cjs tests/lock-credentials-rate-limit.test.cjs`（频控、异常计数、并发、撤权与第二账号保护）。测试使用合成账号／密钥、memory store及注入的假传输，不加载真实云SDK、不访问设备。
 
 待负责人提供并另案验收：TTLock网关可达、实际锁支持远程PIN增改删及有效期、token范围／续期、云端规则与索引、保密密钥管理、未知结果核对和撤权事项的受控外部处理、现场密码生效／删除结果。没有凭据与真机时只交代码／离线结果，不标端到端通过。

@@ -6,7 +6,7 @@ const { createTTLockAdapter } = require('./lib/providers');
 const SAFE_CODES = new Set(['INVALID_INPUT', 'INVALID_PIN', 'IDENTITY_REQUIRED', 'IDENTITY_UNVERIFIED',
   'CLOCK_UNAVAILABLE', 'IDENTIFIER_UNAVAILABLE', 'PASSWORD_EXECUTION_DISABLED', 'PASSWORD_CONFIGURATION_INVALID',
   'UNIT_LOCK_REQUIRED', 'PROVIDER_CONFIGURATION_REQUIRED', 'DEVICE_BINDING_CHANGED', 'PASSWORD_CONFIGURATION_CHANGED',
-  'ACCESS_EXPIRED', 'REQUEST_ID_CONFLICT', 'COMMAND_STATE_INVALID', 'PASSWORD_OPERATION_UNRESOLVED',
+  'ACCESS_EXPIRED', 'REQUEST_ID_CONFLICT', 'COMMAND_STATE_INVALID', 'PASSWORD_OPERATION_UNRESOLVED', 'PASSWORD_RATE_LIMIT', 'RATE_STATE_INVALID',
   'IDENTIFIER_COLLISION', 'CREDENTIAL_REVISION_CONFLICT', 'COMMAND_NOT_FOUND', 'CREDENTIAL_LIST_LIMIT',
   'DEVICE_NOT_UNIQUE', 'SECRET_STORAGE_UNAVAILABLE', 'ACCESS_UNAVAILABLE', 'ACCESS_DENIED', 'ACCESS_CHANGED',
   'DEVICE_BINDING_INVALID', 'ACCESS_STATE_INVALID', 'LEASE_REQUIRED', 'ADMIN_REQUIRED',
@@ -20,9 +20,14 @@ function localKey(env) {
   return key;
 }
 function runtimeProviders(env, fetchImpl) {
-  if (typeof fetchImpl !== 'function' || !env.TTLOCK_CLIENT_ID || !env.TTLOCK_ACCESS_TOKEN) return {};
+  // 自助改密写入只接受显式「第二账号 · keyboardPwd 写」凭据命名空间，与只读
+  // listTtlockLocks 使用的 sys_config `ttlock_secondary_*` 完全隔离：配置了只读
+  // 账号绝不等于可写。绝不回落通用/第一账号（TTLOCK_CLIENT_ID / TTLOCK_ACCESS_TOKEN）。
+  // 在未确证第二账号 keyboardPwd 写能力并显式配置前，生产改密保持不可用
+  // （gate() 报 PROVIDER_CONFIGURATION_REQUIRED），不影响只读与撤权代码路径。
+  if (typeof fetchImpl !== 'function' || !env.TTLOCK_SECONDARY_KEYBOARDPWD_CLIENT_ID || !env.TTLOCK_SECONDARY_KEYBOARDPWD_ACCESS_TOKEN) return {};
   return { ttlock: createTTLockAdapter({
-    tokenProvider: async () => ({ clientId: env.TTLOCK_CLIENT_ID, accessToken: env.TTLOCK_ACCESS_TOKEN }),
+    tokenProvider: async () => ({ clientId: env.TTLOCK_SECONDARY_KEYBOARDPWD_CLIENT_ID, accessToken: env.TTLOCK_SECONDARY_KEYBOARDPWD_ACCESS_TOKEN }),
     transport: async request => {
       const response = await fetchImpl(request.url, { method: request.method, headers: request.headers,
         body: request.body, signal: AbortSignal.timeout(5000), redirect: 'error' });

@@ -1461,13 +1461,13 @@
     },
     {
       "path": "cloudfunctions/lockCredentials/README.md",
-      "sha256": "5c4bcd42e47ed1de42bd7b2eb3146f934b9e65b3c4a13c89de7bce230d5ef39b",
+      "sha256": "1e2ecd2131fc4753313175b45edcc866d4ffd77bf0df5d4c9365bb8a8d4e4f7c",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
     },
     {
       "path": "cloudfunctions/lockCredentials/index.js",
-      "sha256": "cb76a74cae137226d8353d81ac9dbcf5e9c0f833a940348d17569773f41c6b74",
+      "sha256": "075eb13bb3fb64dd51d36695cc3b4f4876338707bf76f1cfd26b709176f490d1",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
     },
@@ -1491,7 +1491,7 @@
     },
     {
       "path": "cloudfunctions/lockCredentials/lib/service.js",
-      "sha256": "bdc31f29389f01dfd02609db3e4ac29668ab2ad23ead8538a5df541a90e7450e",
+      "sha256": "d7d7015b418bca08d3cb785ff6ff9e46bc807ba8640056f64ed0babc16125b2d",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
     },

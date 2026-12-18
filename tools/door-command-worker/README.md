@@ -86,3 +86,17 @@ node --require ./tests/support/d-network-guard.cjs --test tests/door-worker.test
 Tests use synthetic identities, fake cloud/provider transport and new synthetic
 files. Guard self-test and ESM binding checks precede business imports. Fixtures
 are retained. The real CLI stays unrun; no real input/configuration is used.
+
+## Primary supervisor (process guardrails)
+
+`primary-supervisor.mjs` adds the missing process-level guardrails around this
+worker: exclusive single-instance lock (never auto-removed), a device-free
+journal self-check, consumption reconciliation, and a report-only recovery that
+structurally forbids claim/begin/provider during recovery. See
+[PRIMARY-SUPERVISOR.md](./PRIMARY-SUPERVISOR.md). It has no CLI and never starts
+the worker. Offline regression (single file, in-process on the guarded Windows
+sandbox where child-process spawning is disallowed):
+
+```
+node --require ./tests/support/d-network-guard.cjs --test-isolation=none --test tests/door-primary-supervisor.test.cjs
+```

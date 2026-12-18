@@ -1395,7 +1395,7 @@
     },
     {
       "path": "tools/door-command-worker/README.md",
-      "sha256": "4a44609f177ae1814148c2966698e0ba94f051a344cefafff243512dacf18705",
+      "sha256": "dc122bc7266fbf221a92a58d37c925e23ecce8e6c83e193bad6420d347d4335c",
       "baselineSha256": null,
       "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled."
     },
@@ -1956,6 +1956,18 @@
       "sha256": "81efd44d3a2386a442d3bee33c9266d6d0bb09bd7f96cc1c1e3849412e90536f",
       "baselineSha256": null,
       "purpose": "2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only."
+    },
+    {
+      "path": "tools/door-command-worker/primary-supervisor.mjs",
+      "sha256": "ff179f0eabf62be1a1afc0e504c61c09b102082d57bbdb751f736209bc376348",
+      "purpose": "Offline supervisor for exclusive, report-only door command recovery and journal checks.",
+      "baselineSha256": null
+    },
+    {
+      "path": "tools/door-command-worker/PRIMARY-SUPERVISOR.md",
+      "sha256": "ffb3fd59bc97eb6f76bf8bde9a61f87e3244143bc748b28e5c166ebc8683e6dd",
+      "purpose": "Supervisor recovery and rollback conditions, integration limits and offline checks.",
+      "baselineSha256": null
     }
   ]
 }

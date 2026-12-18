@@ -773,13 +773,13 @@
       "path": "miniprogram/config/version.js",
       "purpose": "2026-11-25账号密码与栖山苑隔离测试基准的实现、页面、部署契约或可执行离线验证。 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only.",
       "baselineSha256": null,
-      "sha256": "4ab89d863633925680d4055ec88d86d4edf9dbd78496c26e87bb60267c8c86df"
+      "sha256": "b24d6fc80ef6a87d63bc0e474a45c199bb24d42115c546c3bc02d0579e26a187"
     },
     {
       "path": "miniprogram/config/version.json",
       "purpose": "2026-11-25账号密码与栖山苑隔离测试基准的实现、页面、部署契约或可执行离线验证。 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only.",
       "baselineSha256": null,
-      "sha256": "686530b73dc49eec6c435f3662364569a17b3808b8f2a653c9db6823623a7f5a"
+      "sha256": "02c8d0137bc2233b87d65c45c5ff35a59e59ff8a733533705d8ccb56e25186e3"
     },
     {
       "path": "miniprogram/data/qishanyuan-test-preset.js",
@@ -1023,7 +1023,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "9f2725eee62a84fb6c8bdeae76fd18c947ee650b299e2cbcc7d63894aa575b5a",
+      "sha256": "29bb5e6593941eecf19ebef6791ae874524038bf7d5d78e11dae3dc10e4e8eb1",
       "purpose": "根发布检查入口：check:checkin-face = 静态检查 && 来源校验；新增 check:checkin-face:sources。 2026-12-02 isolated door relay offline integration; default execution lock retained. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only.",
       "baselineSha256": null
     },
@@ -1821,7 +1821,7 @@
     },
     {
       "path": "tests/undeveloped-ui.test.cjs",
-      "sha256": "89d59568b568d28c205953ae0717e38c6ae9f33b4fd591e1baaaf8c8d9ba270c",
+      "sha256": "5e0f76ef50e9f1637b64833244b2bd7b815003cee822deacfa5f74d5d41c15c2",
       "purpose": "Remote-door 0.2.1 offline regression for unavailable UI, zero unsupported requests and malformed local storage handling. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only.",
       "baselineSha256": null
     },

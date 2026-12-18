@@ -91,7 +91,7 @@ test('live property placeholders skip unsupported reads while authorized lock re
 
 test('profile and About distinguish live, demo and test property data', async () => {
   for (const [options, channel, notice] of [
-    [{}, '远程开门版', '连接社区生活与物业服务。'],
+    [{}, '房源服务版', '连接社区生活与物业服务。'],
     [{ demo: true }, '设计演示', '演示内容不代表真实房源、账户或设备状态。'],
     [{ testPropertyPreset: 'qishanyuan-test-v1' }, '测试房源', '测试房源仅供浏览，不可预约或付款。'],
   ]) {

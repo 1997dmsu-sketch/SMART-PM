@@ -1563,7 +1563,7 @@
     },
     {
       "path": "cloudfunctions/residentFaceAccess/lib/service.js",
-      "sha256": "fa99bfdef34383df9e6ca0a7ef61f5d0fd9312521e98bcbcb9402d463ea078a1",
+      "sha256": "270bf39e0c678b65dd51e4efcaac644ce8163efb964fdaa504cd6ef5f0d8a22d",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
     },

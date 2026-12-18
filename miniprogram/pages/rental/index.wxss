@@ -170,3 +170,10 @@ button::after { border: none; }
 .picker-value { flex: 1; color: #888; }
 .form-error { display: block; margin-top: 18rpx; color: #ff2448; font-size: 24rpx; }
 .submit-draft { background: #ff2448; color: #fff; border-radius: 60rpx; padding: 25rpx; font-size: 29rpx; margin-top: 30rpx; }
+
+.gallery button.pano-main, .gallery button.pano-link {
+  margin: 0; padding: 0 20rpx; font-size: 24rpx; line-height: 68rpx;
+  background: rgba(20, 22, 26, .76); color: #fff; border-radius: 36rpx;
+}
+.gallery button.pano-main { position: absolute; right: 32rpx; bottom: 154rpx; }
+.gallery button.pano-link { flex: 0 0 auto; background: #ce1438; }

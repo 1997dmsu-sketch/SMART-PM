@@ -23,11 +23,13 @@
         <swiper-item wx:for="{{galleryImages}}" wx:key="*this"><image class="gallery-photo" src="{{item}}" mode="aspectFill" bindtap="previewImage" /></swiper-item>
       </swiper>
       <view wx:else class="gallery-empty">{{galleryMode === 'community' ? '暂无小区照片' : '房源照片待补充'}}</view>
+      <button wx:if="{{house.hasPanorama}}" class="pano-main" bindtap="openPanorama">360° 同户型全景参考</button>
       <view class="gallery-bottom">
         <view class="gallery-tabs">
           <button class="gallery-tab {{galleryMode === 'room' ? 'selected' : ''}}" data-mode="room" bindtap="changeGallery">房间</button>
           <button class="gallery-tab {{galleryMode === 'community' ? 'selected' : ''}}" data-mode="community" bindtap="changeGallery">小区</button>
         </view>
+        <button wx:if="{{house.hasPanorama}}" class="pano-link" bindtap="openPanorama">同户型全景参考</button>
         <text wx:if="{{galleryImages.length}}" class="image-count">{{imageIndex + 1}}/{{galleryImages.length}}</text>
       </view>
     </view>

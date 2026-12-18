@@ -73,6 +73,13 @@ const CLOUD_DIRS = ['cloudfunctions/checkinFaceTest', 'cloudfunctions/accountLog
   'cloudfunctions/unlock/lib', 'cloudfunctions/getDevices/lib',
   'cloudfunctions/listLocks/lib'];
 const ALLOWED_LOCAL = [
+  'miniprogram/pages/panorama/index.js',
+  'miniprogram/pages/panorama/index.json',
+  'miniprogram/pages/panorama/index.wxml',
+  'miniprogram/pages/panorama/index.wxss',
+  'miniprogram/pages/panorama/viewer.js',
+  'miniprogram/utils/qsy-panorama.js',
+  'tests/qsy-panorama.test.cjs',
   'miniprogram/pages/lock-password/',
   'miniprogram/pages/resident-face/',
   'miniprogram/pages/appointment/',

@@ -1,0 +1,14 @@
+<view class="reference">
+  <canvas type="webgl" id="scene" class="scene" bindtouchstart="startTouch" catchtouchmove="moveTouch" bindtouchend="startTouch" bindtouchcancel="startTouch" />
+  <view wx:if="{{message}}" class="state">
+    <text>{{message}}</text>
+    <button wx:if="{{retryable}}" bindtap="load">重新加载</button>
+  </view>
+  <view wx:else class="controls">
+    <text>单指拖动查看 · 双指缩放</text>
+    <view class="actions">
+      <button bindtap="toggle">{{rotating ? '暂停旋转' : '自动旋转'}}</button>
+      <button bindtap="resetView">复位</button>
+    </view>
+  </view>
+</view>

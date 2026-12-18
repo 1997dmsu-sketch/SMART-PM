@@ -106,6 +106,11 @@ Page({
         return;
       }
       const house = normalizeHouse(raw);
+      house.hasPanorama = false;
+      if (!this.data.demo && raw.community === '栖山苑' && raw.availableForRent === true) {
+        const panorama = require('../../utils/qsy-panorama');
+        house.hasPanorama = Boolean(panorama.source && panorama.canShow(raw, this.houseId));
+      }
       this.houseId = house.id || this.houseId;
       const community = this.data.galleryMode === 'community' && house.communityImages.length > 0;
       const galleryImages = community ? house.communityImages : house.images;
@@ -124,6 +129,11 @@ Page({
     } catch (error) {
       if (current()) this.setData({ ...clear, loading: false, error: error.message || '房源加载失败，请稍后重试' });
     }
+  },
+  openPanorama() {
+    const house = this.data.house;
+    if (!house || !house.hasPanorama || house.id !== this.houseId) return;
+    wx.navigateTo({ url: '/pages/panorama/index?id=' + encodeURIComponent(house.id) });
   },
   goBack() {
     if (getCurrentPages().length > 1) wx.navigateBack();

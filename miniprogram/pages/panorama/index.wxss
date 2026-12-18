@@ -1,0 +1,8 @@
+page, .reference, .scene { width: 100%; height: 100%; background: #15161a; color: white; }
+.state, .controls { position: absolute; left: 0; right: 0; text-align: center; font-size: 28rpx; }
+.state { top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 0 48rpx; background: #15161a; }
+.controls { bottom: 0; background: linear-gradient(transparent, rgba(0,0,0,.78)); padding: 66rpx 0 calc(36rpx + env(safe-area-inset-bottom)); }
+.actions { display: flex; justify-content: center; }
+.reference button { display: inline-block; margin: 24rpx 12rpx 0; padding: 0 36rpx; color: #fff; background: #45464c; border-radius: 50rpx; font-size: 28rpx; line-height: 80rpx; }
+.actions button:first-child, .state button { background: #e51d42; }
+.state button { display: block; width: fit-content; margin: 32rpx auto; }

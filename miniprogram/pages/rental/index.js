@@ -56,9 +56,22 @@ Page({
     this.setData({ demo: api.isDemo(), minimumDate });
     this.load();
   },
+  onHide() {
+    this._needsRefresh = true;
+    this._loadVersion = (this._loadVersion || 0) + 1;
+    this.setData({ house: null, galleryImages: [], recommendations: [], appointmentOpen: false, loading: true });
+  },
+  onUnload() { this._loadVersion = (this._loadVersion || 0) + 1; },
   async onShow() {
     this.updateNavigationLayout();
-    if (!(await hasLogin(api))) this.setData({ favorite: false, appointmentOpen: false });
+    if (this._needsRefresh) {
+      this._needsRefresh = false;
+      return this.load();
+    }
+    const version = this._loadVersion;
+    const loggedIn = await hasLogin(api);
+    if (version !== this._loadVersion) return;
+    if (!loggedIn) this.setData({ favorite: false, appointmentOpen: false });
     if (this.data.house) return this.loadFavorite();
   },
   onResize() { this.updateNavigationLayout(); },
@@ -67,11 +80,12 @@ Page({
     this.setData({ statusBarHeight, navRowHeight, navHeight: statusBarHeight + navRowHeight,
       navSideWidth: Math.max(navSideWidth, 104) });
   },
-  async loadFavorite() {
+  async loadFavorite(version = this._loadVersion) {
     let favorites = [];
     if (await hasLogin(api) && canActNow(api)) {
       try { favorites = wx.getStorageSync('favorites') || []; } catch (_) {}
     }
+    if (version !== this._loadVersion) return;
     this.setData({ favorite: Array.isArray(favorites) && favorites.some(item => item && item.id === this.houseId) });
   },
   onPullDownRefresh() { this.load().finally(() => wx.stopPullDownRefresh()); },
@@ -80,19 +94,36 @@ Page({
     if (scrolled !== this.data.scrolled) this.setData({ scrolled });
   },
   async load() {
-    this.setData({ loading: true, error: '' });
+    const version = this._loadVersion = (this._loadVersion || 0) + 1;
+    const current = () => version === this._loadVersion;
+    const clear = { house: null, recommendations: [], galleryImages: [], favorite: false, appointmentOpen: false };
+    this.setData({ ...clear, loading: true, error: '' });
     try {
       const raw = await api.getHouse(this.houseId);
-      if (!raw) { this.setData({ loading:false,house:null,recommendations:[],galleryImages:[],appointmentOpen:false }); return; }
+      if (!current()) return;
+      if (!raw) {
+        this.setData({ loading: false });
+        return;
+      }
       const house = normalizeHouse(raw);
       this.houseId = house.id || this.houseId;
-      this.setData({ house, galleryMode: 'room', galleryImages: house.images, imageIndex: 0, favorite: false, loading: false });
-      await this.loadFavorite();
+      const community = this.data.galleryMode === 'community' && house.communityImages.length > 0;
+      const galleryImages = community ? house.communityImages : house.images;
+      const imageIndex = Math.min(this.data.imageIndex || 0, Math.max(0, galleryImages.length - 1));
+      this.setData({ house, galleryMode: community ? 'community' : 'room', galleryImages, imageIndex, loading: false });
+      await this.loadFavorite(version);
+      if (!current()) return;
       try {
         const result = await api.listHouses({ pageSize: 6 });
-        this.setData({ recommendations: (result.houses || []).filter(item => String(item.id || item._id) !== this.houseId).slice(0, 5).map(normalizeHouse) });
-      } catch (_) { this.setData({ recommendations: [] }); }
-    } catch (error) { this.setData({ loading:false,error:error.message || '房源加载失败，请稍后重试',house:null,recommendations:[],galleryImages:[],appointmentOpen:false }); }
+        if (!current()) return;
+        const recommendations = (result.houses || []).filter(item => String(item.id || item._id) !== this.houseId);
+        this.setData({ recommendations: recommendations.slice(0, 5).map(normalizeHouse) });
+      } catch (_) {
+        if (current()) this.setData({ recommendations: [] });
+      }
+    } catch (error) {
+      if (current()) this.setData({ ...clear, loading: false, error: error.message || '房源加载失败，请稍后重试' });
+    }
   },
   goBack() {
     if (getCurrentPages().length > 1) wx.navigateBack();

@@ -959,7 +959,7 @@
       "path": "miniprogram/pages/rental/index.js",
       "purpose": "2026-11-25账号密码与栖山苑隔离测试基准的实现、页面、部署契约或可执行离线验证。",
       "baselineSha256": null,
-      "sha256": "0cacb25184df56301366ed52b27521897f5e7fc3d6702c54a3441e80558730a8"
+      "sha256": "bb5612b1eb2f42ca0f65c65865edf344b494654f7dd74d7749f8c07f5fcf98a2"
     },
     {
       "path": "miniprogram/pages/rental/index.wxml",

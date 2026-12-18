@@ -1977,7 +1977,7 @@
     },
     {
       "path": "miniprogram/pages/panorama/index.wxss",
-      "sha256": "db7f4e5f038a1eec184c47adb9fb0735f3e08af92a1db5a6e085caf57386973d",
+      "sha256": "e3fd60dbeb673d0c33c75d6a8d6b7ebdfc97af74c6b746e9dcce44482318fea9",
       "purpose": "栖山苑同户型全景参考页面、资格校验与离线回归。缺少已核实素材时关闭入口。",
       "baselineSha256": null
     },

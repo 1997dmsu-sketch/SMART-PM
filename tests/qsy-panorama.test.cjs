@@ -5,13 +5,16 @@ const vm = require('node:vm');
 const { canShow } = require('../miniprogram/utils/qsy-panorama');
 const { gesture, move } = require('../miniprogram/pages/panorama/viewer');
 
-test('packaged 0.2.8 reference matches the original eight-floor WebP', () => {
+test('packaged WebP matches the balcony layout illustration', () => {
   const photo = require('../miniprogram/utils/qsy-panorama').source();
   const bytes = Buffer.from(photo, 'base64');
   assert.equal(require('node:crypto').createHash('sha256').update(bytes).digest('hex'),
-    'd6482198c97dc0f7bbfb20d43ea25850e57a1f48a664e171370a2a007d01d27d');
-  assert.equal(bytes.readUIntLE(24, 3) + 1, 2880);
-  assert.equal(bytes.readUIntLE(27, 3) + 1, 1440);
+    'c791cf91347d8eb2f88f018a632a3c9cffcf4b0038c880f388119fe55d106c89');
+  // The illustration uses a lossy VP8 key frame, not the old VP8X container.
+  assert.equal(bytes.toString('ascii', 8, 16), 'WEBPVP8 ');
+  assert.equal(bytes.toString('hex', 23, 26), '9d012a');
+  assert.equal(bytes.readUInt16LE(26) & 0x3fff, 2880);
+  assert.equal(bytes.readUInt16LE(28) & 0x3fff, 1440);
 });
 
 const room = { _id: 'sample', id: 'sample', community: '栖山苑', floor: '8楼',
@@ -172,7 +175,7 @@ test('temporary WebP is cleaned on fallback, success and unload, stale errors ar
 test('the compatibility copy is the verified 2048x1024 JPEG', () => {
   const bytes = Buffer.from(require('../miniprogram/assets/qsy-compatible'), 'base64');
   assert.equal(require('node:crypto').createHash('sha256').update(bytes).digest('hex'),
-    '832e4bd982b4311063fb438c94a3d0cc2e275362975f8f065d9c0981677766b9');
+    'c61b090947add1028f87bd80dee3b002922a197067a8819994ad59abb31895bb');
 });
 
 test('small textures, stalled WebP and bad dimensions use the same reference in JPEG', async () => {

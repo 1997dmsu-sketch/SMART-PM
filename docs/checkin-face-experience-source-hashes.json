@@ -1971,7 +1971,7 @@
     },
     {
       "path": "miniprogram/pages/panorama/index.wxml",
-      "sha256": "a69130a1bfbca9adbad0b4dce8575abab1f6b436dba2a01039fc41838c519b21",
+      "sha256": "49f111340ae3ff26caf8cc805cc4b5efd1f1e88c699ccc548cc5b661e65d425c",
       "purpose": "栖山苑同户型全景参考页面、资格校验与离线回归。缺少已核实素材时关闭入口。",
       "baselineSha256": null
     },
@@ -1995,20 +1995,20 @@
     },
     {
       "path": "tests/qsy-panorama.test.cjs",
-      "sha256": "e16bf9ebe8ad4d501f6800c760850ef272435b2d5d6772478252912b4e6cb562",
+      "sha256": "04bf51709b311d786b8099a13c8e636a4c13d26e936e354f1c84f0c373fca7fa",
       "purpose": "栖山苑同户型全景参考页面、资格校验与离线回归。缺少已核实素材时关闭入口。",
       "baselineSha256": null
     },
     {
       "path": "miniprogram/assets/qsy-panorama.js",
-      "sha256": "6c9149c9fa6d83a244786b102d1d632b9a6d62159877a76ccb4e52bf0829d197",
-      "purpose": "栖山苑八楼同户型全景参考，来自 0.2.8 客户端，已核对原始 WebP。",
+      "sha256": "3bc567667583938ca625e8334c05aa373a9857be91861b38437093806873c539",
+      "purpose": "栖山苑八楼同户型全景示意。基于 0.2.8 参考图用 AI 将卫生间移至阳台一侧，非逐间实拍。源图 PNG SHA256 5102495adaca94c3df37135b479dd7409b77a73449d2c160eea92e284d58508d。",
       "baselineSha256": null
     },
     {
       "path": "miniprogram/assets/qsy-compatible.js",
-      "sha256": "8e705418ad422c0793ce6989649df13cf4805182ef2d3a1aeb563f1868e31eec",
-      "purpose": "栖山苑八楼同户型参考原图的 2048 × 1024 JPEG 兼容副本。",
+      "sha256": "158b518ade3afe115350414931c70081298bff04e62de9f12d82b0bbc90e7693",
+      "purpose": "栖山苑八楼同户型全景示意。基于 0.2.8 参考图用 AI 将卫生间移至阳台一侧，非逐间实拍。源图 PNG SHA256 5102495adaca94c3df37135b479dd7409b77a73449d2c160eea92e284d58508d。",
       "baselineSha256": null
     }
   ]

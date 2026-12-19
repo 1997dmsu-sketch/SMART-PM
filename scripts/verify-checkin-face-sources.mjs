@@ -79,6 +79,7 @@ const ALLOWED_LOCAL = [
   'miniprogram/pages/panorama/index.wxss',
   'miniprogram/pages/panorama/viewer.js',
   'miniprogram/assets/qsy-panorama.js',
+  'miniprogram/assets/qsy-compatible.js',
   'miniprogram/utils/qsy-panorama.js',
   'tests/qsy-panorama.test.cjs',
   'miniprogram/pages/lock-password/',

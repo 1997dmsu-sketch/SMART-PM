@@ -48,10 +48,10 @@ test('rotation, pitch, pinch limits and switching touch counts', () => {
 });
 
 function fixture(getHouse = async () => room, storage = {}) {
-  let page, timeout, now = 0, destroyed = 0;
+  let page, timeout, fallback, now = 0, destroyed = 0;
   const callbacks = [], images = [], frames = [];
   const canvas = {
-    getContext() { return {}; },
+    getContext() { return { getParameter: () => storage.limit || 4096 }; },
     createImage() {
       const image = { width: 2880, height: 1440 };
       images.push(image);
@@ -65,6 +65,7 @@ function fixture(getHouse = async () => room, storage = {}) {
     exec(fn) { callbacks.push(() => fn([{ node: canvas, width: 360, height: 640 }])); },
   };
   const modules = {
+    '../../assets/qsy-compatible': 'jpeg-only',
     '../../services/api': { getHouse, isDemo: () => false },
     '../../utils/qsy-panorama': { canShow, source: () => 'synthetic-only' },
     './viewer': { createViewer: () => ({ draw() {}, destroy() { destroyed++; } }) },
@@ -72,12 +73,15 @@ function fixture(getHouse = async () => room, storage = {}) {
   vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/pages/panorama/index.js'), 'utf8'), {
     Page(config) { page = config; }, require: id => modules[id],
     wx: { ...storage, getWindowInfo: () => ({ pixelRatio: 2 }) },
-    Date: { now: () => now }, setTimeout(fn) { timeout = fn; return 1; }, clearTimeout() { timeout = null; },
+    Date: { now: () => now }, setTimeout(fn, ms) {
+      if (ms === 15000) { timeout = fn; return 1; }
+      fallback = fn; return 2;
+    }, clearTimeout(id) { if (id === 1) timeout = null; if (id === 2) fallback = null; },
   });
   page.createSelectorQuery = () => selector;
   page.setData = values => Object.assign(page.data, values);
   page.onLoad({ id: room.id });
-  return { page, callbacks, images, frames, expire: () => timeout(), advance: ms => { now += ms; },
+  return { page, callbacks, images, frames, expire: () => timeout(), fallback: () => fallback(), advance: ms => { now += ms; },
     destroyed: () => destroyed };
 }
 
@@ -101,15 +105,14 @@ test('timeout covers query, decode and first frame, retry releases viewer', asyn
   assert.equal(f.page.data.retryable, true);
   await f.page.load();
   f.callbacks.pop()();
-  f.images[0].onload();
   f.advance(15001);
-  f.frames.shift()();
+  f.images[0].onload();
   assert.equal(f.page.data.retryable, true);
   assert.equal(f.destroyed(), 1);
   await f.page.load();
   f.callbacks.pop()();
   f.images[1].onload();
-  f.frames.shift()();
+  assert.equal(f.frames.length, 0);
   assert.equal(f.page.data.message, '');
   f.page.toggle();
   assert.equal(f.page.data.rotating, true);
@@ -147,7 +150,13 @@ test('temporary WebP is cleaned on fallback, success and unload, stale errors ar
       fallback();
       assert.equal(image.src, 'data:image/webp;base64,synthetic-only');
       image.onerror();
+      const reduced = f.images.at(-1);
+      assert.notEqual(reduced, image);
+      reduced.onerror();
+      assert.equal(reduced.src, 'data:image/jpeg;base64,jpeg-only');
+      reduced.onerror();
       assert.equal(f.page.data.retryable, true);
+      assert.match(f.page.data.message, /解码/);
     } else if (outcome === 'success') {
       image.onload();
     } else {
@@ -158,4 +167,37 @@ test('temporary WebP is cleaned on fallback, success and unload, stale errors ar
     }
     assert.equal(files.size, 0);
   }
+});
+
+test('the compatibility copy is the verified 2048x1024 JPEG', () => {
+  const bytes = Buffer.from(require('../miniprogram/assets/qsy-compatible'), 'base64');
+  assert.equal(require('node:crypto').createHash('sha256').update(bytes).digest('hex'),
+    '832e4bd982b4311063fb438c94a3d0cc2e275362975f8f065d9c0981677766b9');
+});
+
+test('small textures, stalled WebP and bad dimensions use the same reference in JPEG', async () => {
+  for (const cause of ['small', 'stall', 'bad']) {
+    const f = fixture(undefined, { limit: cause === 'small' ? 2048 : 4096 });
+    await f.page.load();
+    f.callbacks.shift()();
+    const late = f.images[0].onload;
+    if (cause === 'stall') f.fallback();
+    if (cause === 'bad') { f.images[0].width = 0; late(); }
+    const jpeg = f.images.at(-1);
+    assert.equal(jpeg.src, 'data:image/jpeg;base64,jpeg-only');
+    if (cause !== 'small') { late(); assert.notEqual(f.page.data.message, ''); }
+    jpeg.width = 2048;
+    jpeg.height = 1024;
+    jpeg.onload();
+    assert.equal(f.page.data.message, '');
+    f.page.onUnload();
+    assert.equal(f.destroyed(), 1);
+  }
+});
+
+test('query failure does not attempt a local fallback', async () => {
+  const f = fixture(async () => { throw Error('internal'); });
+  await f.page.load();
+  assert.match(f.page.data.message, /房源查询/);
+  assert.equal(f.images.length, 0);
 });

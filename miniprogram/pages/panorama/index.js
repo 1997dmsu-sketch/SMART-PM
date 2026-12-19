@@ -3,7 +3,13 @@ const { source, canShow } = require('../../utils/qsy-panorama');
 const { createViewer, gesture, move } = require('./viewer');
 
 const initialCamera = () => ({ yaw: 0, pitch: 0, fov: 1.35 });
-const failure = '全景加载失败，请检查网络或稍后重试';
+const errors = {
+  query: '房源查询失败，请检查网络后重试',
+  canvas: '全景画布未就绪，请退出后重试',
+  webgl: '无法启动 3D 画面，请更新微信后重试',
+  decode: '全景图片解码失败，请重试',
+  render: '全景画面渲染失败，请重试',
+};
 
 let sequence = 0;
 
@@ -38,6 +44,7 @@ Page({
     this.active = null;
     if (!run) return;
     clearTexture(run);
+    clearTimeout(run.fallback);
     clearTimeout(run.timer);
     if (run.frame != null) run.canvas.cancelAnimationFrame(run.frame);
     if (run.image) {
@@ -46,14 +53,14 @@ Page({
     }
     if (run.viewer) run.viewer.destroy();
   },
-  fail(run, message = failure, retryable = true) {
+  fail(run, message = errors[run.stage], retryable = true) {
     if (this.active !== run) return;
     this.release();
     this.setData({ message, retryable, rotating: false });
   },
   async load() {
     this.release();
-    const run = this.active = { camera: initialCamera(), deadline: Date.now() + 15000 };
+    const run = this.active = { stage: 'query', camera: initialCamera(), deadline: Date.now() + 15000 };
     this.setData({ message: '正在加载全景…', rotating: false, retryable: false });
     const unavailable = () => this.fail(run, '该房源暂未开放全景参考', false);
     if (!source || api.isDemo() || !this.houseId) return unavailable();
@@ -62,6 +69,7 @@ Page({
       const house = await api.getHouse(this.houseId);
       if (this.active !== run) return;
       if (!canShow(house, this.houseId)) return unavailable();
+      run.stage = 'canvas';
       this.createSelectorQuery().select('#scene').fields({ node: true, size: true }).exec(results => {
         if (this.active !== run) return;
         try {
@@ -72,35 +80,69 @@ Page({
           const ratio = Math.min(2, wx.getWindowInfo().pixelRatio || 1);
           node.width = Math.round(width * ratio);
           node.height = Math.round(height * ratio);
+          run.stage = 'webgl';
           const gl = node.getContext('webgl', { antialias: false, alpha: false, preserveDrawingBuffer: true });
           if (!gl) return this.fail(run);
-          const image = run.image = node.createImage();
-          const photo = source();
-          const inline = () => {
-            if (this.active !== run) return;
-            clearTexture(run);
-            image.onerror = () => this.fail(run);
-            try { image.src = 'data:image/webp;base64,' + photo; } catch (_) { this.fail(run); }
-          };
-          image.onerror = inline;
-          image.onload = () => {
-            if (this.active !== run) return;
-            try {
-              if (image.width !== 2880 || image.height !== 1440) return this.fail(run);
-              run.viewer = createViewer(node, image, gl);
-              clearTexture(run);
-              this.schedule(run);
-            } catch (_) { this.fail(run); }
-          };
-          try {
-            const file = wx.env.USER_DATA_PATH + '/qsy-view-' + Date.now() + '-' + (++sequence) + '.webp';
-            wx.getFileSystemManager().writeFileSync(file, photo, 'base64');
-            run.file = file;
-            image.src = file;
-          } catch (_) { inline(); }
+          const limit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+          this.loadTexture(run, gl, limit > 0 && limit < 2880);
         } catch (_) { this.fail(run); }
       });
     } catch (_) { this.fail(run); }
+  },
+  loadTexture(run, gl, compatible) {
+    if (this.active !== run) return;
+    clearTimeout(run.fallback);
+    clearTexture(run);
+    run.stage = 'decode';
+    if (run.image) run.image.onload = run.image.onerror = null;
+    const previous = run.viewer;
+    run.viewer = null;
+    if (previous) previous.destroy();
+    const retry = () => {
+      if (this.active !== run || run.drawn) return;
+      if (compatible || Date.now() >= run.deadline) return this.fail(run);
+      this.loadTexture(run, gl, true);
+    };
+    try {
+      const image = run.image = run.canvas.createImage();
+      const current = () => this.active === run && run.image === image && !run.drawn;
+      const photo = compatible ? require('../../assets/qsy-compatible') : source();
+      const type = compatible ? 'jpeg' : 'webp';
+      const inline = () => {
+        if (!current()) return;
+        clearTexture(run);
+        image.onerror = () => { if (current()) retry(); };
+        try { image.src = 'data:image/' + type + ';base64,' + photo; } catch (_) { retry(); }
+      };
+      image.onerror = inline;
+      image.onload = () => {
+        if (!current()) return;
+        if (image.width !== (compatible ? 2048 : 2880) || image.height !== image.width / 2) return retry();
+        run.stage = 'render';
+        try {
+          run.viewer = createViewer(run.canvas, image, gl);
+          // Draw immediately as in 0.2.8, even when animation frames are throttled.
+          run.viewer.draw(run.camera);
+          if (Date.now() >= run.deadline) return this.fail(run);
+          run.lastFrame = Date.now();
+          run.drawn = true;
+          clearTimeout(run.fallback);
+          clearTimeout(run.timer);
+          clearTexture(run);
+          this.setData({ message: '' });
+        } catch (_) { retry(); }
+      };
+      if (!compatible) {
+        const wait = Math.min(5000, Math.max(0, (run.deadline - Date.now()) / 2));
+        run.fallback = setTimeout(() => { if (current()) retry(); }, wait);
+      }
+      try {
+        const file = wx.env.USER_DATA_PATH + '/qsy-view-' + Date.now() + '-' + (++sequence) + (compatible ? '.jpg' : '.webp');
+        wx.getFileSystemManager().writeFileSync(file, photo, 'base64');
+        run.file = file;
+        image.src = file;
+      } catch (_) { inline(); }
+    } catch (_) { retry(); }
   },
   schedule(run) {
     if (run.frame != null) return;
@@ -112,12 +154,6 @@ Page({
         if (this.data.rotating) run.camera.yaw += Math.min(100, now - run.lastFrame) * 0.00018;
         run.lastFrame = now;
         run.viewer.draw(run.camera);
-        if (!run.drawn) {
-          if (Date.now() >= run.deadline) return this.fail(run);
-          clearTimeout(run.timer);
-          run.drawn = true;
-          this.setData({ message: '' });
-        }
         if (this.data.rotating) this.schedule(run);
       } catch (_) { this.fail(run); }
     });

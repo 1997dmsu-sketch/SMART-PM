@@ -1,16 +1,20 @@
 const vertex = `
 attribute vec2 position;
-varying vec2 screen;
+varying mediump vec2 screen;
 void main() {
   screen = position;
   gl_Position = vec4(position, 0., 1.);
 }`;
 
 const fragment = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
+#else
+precision mediump float;
+#endif
 uniform sampler2D panorama;
 uniform vec4 view;
-varying vec2 screen;
+varying mediump vec2 screen;
 void main() {
   vec3 ray = normalize(vec3(screen.x * view.w * view.z, screen.y * view.z, 1.));
   float c = cos(view.y), s = sin(view.y);
@@ -36,11 +40,12 @@ function createViewer(canvas, image, gl) {
   }
   function compile(type, code) {
     const shader = gl.createShader(type);
-    gl.shaderSource(shader, code);
-    gl.compileShader(shader);
-    gl.attachShader(program, shader);
-    gl.deleteShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error('Shader unavailable');
+    try {
+      gl.shaderSource(shader, code);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error('Shader unavailable');
+      gl.attachShader(program, shader);
+    } finally { gl.deleteShader(shader); }
   }
   try {
     compile(gl.VERTEX_SHADER, vertex);
@@ -53,7 +58,10 @@ function createViewer(canvas, image, gl) {
     const position = gl.getAttribLocation(program, 'position');
     gl.enableVertexAttribArray(position);
     gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+    gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.uniform1i(gl.getUniformLocation(program, 'panorama'), 0);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);

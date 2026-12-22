@@ -57,7 +57,9 @@ Page({
   },
   setTask(task) {
     this._taskId = task.taskId;
-    this.setData({ taskId: task.taskId, statusLabel: task.revocationRequested ? '撤权已请求，设备清理结果待核实' : views[task.status] || '结果待核', leaseText: leaseText(task),
+    const revoked = task.removalStatus === 'DEVICE_REMOVAL_CONFIRMED' ? '设备已确认移除本次人脸权限'
+      : task.removalStatus === 'DEVICE_REMOVAL_UNKNOWN' ? '撤权结果待物业核查，不会自动重发' : '撤权已请求，设备清理结果待核实';
+    this.setData({ taskId: task.taskId, statusLabel: task.revocationRequested ? revoked : views[task.status] || '结果待核', leaseText: leaseText(task),
       canUpload: !task.revocationRequested && task.status === 'AWAITING_UPLOAD' && api.residentAccessEnabled(), consent: false });
   },
   blockUnavailable() {

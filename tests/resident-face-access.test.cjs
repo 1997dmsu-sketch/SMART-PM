@@ -446,3 +446,172 @@ test('concurrent guarded requests each use a fresh Agent and denied send has zer
   assert.equal(checks, 2); assert.equal(state.connections, 2);
   assert.deepEqual(state.serialized.map(value => value.body.toString()), ['one']);
 });
+
+const gwIndex = '12345678-1234-1234-1234-123456789012';
+async function gatewayCase(options = {}) {
+  const { createWorker } = await import('../tools/resident-face-access/worker.mjs');
+  const { gateway } = await import('../tools/resident-face-access/gateway.mjs');
+  const f = fixture(), calls = [], downloaded = [];
+  const local = { ...f.device, devIndex:gwIndex, registrationId:'testgate', faceLibType:'staticFD', libraryVerified:true, workerId:'worker_1',
+    storageNamespace:'synthetic-env.synthetic-bucket', allowDeviceOperations:true, privacyChecksConfirmed:true,
+    enrollmentEnabled:true };
+  let person, face = false, deleting = false;
+  const success = { statusCode:1, subStatusCode:'ok', statusString:'OK' };
+  const json = data => ({ status:200, body:Buffer.from(JSON.stringify(data)) });
+  const transport = { close() {}, async request({ method, path, body }) {
+    calls.push(path);
+    if (path.includes('/deviceList?')) return json({ SearchResult:{ totalMatches:1,numOfMatches:1, MatchList:[{Device:{
+      devIndex:gwIndex, devMode:f.device.expectedModel, devStatus:'online', activeStatus:true, devType:'AccessControl',
+      protocolType:'ehomeV5', EhomeParams:{EhomeID:options.other ? 'other' : local.registrationId}
+    }}] } });
+    assert.ok(path.endsWith('?format=json&devIndex='+gwIndex));
+    if (path.includes('/UserRightPlanTemplate/')) return json({UserRightPlanTemplate:{
+      enable:true, templateName:'synthetic', weekPlanNo:1, holidayGroupNo:'' }});
+    if (path.includes('/UserRightWeekPlanCfg/')) return json({UserRightWeekPlanCfg:{enable:true,
+      WeekPlanCfg:['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'].map(week => ({
+        week,id:1,enable:true,TimeSegment:{beginTime:'00:00:00',endTime:'23:59:59'} })) }});
+    if (path.includes('/UserInfo/Search?')) {
+      const { searchID, EmployeeNoList } = JSON.parse(body).UserInfoSearchCond;
+      if (person) assert.equal(EmployeeNoList[0].employeeNo, person.employeeNo);
+      return json({UserInfoSearch:{ searchID, responseStatusStrg:person?'OK':'NO MATCH',
+        totalMatches:+!!person,numOfMatches:+!!person,UserInfo:person?[{...person,numOfCard:options.card?1:0,numOfFP:0,numOfFace:+face}]:[] }});
+    }
+    if (path.includes('/FDSearch?')) return json({ responseStatusStrg:face?'OK':'NO MATCH',totalMatches:+face,
+      numOfMatches:+face,MatchList:face?[{FPID:person.employeeNo}]:[] });
+    if (path.includes('/UserInfo/Record?')) {
+      [person] = JSON.parse(body).UserInfo;
+      assert.equal(person.Valid.enable,true);
+      assert.equal(person.doorRight,'1');
+      if (options.revoke) await f.update('resident_leases','l_1',{status:'ended',revision:2});
+      return json({UserInfoOutList:{UserInfoOut:[{ ...success,employeeNo:person.employeeNo,
+        subStatusCode:options.risk?'riskPassword':'ok' }]}});
+    }
+    if (path.includes('/FaceDataRecord?')) {
+      assert.ok(body.includes('name="FaceDataRecord"') && body.includes('name="FaceImage"')
+        && body.includes(person.employeeNo) && body.includes(Buffer.from([255,216,255])));
+      face = true;
+      if (options.lost) throw Error('LOST');
+      return json(success);
+    }
+    if (path.includes('/UserInfoDetail/Delete?')) {
+      assert.equal(method,'PUT');
+      assert.deepEqual(JSON.parse(body),{UserInfoDetail:{mode:'byEmployeeNo',EmployeeNoList:[{employeeNo:person.employeeNo}]}});
+      deleting = true;
+      return json(success);
+    }
+    if (path.includes('/DeleteProcess?') && deleting) {
+      if (options.processing) { options.processing=false; return json({UserInfoDetailDeleteProcess:{status:'processing'}}); }
+      if (!options.keep) { person=null; face=false; }
+      return json({UserInfoDetailDeleteProcess:{status:'success'}});
+    }
+    throw Error('UNEXPECTED');
+  }};
+  local.accessPlanFingerprint = await gateway(local,async()=>{},transport).inspect();
+  Object.assign(f.device,{devIndex:gwIndex,registrationId:local.registrationId,gatewayFaceLibType:local.faceLibType,accessPlanFingerprint:local.accessPlanFingerprint});
+  await f.update('devices','d_1',f.device);
+  await f.update('resident_device_bindings','d_1',{target:deviceTarget(f.device)});
+  await f.update('resident_face_workers','worker_1',{gatewayIndex:gwIndex});
+  await f.update('resident_face_config','main',{gatewayRemovalEnabled:true});
+  const queued = await f.queued();
+  const main = createMain({cloud:{getWXContext:()=>({})}, store:f.store, now:()=>f.state.now});
+  const app = { async callFunction({name,data}) {
+    assert.equal(name,'residentFaceAccess');
+    return {result:await main(data)};
+  }, async downloadFile({fileID}) {
+    assert.equal(fileID,queued.fileId);
+    const b=Buffer.from([255,216,255,0,0,0,0,0,0,0,255,217]);
+    if (options.bad) b[0]=0;
+    downloaded.push(b);
+    return {fileContent:b};
+  }};
+  calls.length=0;
+  const worker = () => createWorker({local,app,token,transport,now:()=>f.state.now});
+  return { ...f, worker, calls, downloaded, local, current:()=>f.store.get('resident_face_tasks',queued.taskId) };
+}
+
+test('Gateway lease enrollment, concurrent claim, expired generation cleanup and no repeated delete', async()=>{
+  const f=await gatewayCase({processing:true});
+  const ticks=await Promise.all([f.worker().tick(),f.worker().tick()]);
+  assert.deepEqual(ticks.sort(),['DEVICE_ENROLLMENT_CONFIRMED','IDLE']);
+  assert.equal(f.downloaded.length,1);
+  assert.ok(f.downloaded[0].every(b=>b===0));
+  assert.equal((await f.current()).receipt,'DEVICE_ENROLLMENT_CONFIRMED');
+  f.state.now=f.lease.validTo;
+  assert.equal(await f.worker().tick(),'DEVICE_REMOVAL_CONFIRMED');
+  assert.equal(await f.worker().tick(),'IDLE');
+  assert.equal(f.calls.filter(p=>p.includes('/Delete?')).length,1);
+  assert.equal(f.calls.filter(p=>p.includes('/DeleteProcess?')).length,2);
+});
+for (const [flag,expected] of Object.entries({bad:'FAILED',other:'FAILED',risk:'UNKNOWN_NO_RETRY',lost:'UNKNOWN_NO_RETRY',card:'UNKNOWN_NO_RETRY',revoke:'UNKNOWN_NO_RETRY'})) {
+  test('Gateway denies or quarantines '+flag+' without mutation replay',async()=>{
+    const opts = {}, f=await gatewayCase(opts);
+    opts[flag]=true;
+    assert.equal(await f.worker().tick(),expected);
+    assert.equal((await f.current()).receipt,expected);
+    assert.equal(f.calls.filter(p=>p.includes('/FaceDataRecord?')).length,flag==='lost'?1:0);
+    if (flag==='revoke') assert.equal(await f.worker().tick(),'DEVICE_REMOVAL_CONFIRMED');
+    else assert.equal(await f.worker().tick(),'IDLE');
+    assert.equal(f.downloaded.length,1);
+  });
+}
+test('Gateway does not infer removal from missing lease status, config drift or an unverified delete', async()=>{
+  const f=await gatewayCase({keep:true});
+  assert.equal(await f.worker().tick(),'DEVICE_ENROLLMENT_CONFIRMED');
+  await f.update('resident_leases','l_1',{status:undefined,revision:2});
+  await f.update('resident_face_config','main',{revision:2});
+  assert.equal(await f.worker().tick(),'IDLE');
+  await f.update('resident_leases','l_1',{status:'revoked',revision:2});
+  await assert.rejects(f.worker().tick());
+  assert.equal((await f.current()).removal.status,'DEVICE_REMOVAL_UNKNOWN');
+  assert.equal(await f.worker().tick(),'IDLE');
+  assert.equal(f.calls.filter(p=>p.includes('/Delete?')).length,1);
+});
+test('Gateway devIndex drift refuses delivery before downloading',async()=>{
+  const f=await gatewayCase();
+  await f.update('devices','d_1',{devIndex:'00000000-1234-1234-1234-123456789012'});
+  await assert.rejects(f.worker().tick());
+  assert.equal(f.downloaded.length,0);
+});
+test('Gateway rejects unconfirmed library and incompatible binding before claim or removal', async()=>{
+  const f=await gatewayCase();
+  f.local.libraryVerified=false;
+  assert.throws(()=>f.worker());
+  f.local.libraryVerified=true;
+  f.local.faceLibType='infraredFD';
+  await assert.rejects(f.worker().tick());
+  assert.equal((await f.current()).status,'QUEUED');
+  assert.equal(f.downloaded.length,0);
+  f.local.faceLibType='staticFD';
+  assert.equal(await f.worker().tick(),'DEVICE_ENROLLMENT_CONFIRMED');
+  f.state.now=f.lease.validTo;
+  f.local.doorNo=2;
+  assert.equal(await f.worker().tick(),'REMOVAL_BINDING_BLOCKED');
+  assert.equal((await f.current()).removal,undefined);
+  f.local.doorNo=1;
+  assert.equal(await f.worker().tick(),'DEVICE_REMOVAL_CONFIRMED');
+});
+test('Gateway requires separate dispatch and removal gates, no photo on denial',async()=>{
+  const f=await gatewayCase();
+  for (const key of ['gatewayRemovalEnabled','dispatchEnabled']) {
+    await f.update('resident_face_config','main',{[key]:false});
+    await assert.rejects(f.worker().tick());
+    assert.equal(f.downloaded.length,0);
+    assert.equal((await f.current()).status,'QUEUED');
+    await f.update('resident_face_config','main',{[key]:true});
+  }
+});
+test('Gateway cannot reuse a queue prepared on a different route',async()=>{
+  const f=await gatewayCase();
+  await f.update('resident_face_tasks',(await f.current())._id,{gatewayIndex:'00000000-1234-1234-1234-123456789012'});
+  assert.equal(await f.worker().tick(),'IDLE');
+  assert.equal(f.downloaded.length,0);
+});
+test('Gateway disabled CLI rejects before reading certificate or opening a connection',async t=>{
+  const {run}=await import('../tools/resident-face-access/bin.mjs');
+  const fs=require('node:fs');
+  const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'face-disabled-'));
+  const file=path.join(dir,'local.json');
+  t.after(()=>{fs.unlinkSync(file);fs.rmdirSync(dir);});
+  fs.writeFileSync(file,JSON.stringify({allowDeviceOperations:false,certificatePath:'missing'}));
+  for (const mode of ['--inspect-plan','--run-once','--serve']) await assert.rejects(run([mode,'--config',file]),/CONFIGURATION_REQUIRED/);
+});

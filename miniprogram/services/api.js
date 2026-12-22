@@ -626,6 +626,7 @@ function residentFaceView(data) {
   return { taskId: data.taskId, status: data.status, validFrom: data.validFrom, validTo: data.validTo,
     expiresAt: data.expiresAt,
     dailyHours: '24x7', siteVerification: 'PENDING', biometricIdentityVerified: false, retryAllowed: false,
+    removalStatus: ['REMOVING','DEVICE_REMOVAL_CONFIRMED','DEVICE_REMOVAL_UNKNOWN'].includes(data.removalStatus) ? data.removalStatus : null,
     revocationRequested: data.revocationRequested === true };
 }
 async function prepareResidentFace(input) {

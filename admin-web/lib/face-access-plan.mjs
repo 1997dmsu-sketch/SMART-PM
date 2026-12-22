@@ -115,7 +115,16 @@ function allowedTemplate(config, templateNo) {
 export async function loadAllDayPlan(readJson, templateNo = "1") {
   if (typeof readJson !== "function") fail("未提供计划读取器");
   const selected = id(templateNo, "计划模板");
-  const configurations = [];
+  return provePlan(readJson, selected, false);
+}
+
+// Gateway exposes numbered templates, not direct-device capability metadata.
+export async function loadGatewayPlan(readJson, templateNo) {
+  return provePlan(readJson, id(templateNo, "计划模板"), true);
+}
+
+async function provePlan(readJson, selected, gateway) {
+  const configurations = gateway ? [{ protocol: "gateway-v1", templateNo: selected }] : [];
   const read = async (resource, number, root) => {
     const path = `${base}/${resource}/${number}?format=json`;
     const response = await readJson(path);
@@ -126,7 +135,7 @@ export async function loadAllDayPlan(readJson, templateNo = "1") {
     configurations.push({ path, configuration: structuredClone(config) });
     return config;
   };
-  allowedTemplate(await read("UserRightPlanTemplate", "capabilities", "UserRightPlanTemplate"), selected);
+  if (!gateway) allowedTemplate(await read("UserRightPlanTemplate", "capabilities", "UserRightPlanTemplate"), selected);
   const template = await read("UserRightPlanTemplate", selected, "UserRightPlanTemplate");
   enabled(template.enable, "人员权限模板");
   if (typeof template.templateName !== "string") fail("人员权限模板名称格式无效");

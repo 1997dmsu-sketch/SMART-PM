@@ -170,6 +170,7 @@ const ALLOWED_LOCAL = [
   'tests/login-return.test.cjs',
   'cloudfunctions/unlock/device-route.js',
   'tests/device-route.test.cjs',
+  'admin-web/lib/face-access-plan.mjs',
   'admin-web/lib/hikvision-door-open.mjs',
   'admin-web/lib/hikvision-gateway-open.mjs',
   'admin-web/tests/hikvision-gateway-open.test.mjs',

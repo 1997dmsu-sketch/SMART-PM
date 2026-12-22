@@ -25,6 +25,13 @@ function createCloudStore(db) {
   }
   return Object.freeze({
     ...points(db),
+    async pageGateway(devIndex, cursor) {
+      const filter = { gatewayIndex: devIndex, gatewayPerson: true };
+      if (cursor) filter._id = db.command.gt(cursor);
+      const result = await db.collection('resident_face_tasks').where(filter).orderBy('_id','asc').limit(10).get();
+      if (!Array.isArray(result?.data)) throw Error('DATABASE_RESULT_INVALID');
+      return result.data;
+    },
     async find(collection, filter, limit = 20) {
       // CloudBase rejects an empty where({}); an empty filter means all rows.
       let query = db.collection(collection);
@@ -58,10 +65,14 @@ function createMemoryStore(seed = {}) {
     };
   }
   return {
+    async pageGateway(devIndex, cursor) {
+      return (await this.find('resident_face_tasks', { gatewayIndex: devIndex, gatewayPerson: true }, Infinity))
+        .filter(row => row._id > cursor).sort((a,b) => a._id < b._id ? -1 : 1).slice(0,10);
+    },
     async get(...args) { return points(state).get(...args); },
     async put(...args) { return points(state).put(...args); },
     async find(collection, filter, limit = 20) {
-      return [...(state.get(collection)?.values() || [])].filter(row => Object.entries(filter).every(([key, value]) => row[key] === value)).slice(0, limit).map(clone);
+      return [...(state.get(collection)?.values() || [])].filter(row => Object.entries(filter).every(([key, value]) => key.split('.').reduce((v,k) => v?.[k], row) === value)).slice(0, limit).map(clone);
     },
     async transaction(work) {
       const result = queue.then(async () => {

@@ -987,7 +987,7 @@
     },
     {
       "path": "miniprogram/services/api.js",
-      "sha256": "130cdd7176f17140ae6dbbebb80292df4a4cd79c4115e0eb3b654706c8794694",
+      "sha256": "aee8d462ebc255ecc118ec095a1165c0b00912aa1e2b1ca78cf314085c946891",
       "purpose": "小程序 API 服务：删除 prepareAccountOpening 及其导出；登录门/密码登录/栖山苑预设/设备开关不变。 2026-12-02 isolated door relay offline integration; default execution lock retained. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation.",
       "baselineSha256": null
     },
@@ -1047,7 +1047,7 @@
     },
     {
       "path": "scripts/verify-checkin-face-sources.mjs",
-      "sha256": "e56b6d185588e4ce25c6d4349239147fcc692c79df9cfad406440102cb296b1f",
+      "sha256": "078f933b444e8588e553502146ad78ac4eea1bc7e65106cbecd558c664459e71",
       "purpose": "C1 新文件来源清单机器校验器：路径/哈希/云目录闭合/本地导入闭包/baseline 不伪造/旧来源隔离；接入 check:checkin-face。 2026-12-02 isolated door relay offline integration; default execution lock retained. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate. 2026-12-14 Primary account pilot candidate. Trusted server-side single request scope, stopped read-only history checks and guarded offline regression. No production activation. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only.",
       "baselineSha256": null
     },
@@ -1563,13 +1563,13 @@
     },
     {
       "path": "cloudfunctions/residentFaceAccess/lib/service.js",
-      "sha256": "270bf39e0c678b65dd51e4efcaac644ce8163efb964fdaa504cd6ef5f0d8a22d",
+      "sha256": "12672ff998af7713d8c348aa9abcf33396f6a8b5e1bb61e3188a1824ca56054b",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
     },
     {
       "path": "cloudfunctions/residentFaceAccess/lib/store.js",
-      "sha256": "3e82e0916e792728b91d688a065b3846e1e1d13bfde7f58563c7775f89d83d3a",
+      "sha256": "0dcbf10334a064b8518cd2ff50803995e6ce663965d01ec2c2ed8a4959ba3702",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
     },
@@ -1635,7 +1635,7 @@
     },
     {
       "path": "miniprogram/pages/resident-face/index.js",
-      "sha256": "5a7e7f3c47a6df3d91044912116c9975873bf54fd22b0c6137e23b6726ffbf0a",
+      "sha256": "1027e7da40e81271ee6b3abcc05d9a9bc64d26cdf1e1a76e554cb74e03f01a0c",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
     },
@@ -1689,7 +1689,7 @@
     },
     {
       "path": "tests/resident-face-access.test.cjs",
-      "sha256": "41cd1b7f77ff27622af2100593252f2c6149d2a41d1e940c303ea0e1a89ee648",
+      "sha256": "8e600bbeef1fbc5b146003e23d56ca023fea2741d0c519cba4cd9bb991ac0fe6",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
     },
@@ -1713,7 +1713,7 @@
     },
     {
       "path": "tools/resident-face-access/bridge.mjs",
-      "sha256": "48dedc0012968ed67160e4f318fbda50cd80442992f4706bed1f26145bf8a63c",
+      "sha256": "58b1a7bc376ec477650cfa2b167743919f24329d46000704e63ac3b66104c2dd",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
     },
@@ -1835,7 +1835,7 @@
       "path": "tools/door-command-worker/gateway-preflight.mjs",
       "baselineSha256": null,
       "purpose": "2026-12-14 HTTP403 repair: offline-tested fail-closed preflight/readiness implementation or regression; no production activation.",
-      "sha256": "389db5f97035e05bc410f9a21d41f443fdc495387e47764e5ee6214655cc1eff"
+      "sha256": "9d96759cc798886918ed052f3621dab5ff26bda816083d831761c304355f715a"
     },
     {
       "path": "tools/door-readiness/readiness.mjs",
@@ -2016,6 +2016,42 @@
       "sha256": "158b518ade3afe115350414931c70081298bff04e62de9f12d82b0bbc90e7693",
       "purpose": "栖山苑八楼同户型全景示意。基于 0.2.8 参考图用 AI 将卫生间移至阳台一侧，非逐间实拍。源图 PNG SHA256 5102495adaca94c3df37135b479dd7409b77a73449d2c160eea92e284d58508d。",
       "baselineSha256": null
+    },
+    {
+      "path": "tools/resident-face-access/bin.mjs",
+      "baselineSha256": null,
+      "purpose": "Resident Gateway delivery and revocation, offline scope only.",
+      "sha256": "ea0610f50b6858e09f7d0314a763415d475169b783e7f6bfc5997bb4a68ca098"
+    },
+    {
+      "path": "tools/resident-face-access/gateway.mjs",
+      "baselineSha256": null,
+      "purpose": "Resident Gateway delivery and revocation, offline scope only.",
+      "sha256": "2ff9f246e94cea4b86566a69f74674e46917dccdfbfbaacc18cae1e78c4f5072"
+    },
+    {
+      "path": "tools/resident-face-access/package-lock.json",
+      "baselineSha256": null,
+      "purpose": "Resident Gateway delivery and revocation, offline scope only.",
+      "sha256": "81b626a916af54bf21bac7c670f7526f047590a8201048a5cd5e5fd67921aa94"
+    },
+    {
+      "path": "tools/resident-face-access/package.json",
+      "baselineSha256": null,
+      "purpose": "Resident Gateway delivery and revocation, offline scope only.",
+      "sha256": "f573eaf495346dd2217731a8ea67ae0b8df0e9847cf077b75a71c171d44d2217"
+    },
+    {
+      "path": "tools/resident-face-access/worker.mjs",
+      "baselineSha256": null,
+      "purpose": "Resident Gateway delivery and revocation, offline scope only.",
+      "sha256": "78b2ba4a3c2458bb9723b5fb3c80f17f06cb9cc3515e8451263e3c0d82be6d77"
+    },
+    {
+      "path": "admin-web/lib/face-access-plan.mjs",
+      "baselineSha256": null,
+      "purpose": "Resident Gateway delivery and revocation, offline scope only.",
+      "sha256": "1f3625774324812b07796ba4bfa371cd94dacc4e30a685bc0b1010108477850d"
     }
   ]
 }

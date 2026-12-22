@@ -1,4 +1,5 @@
 # Resident face access — implementation / offline contract only
+> Gateway worker 和 807 试点请以仓库 docs/tasks/QSY-029-GATEWAY-807-HANDOFF.md 为准。下文仅保留原阶段范围。
 
 This general-resident namespace is separate from the historical room-102 test
 workflow. It reuses the canonical resident-access policy; it does not create a

@@ -8,7 +8,7 @@ const deviceListPath = '/ISAPI/ContentMgmt/DeviceMgmt/deviceList?format=json';
 const failure = reason => ({ outcome: 'INVALID_COMMAND', reason,
   physicalStateVerified: false, retryAllowed: false });
 
-function parseUniqueJson(text) {
+export function parseUniqueJson(text) {
   const value = JSON.parse(text);
   let position = 0;
   const whitespace = () => { while (/\s/.test(text[position] ?? '')) position++; };

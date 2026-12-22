@@ -7,6 +7,11 @@ const fail = code => { const error = new Error(code); error.code = code; throw e
 const integer = value => Number.isSafeInteger(value) && value > 0;
 const localTime = (instant, offset) => new Date(instant + offset * 60000).toISOString().slice(0, 19);
 
+export function leaseTimes(grant, offset) {
+  return { validFrom: localTime(Math.ceil(grant.validFrom / 1000) * 1000, offset),
+    validTo: localTime(Math.floor((grant.validTo - 1) / 1000) * 1000, offset) };
+}
+
 export function guardDeviceClient(client, verifyExecution) {
   if (!client || typeof client.request !== 'function' || typeof client.close !== 'function' || typeof verifyExecution !== 'function') fail('FACE_BRIDGE_CONFIGURATION');
   return Object.freeze({
@@ -36,7 +41,7 @@ export function buildEnrollmentInput(job, local, now) {
   return {
     mode: 'device', validityMode: 'fixed', consent: true,
     employeeNo: job.employeeNo, name: job.name, room: job.room,
-    validFrom: localTime(start, target.timeZoneOffsetMinutes), validTo: localTime(end, target.timeZoneOffsetMinutes),
+    ...leaseTimes(job.grant, target.timeZoneOffsetMinutes),
     doorNo: target.doorNo, expectedModel: target.expectedModel, planTemplateNo: target.planTemplateNo,
     accessPlanFingerprint: target.accessPlanFingerprint,
     origin: local.origin, username: local.username, password: local.password,

@@ -153,6 +153,31 @@ function createService({ store, now = Date.now, randomId = randomUUID } = {}) {
         if (existing.userId !== user._id) fail('TASK_CONFLICT');
         existing = await expire(tx, existing);
         await current(tx, existing);
+        // 仅在上传窗口确已过期（有可信过期证据）且任务从未涉及撤权/执行/认领/消费时，才获准重开。
+        // 重开必须轮换上传路径首段（服务端随机量摘要，64 位小写 hex），使旧窗口迟到的 fileId/提交
+        // 无法命中新路径；同一新窗口内重复/并发 prepare 读取同一任务、返回同一路径，保持幂等。
+        if (existing.status === 'EXPIRED' && existing.expiryRecorded === true
+            && existing.revocationRequested !== true
+            && existing.executionConsumedAt === undefined && existing.claimId === undefined
+            && existing.executionPermitId === undefined && existing.receipt === undefined
+            && existing.workerId === undefined) {
+          const t = time();
+          if (t < existing.createdAt) return view(existing); // 时间倒退：无可信时间基准，不重开。
+          if (t < grant.validFrom || t >= grant.validTo) fail('LEASE_REQUIRED');
+          const cloudPath = `resident-face/${hash(nextId())}/${taskId}/portrait.jpg`;
+          // 明确字段重建（不写 undefined、不清除执行/认领/消费标记——它们经上面守卫已确认为缺省）。
+          existing = {
+            _id: existing._id, schemaVersion: existing.schemaVersion,
+            userId: existing.userId, openid: existing.openid, appid: existing.appid,
+            deviceDocId: existing.deviceDocId, device: target, grant,
+            configRevision: config.revision, storageNamespace: config.storageNamespace,
+            cloudPath, employeeNo: existing.employeeNo, personName: existing.personName, roomNote: existing.roomNote,
+            status: 'AWAITING_UPLOAD', revision: existing.revision + 1,
+            expiresAt: Math.min(t + config.taskTtlMs, grant.validTo), createdAt: t, updatedAt: t,
+          };
+          await save(tx, existing, 'reprepare');
+          return { ...view(existing), cloudPath, storageNamespace: existing.storageNamespace };
+        }
         const result = view(existing);
         return existing.status === 'AWAITING_UPLOAD' ? { ...result, cloudPath: existing.cloudPath, storageNamespace: existing.storageNamespace } : result;
       }

@@ -1047,7 +1047,7 @@
     },
     {
       "path": "scripts/verify-checkin-face-sources.mjs",
-      "sha256": "74746f89794d9aa46b1dbd173fb05d43f6b762cfe1fc568c7efe627b3908631d",
+      "sha256": "e56b6d185588e4ce25c6d4349239147fcc692c79df9cfad406440102cb296b1f",
       "purpose": "C1 新文件来源清单机器校验器：路径/哈希/云目录闭合/本地导入闭包/baseline 不伪造/旧来源隔离；接入 check:checkin-face。 2026-12-02 isolated door relay offline integration; default execution lock retained. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate. 2026-12-14 Primary account pilot candidate. Trusted server-side single request scope, stopped read-only history checks and guarded offline regression. No production activation. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only.",
       "baselineSha256": null
     },
@@ -1563,7 +1563,7 @@
     },
     {
       "path": "cloudfunctions/residentFaceAccess/lib/service.js",
-      "sha256": "fa99bfdef34383df9e6ca0a7ef61f5d0fd9312521e98bcbcb9402d463ea078a1",
+      "sha256": "270bf39e0c678b65dd51e4efcaac644ce8163efb964fdaa504cd6ef5f0d8a22d",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
     },
@@ -1680,6 +1680,12 @@
       "sha256": "d0af6f7304db433bd3a5c224ca997f6129e8de6c51c2742010020268f0391c16",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
+    },
+    {
+      "path": "tests/resident-face-retry.test.cjs",
+      "sha256": "0c2f31243f972ea635d5722f67157449480f3505bd1c2963dabdfd84a5d0b3ee",
+      "baselineSha256": null,
+      "purpose": "Guarded resident face upload window and client-to-cloud retry regression, synthetic only."
     },
     {
       "path": "tests/resident-face-access.test.cjs",

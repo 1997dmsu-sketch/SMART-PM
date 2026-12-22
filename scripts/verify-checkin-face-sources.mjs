@@ -93,6 +93,7 @@ const ALLOWED_LOCAL = [
   'tests/resident-access-model.test.cjs',
   'tests/resident-access-journey.test.cjs',
   'tests/resident-face-access.test.cjs',
+  'tests/resident-face-retry.test.cjs',
   'tests/resident-access-client.test.cjs',
   'tests/unavailable-feature-pages.test.cjs',
   'tests/undeveloped-ui.test.cjs',

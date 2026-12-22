@@ -12,6 +12,7 @@ for (const name of ['checkin', 'face-enroll', 'resident-face', 'lock-password'])
     const calls = [];
     const api = new Proxy({
       residentFaceEnabled: () => false,
+      testCheckinEnabled: () => false,
       lockCredentialEnabled: () => false
     }, { get(target, key) {
       if (Object.hasOwn(target, key)) return target[key];

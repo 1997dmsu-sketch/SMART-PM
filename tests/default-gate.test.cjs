@@ -118,7 +118,10 @@ test('release default is shared by existing and future accounts without changing
   const expected = { name: '栖山苑大门', deviceId: '' };
   assert.equal(f.config.mode, 'live');
   assert.equal(f.config.allowDeviceOperations, true);
-  assert.equal(f.config.allowResidentFaceOperations, false);
+  assert.equal(f.config.allowResidentFaceOperations, true);
+  assert.equal(f.config.checkinFaceTestEntry, false);
+  assert.equal(f.realApi.residentFaceEnabled(), true);
+  assert.equal(f.realApi.testCheckinEnabled(), false);
   assert.equal(f.config.allowLockCredentialOperations, false);
   assert.deepEqual(f.realApi.getDefaultGate(), expected);
   const sourceUsers = [copy(USER), copy(ADMIN), copy(NEW_USER)];
@@ -379,4 +382,28 @@ test('lease-authorized getDevices shows only own unit plus community gate, and u
   f.state.context = { OPENID: '', APPID: 'synthetic-app' };
   assert.notEqual((await f.getDevices({})).code, 0);
   assert.equal(f.calls.reads, readsBefore);
+});
+
+test('resident release shows only eligible public gates and denies legacy test APIs without cloud I/O', async () => {
+  const f = fixture();
+  await f.login(USER, 'phone');
+  f.api.getAccessOverview = f.realApi.getAccessOverview;
+  const gate = { deviceId: 'gate1', name: '合成大门', platform: 'hikvision', houseId: 'public', canEnrollFace: true };
+  f.state.devices = [gate, { ...gate, deviceId: 'gate2', canEnrollFace: false },
+    { ...gate, deviceId: 'unit1', houseId: 'unit' }];
+  await f.page.onLoad({});
+  assert.deepEqual(f.page.data.faceGates.map(row => row.deviceId), ['gate1']);
+  f.state.devices = [{ ...gate, canEnrollFace: false }];
+  await f.page.load();
+  assert.deepEqual(f.page.data.faceGates, []);
+  const before = f.calls.cloud.length;
+  for (const operation of [
+    () => f.realApi.getCheckinFaceConfig(),
+    () => f.realApi.applyTestCheckin({ applicationVersion: 'synthetic' }),
+    () => f.realApi.uploadTestFace({ applicationId: 'app', cloudPath: 'test-face/img', filePath: '/synthetic/img' }),
+    () => f.realApi.createFaceTask({ applicationId: 'app', fileId: 'file', consent: true }),
+    () => f.realApi.getFaceTask('app')
+  ]) await assert.rejects(operation(), /人脸登记暂未开放/);
+  assert.equal(f.calls.cloud.length, before);
+  assert.equal(f.calls.unlockArguments.length, 0);
 });

@@ -24,7 +24,7 @@ const STATIC_CHECK = path.join(ROOT, 'scripts', 'checkin-face-static-check.mjs')
 const SOURCE_VERIFY = path.join(ROOT, 'scripts', 'verify-checkin-face-sources.mjs');
 const GUARD = path.join(ROOT, 'tests', 'support', 'd-network-guard.cjs');
 const WORKER_RUNTIME = path.join(ROOT, 'tools', 'checkin-face-worker', 'worker-runtime.mjs');
-const STATIC_PROFILE = require('../miniprogram/config/runtime').allowDeviceOperations === true ? ['--remote-door'] : [];
+const STATIC_PROFILE = require('../miniprogram/config/runtime').allowDeviceOperations === true ? [require('../miniprogram/config/runtime').allowResidentFaceOperations === true ? '--resident-face' : '--remote-door'] : [];
 
 const MODE_MSG = 'worker 请求构造必须显式 mode=device（缺失即失败）';
 const VALIDITY_MSG = 'worker 请求构造必须显式 validityMode=fixed（缺失即失败）';
@@ -544,4 +544,24 @@ test('C1：源码漂移但不更新清单，专用校验与正式共享树用例
   assert.match(formal.stdout, /not ok .*C1：共享树冻结清单/);
   assert.match(formal.stdout, /# fail 1\b/);
   assert.deepEqual(fs.readFileSync(manifestFile), beforeManifest);
+});
+
+test('resident-face profile requires exact release flags and rejects test, PIN and demo crossover', () => {
+  const dir = buildStaticTree('resident-face-profile');
+  const checker = path.join(dir, 'scripts/checkin-face-static-check.mjs');
+  const file = path.join(dir, 'miniprogram/config/runtime.js');
+  const correct = { ...remoteRuntime, allowResidentFaceOperations: true };
+  const write = value => fs.writeFileSync(file, 'module.exports = ' + JSON.stringify(value) + ';\n');
+  write(correct);
+  assert.equal(runNode([checker, '--resident-face'], dir).status, 0);
+  assert.equal(runNode([checker, '--remote-door'], dir).status, 1);
+  assert.notEqual(runNode([checker, '--remote-door', '--resident-face'], dir).status, 0);
+  for (const key of ['allowResidentFaceOperations', 'allowDeviceOperations','allowLockCredentialOperations','testPropertyPreset','checkinFaceTestEntry']) {
+    for (const value of [undefined, !correct[key], String(correct[key])]) {
+      write({ ...correct, [key]: value });
+      const result = runNode([checker, '--resident-face'], dir);
+      assert.equal(result.status, 1);
+      assert.ok(result.stderr.includes(key), result.stderr);
+    }
+  }
 });

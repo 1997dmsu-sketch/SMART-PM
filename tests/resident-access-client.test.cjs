@@ -22,7 +22,7 @@ const safeCommand = extra => ({ commandId:'command_one', credentialId:'credentia
 const safeFace = extra => ({ taskId:'face_one',status:'AWAITING_UPLOAD',validFrom:1,validTo:Date.now()+60000,expiresAt:Date.now()+30000,dailyHours:'24x7',
   cloudPath:`resident-face/${'a'.repeat(64)}/face_one/portrait.jpg`,storageNamespace:'synthetic-storage', ...extra });
 async function fixture({ enabled = true, mode = 'live', respond = async () => safeCommand(), upload,
-  faceEnabled, credentialEnabled } = {}) {
+  faceEnabled = true, credentialEnabled } = {}) {
   const calls = []; const uploads = [];
   const config = { mode, cloudEnv: mode === 'live' ? 'synthetic-env' : '',allowDeviceOperations:enabled,
     allowResidentFaceOperations: faceEnabled, allowLockCredentialOperations: credentialEnabled };
@@ -284,4 +284,37 @@ test('release availability labels follow independent face and PIN flags without 
     assert.equal(f.calls.length,0);
     assert.equal(f.uploads.length,0);
   }
+});
+
+test('resident page requires consent and a validated JPEG before upload and queueing', async () => {
+  const f = await fixture({ respond: async p => {
+    if (p.name === 'getDevices') return { devices: [
+      { deviceId:'main_gate', platform:'hikvision', houseId:'public', canEnrollFace:true }
+    ] };
+    assert.equal(p.name, 'residentFaceAccess');
+    return p.data.action === 'prepare' ? safeFace() : safeFace({ status:'QUEUED' });
+  } });
+  let size = 204801, chosen = 0;
+  const page = pageFixture('miniprogram/pages/resident-face/index.js', f.api, {
+    chooseMedia(o) { chosen++; o.success({ tempFiles:[{ tempFilePath:'/synthetic/photo.jpg' }] }); },
+    getImageInfo(o) { o.success({ type:'jpeg' }); },
+    getFileSystemManager: () => ({ getFileInfo(o) { o.success({ size }); } })
+  });
+  await page.onLoad({ id:'main_gate' });
+  assert.equal(page.data.canUpload, true);
+  await page.upload();
+  assert.equal(chosen, 0);
+  const consent = () => page.onConsent({ detail:{ value:['own-face'] } });
+  consent();
+  await page.upload();
+  assert.match(page.data.error, /200KiB/);
+  assert.equal(f.uploads.length, 0);
+  assert.equal(page.data.consent, false);
+  size = 204800;
+  consent();
+  await page.upload();
+  assert.equal(f.uploads.length, 1);
+  assert.equal(page.data.statusLabel, '登记任务已入队');
+  assert.equal(page.data.canUpload, false);
+  assert.equal(f.calls.filter(c => c.data?.action === 'create').length, 1);
 });

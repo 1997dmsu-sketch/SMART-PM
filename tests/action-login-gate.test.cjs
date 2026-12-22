@@ -67,7 +67,7 @@ function actualApi() {
   delete require.cache[apiFile];
   const config = require(configFile);
   Object.assign(config, { mode: 'live', cloudEnv: 'synthetic-env', allowDeviceOperations: true,
-    allowResidentFaceOperations: true, allowLockCredentialOperations: true });
+    checkinFaceTestEntry: true, allowResidentFaceOperations: true, allowLockCredentialOperations: true });
   const calls = [];
   global.wx = { cloud: { callFunction: async request => { calls.push(request); return { result: { code: 0, userInfo: USER } }; },
     uploadFile: async request => { calls.push(request); return { fileID: 'cloud://synthetic/test-face/photo.jpg' }; } } };

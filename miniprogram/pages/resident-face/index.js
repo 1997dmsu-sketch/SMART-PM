@@ -9,14 +9,16 @@ const views = {
 };
 function chooseImage() {
   return new Promise((resolve, reject) => {
-    if (wx.chooseMedia) wx.chooseMedia({ count: 1, mediaType: ['image'], sourceType: ['album','camera'], success: result => resolve(result.tempFiles && result.tempFiles[0] && result.tempFiles[0].tempFilePath), fail: reject });
+    if (wx.chooseMedia) wx.chooseMedia({ count: 1, mediaType: ['image'], sizeType: ['compressed'], sourceType: ['album','camera'], success: result => resolve(result.tempFiles && result.tempFiles[0] && result.tempFiles[0].tempFilePath), fail: reject });
     else wx.chooseImage({ count: 1, sizeType: ['compressed'], sourceType: ['album','camera'], success: result => resolve(result.tempFilePaths && result.tempFilePaths[0]), fail: reject });
   });
 }
 async function requireJpeg(path) {
-  if (!path || typeof wx.getImageInfo !== 'function' || typeof wx.getFileInfo !== 'function') throw new Error('无法核对照片格式，请使用支持照片检查的微信版本');
+  const manager = typeof wx.getFileSystemManager === 'function' && wx.getFileSystemManager();
+  const files = manager && typeof manager.getFileInfo === 'function' ? manager : wx;
+  if (!path || typeof wx.getImageInfo !== 'function' || typeof files.getFileInfo !== 'function') throw new Error('无法核对照片格式，请使用支持照片检查的微信版本');
   const info = await new Promise((resolve, reject) => wx.getImageInfo({ src: path, success: resolve, fail: reject }));
-  const file = await new Promise((resolve, reject) => wx.getFileInfo({ filePath: path, success: resolve, fail: reject }));
+  const file = await new Promise((resolve, reject) => files.getFileInfo({ filePath: path, success: resolve, fail: reject }));
   if (!info || !['jpg','jpeg'].includes(info.type) || !file || !Number.isSafeInteger(file.size) || file.size < 1 || file.size > 200 * 1024) throw new Error('请使用不超过200KiB的本人JPEG照片');
   return path;
 }

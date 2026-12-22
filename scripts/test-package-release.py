@@ -76,14 +76,18 @@ class ArchiveSafety(unittest.TestCase):
                 'allowDeviceOperations': True, 'allowResidentFaceOperations': False,
                 'allowLockCredentialOperations': False, 'checkinFaceTestEntry': False,
                 'testPropertyPreset': False}).encode()
-            for profile in ('legacy', 'checkin-face', 'remote-door'):
+            for profile in ('legacy', 'checkin-face', 'remote-door', 'resident-face'):
                 calls = []
                 def run(command, **kwargs):
                     calls.append(command)
                     status = 0 if command[1] == 'scripts/checkin-face-static-check.mjs' else 1
                     return release.subprocess.CompletedProcess(command, status, stdout='synthetic gate result\n')
                 def output(command, **kwargs):
-                    return payload.getvalue() if command[:2] == ['git', 'archive'] else (remote_runtime if profile == 'remote-door' else runtime)
+                    if command[:2] == ['git', 'archive']:
+                        return payload.getvalue()
+                    if profile == 'resident-face':
+                        return json.dumps(dict(json.loads(remote_runtime), allowResidentFaceOperations=True)).encode()
+                    return remote_runtime if profile == 'remote-door' else runtime
                 argv = ['package-release.py', '--live'] + ([] if profile == 'legacy' else ['--' + profile])
                 with self.subTest(profile=profile), \
                         patch.object(release, 'ROOT', checkout), \
@@ -96,11 +100,13 @@ class ArchiveSafety(unittest.TestCase):
                     release.main()
                 self.assertEqual([c[1] for c in calls],
                                  ['scripts/checkin-face-static-check.mjs', 'scripts/verify-checkin-face-sources.mjs'])
+                self.assertEqual('--resident-face' in calls[0], profile == 'resident-face')
                 self.assertEqual('--remote-door' in calls[0], profile == 'remote-door')
                 self.assertFalse((checkout / 'dist').exists(), 'failed source gate must produce no release directory')
 
     def test_remote_door_profile_rejects_incompatible_arguments_before_git(self):
-        for arguments in (['--remote-door'], ['--live', '--remote-door', '--checkin-face']):
+        for arguments in (['--resident-face'], ['--live', '--resident-face', '--remote-door'],
+                          ['--live', '--resident-face', '--checkin-face'], ['--remote-door'], ['--live', '--remote-door', '--checkin-face']):
             with self.subTest(arguments=arguments), \
                     patch.object(release.sys, 'argv', ['package-release.py', *arguments]), \
                     patch.object(release, 'git') as git_call, \

@@ -4,9 +4,10 @@
 
 ## 取件和回退
 
-- 远端独立分支 `release/qsy-029-face-retry`，按主会话交付的完整 SHA 固定。使用隔离工作树，保留本机未提交改动。父为 2464e5a54eb34a08401d7e38fc9da4d134c11b6f，residentFaceAccess 函数目录应与 d7e001c17aac92714d3df59c2a950ce50c956479 字节一致。
+- 远端独立分支 `release/qsy-029-face-retry`，按主会话交付的完整 SHA 固定。使用隔离工作树，保留本机未提交改动。上传窗口修复基线为 86e47e9e7649f3cb31bf7b8d07bd6a55d325dce5，residentFaceAccess 函数目录应与 d7e001c17aac92714d3df59c2a950ce50c956479 字节一致。
 - 比对实际微信版本、体验包和当前后端来源。核实 AppID 与云环境对应、现有函数版本及权限、依赖、触发器和可恢复制品。若目标未确定、线上有未整合变更或无法回退，暂停部署。仅在已授权的目标环境部署 residentFaceAccess，保留原配置，不操作其他函数。回退仅恢复先前已核对的函数制品与客户端版本，保留租约、人员和任务。
-- 微信现场若仍显示未开发或无入口，先核对客户端。该候选是 remote-door 版，miniprogram/config/runtime.js 明确关闭 allowResidentFaceOperations，scripts/package-release.py 与静态校验均要求关闭。单独部署函数无法启用照片上传。不要直接翻转全局开关，它也影响旧体验接口。需要单独受控的住户人脸体验构建，限定测试人员与设备、保留旧入口及密码管理关闭、验证服务端授权与隐私告知后再试。无此构建时登记 BLOCKED_CLIENT，不使用默认正式包冒充上传验收。不要绕过发布校验。
+- 在干净工作树执行 `npm run release:resident-face` 或 `python -X utf8 scripts/package-release.py --live --resident-face`。核对解包报告、SHA、validation_profile=resident-face 及 0.2.9。ZIP 是源码包，需用微信开发者工具导入项目根目录编译并真机预览。旧 remote-door 包仍关闭人脸，不可混用。不要跳过校验或以旧扫描二维码替代本版。
+- 入口位于小程序开门页的“本人人脸登记”。仅服务端返回有资格的唯一海康公共大门时显示。检查现网 getDevices 和本版契约是否一致。缺少对应能力时先报告，不自行覆盖其他云函数。保持旧测试入住、旧测试人脸入口、PIN 管理和演示数据关闭。核实隐私告知、本人同意、存储访问隔离和留存清理安排后再由住户操作。
 - 未获现场设备操作授权时，先核实测试环境派发关闭且无其他消费者，不改生产开关，不启动 worker。不能保证测试照片不下发时停在只读核验。
 
 ## 现场分段取证
@@ -18,4 +19,4 @@
 
 ## 云端离线验证方式
 
-Node v24.22.1。npm test 自带网络 guard。另运行 npm run check、node scripts/checkin-face-static-check.mjs --remote-door、node scripts/verify-checkin-face-sources.mjs。测试中的启用配置、时间与存储均为合成输入。真实微信 SDK、云存储权限和现场失败原因仍需本地核验。
+Node v24.22.1。npm test 自带网络 guard。另运行 npm run check、node scripts/checkin-face-static-check.mjs --resident-face、node scripts/verify-checkin-face-sources.mjs。住户人脸入口已在源码启用。测试的云端、时间与存储使用合成输入。真实微信 SDK、云存储权限和现场失败原因仍需本地核验。

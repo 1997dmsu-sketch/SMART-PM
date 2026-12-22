@@ -128,7 +128,7 @@ Page({
   },
 
   blockUnavailable() {
-    if (typeof api.residentFaceEnabled !== 'function' || api.residentFaceEnabled()) return false;
+    if (typeof api.testCheckinEnabled !== 'function' || api.testCheckinEnabled()) return false;
     this.setData({ featureUnavailable: true, loading: false, error: '', eligible: false, leaseConfigured: false, primaryConfirmed: false, submitting: false, applied: false, reviewRequired: false, result: null });
     return true;
   },

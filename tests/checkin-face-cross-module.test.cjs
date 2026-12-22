@@ -377,7 +377,7 @@ test('S1 SDK 形状 fileID 同一值贯穿：上传透传→云端接受并持�
   const uploads = [];
   const api = loadCjs(path.join(ROOT, 'miniprogram/services/api.js'), {
     requires: {
-      '../config/runtime': { mode: 'live', cloudEnv: 'synthetic-env', allowDeviceOperations: false },
+      '../config/runtime': { mode: 'live', cloudEnv: 'synthetic-env', checkinFaceTestEntry: true, allowDeviceOperations: false },
       './demo': { houses: [], feed: [], locks: [], records: [], conversations: [], profile: {}, family: [], property: {}, meter: {} },
     },
     globals: {

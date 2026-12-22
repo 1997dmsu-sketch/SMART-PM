@@ -105,7 +105,10 @@ function assertCheckinFaceInput(name, input, allowedFields) {
   return input;
 }
 
+function testCheckinEnabled() { return config.checkinFaceTestEntry === true; }
+
 async function callCheckinFace(data) {
+  if (!testCheckinEnabled()) throw new Error('人脸登记暂未开放，请联系物业');
   const stamp = requireAuthenticated();
   const result = await privateCall('checkinFaceTest', data);
   assertSameLogin(stamp);
@@ -119,14 +122,14 @@ async function getCheckinFaceConfig(input) {
 
 async function applyTestCheckin(input) {
   const payload = assertCheckinFaceInput('applyTestCheckin', input, ['applicationVersion']);
-  if (config.allowResidentFaceOperations === false) throw new Error('人脸登记暂未开放，请联系物业');
+  if (!testCheckinEnabled()) throw new Error('人脸登记暂未开放，请联系物业');
   if (!payload.applicationVersion) throw new Error('[applyTestCheckin] 缺少服务端配置版本');
   return callCheckinFace({ action: 'applyCheckin', applicationVersion: payload.applicationVersion });
 }
 
 async function uploadTestFace(input) {
   assertCheckinFaceInput('uploadTestFace', input, ['applicationId', 'cloudPath', 'filePath']);
-  if (config.allowResidentFaceOperations === false) throw new Error('人脸登记暂未开放，请联系物业');
+  if (!testCheckinEnabled()) throw new Error('人脸登记暂未开放，请联系物业');
   if (isDemo()) throw new Error('演示模式不会上传真实人脸照片');
   const authStamp = requireAuthenticated();
   const payload = input || {};
@@ -149,7 +152,7 @@ async function uploadTestFace(input) {
 
 async function createFaceTask(input) {
   const payload = assertCheckinFaceInput('createFaceTask', input, ['applicationId', 'fileId', 'consent']);
-  if (config.allowResidentFaceOperations === false) throw new Error('人脸登记暂未开放，请联系物业');
+  if (!testCheckinEnabled()) throw new Error('人脸登记暂未开放，请联系物业');
   if (!payload.applicationId) throw new Error('[createFaceTask] 缺少入住申请标识');
   if (!payload.fileId) throw new Error('[createFaceTask] 缺少上传文件标识');
   if (payload.consent !== true) throw new Error('[createFaceTask] 需要本人确认照片用途');
@@ -266,7 +269,7 @@ async function getAccessOverview() {
   return {
     locks:data.devices.filter(d=>d&&typeof d==='object'&&typeof d.deviceId==='string'&&d.deviceId&&d.platform!=='tuya').map(d=>{
       const lock = Object.assign({},d,{id:d.deviceId,address:d.location,status:d.status});
-      if (config.allowResidentFaceOperations === false && lock.canEnrollFace === true) lock.canEnrollFace = false;
+      if (!residentFaceEnabled() && lock.canEnrollFace === true) lock.canEnrollFace = false;
       if (config.allowLockCredentialOperations === false && lock.canManagePassword === true) lock.canManagePassword = false;
       return lock;
     }),
@@ -551,12 +554,12 @@ function residentInput(value, fields) {
   return copy;
 }
 function residentAccessEnabled() { return config.mode === 'live' && config.allowDeviceOperations === true; }
-function residentFaceEnabled() { return residentAccessEnabled() && config.allowResidentFaceOperations !== false; }
+function residentFaceEnabled() { return residentAccessEnabled() && config.allowResidentFaceOperations === true; }
 function lockCredentialEnabled() { return residentAccessEnabled() && config.allowLockCredentialOperations !== false; }
 function propertyDetailsEnabled() { return isDemo(); }
 function meterReadingsEnabled() { return isDemo(); }
 function residentMutationGate(feature) {
-  if (!residentAccessEnabled() || config[feature] === false) throw new Error('设备操作暂未开放，请联系物业');
+  if (!residentAccessEnabled() || config[feature] === false || (feature === 'allowResidentFaceOperations' && !residentFaceEnabled())) throw new Error('设备操作暂未开放，请联系物业');
   return requireAuthenticated();
 }
 function credentialView(data) {
@@ -721,4 +724,4 @@ async function reissueViewingPin(appointmentId) {
   assertSameLogin(stamp);
   return result.data;
 }
-module.exports={isDemo,isAuthenticated,getLoginEpoch,getDefaultGate,listContent,listHouses,getHouse,getAccessOverview,listLocks,unlockDevice,getDoorCommandStatus,listUnlockRecords,listConversations,markRead,getMessages,sendMessage,getProfile,loginWithPhone,loginWithPassword,cancelPasswordLogin,logout,getFamilyOverview,listFamily,prepareFamilyUpload,uploadFamilyDocument,submitFamily,addFamily,getProperty,listMeters,getCheckinFaceConfig,applyTestCheckin,uploadTestFace,createFaceTask,getFaceTask,isReviewChannelCode,REVIEW_CHANNEL_CODES,residentAccessEnabled,residentFaceEnabled,lockCredentialEnabled,propertyDetailsEnabled,meterReadingsEnabled,listLockCredentials,changeLockCredential,getLockCredentialStatus,prepareResidentFace,uploadResidentFace,createResidentFaceTask,getResidentFaceTask,cancelResidentFacePreparation,listViewingSlots,bookViewing,myViewingAppointments,cancelViewing,reissueViewingPin};
+module.exports={isDemo,isAuthenticated,getLoginEpoch,getDefaultGate,listContent,listHouses,getHouse,getAccessOverview,listLocks,unlockDevice,getDoorCommandStatus,listUnlockRecords,listConversations,markRead,getMessages,sendMessage,getProfile,loginWithPhone,loginWithPassword,cancelPasswordLogin,logout,getFamilyOverview,listFamily,prepareFamilyUpload,uploadFamilyDocument,submitFamily,addFamily,getProperty,listMeters,getCheckinFaceConfig,applyTestCheckin,uploadTestFace,createFaceTask,getFaceTask,isReviewChannelCode,REVIEW_CHANNEL_CODES,residentAccessEnabled,residentFaceEnabled,testCheckinEnabled,lockCredentialEnabled,propertyDetailsEnabled,meterReadingsEnabled,listLockCredentials,changeLockCredential,getLockCredentialStatus,prepareResidentFace,uploadResidentFace,createResidentFaceTask,getResidentFaceTask,cancelResidentFacePreparation,listViewingSlots,bookViewing,myViewingAppointments,cancelViewing,reissueViewingPin};

@@ -119,8 +119,13 @@ test('release default is shared by existing and future accounts without changing
   const expected = { name: '栖山苑大门', deviceId: '' };
   assert.equal(f.config.mode, 'live');
   assert.equal(f.config.allowDeviceOperations, true);
-  assert.equal(f.config.allowResidentFaceOperations, false);
+  assert.equal(f.config.allowResidentFaceOperations, true);
+  assert.equal(f.realApi.residentFaceEnabled(), true);
+  assert.equal(f.config.checkinFaceTestEntry, false);
+  await assert.rejects(f.realApi.getCheckinFaceConfig(), /暂未开放/);
+  await assert.rejects(f.realApi.uploadTestFace({}), /暂未开放/);
   assert.equal(f.config.allowLockCredentialOperations, false);
+  assert.equal(f.realApi.lockCredentialEnabled(), false);
   assert.deepEqual(f.realApi.getDefaultGate(), expected);
   const sourceUsers = [copy(USER), copy(ADMIN), copy(NEW_USER)];
   const before = copy(sourceUsers);
@@ -142,6 +147,50 @@ test('release default is shared by existing and future accounts without changing
   assert.deepEqual(f.calls.cloud.map(request => request.name), ['accountLogin', 'accountLogin', 'phoneLogin']);
   assert.equal(f.calls.storageRead + f.calls.storageWrite, 0);
   assert.equal(privateTotal(f.calls), 0);
+});
+
+test('0.2.15 live runtime keeps face enrollment and remote opening open while credential reads and writes stay closed before dispatch', async () => {
+  const f = fixture();
+  assert.equal(f.config.mode, 'live');
+  assert.equal(f.config.allowDeviceOperations, true);
+  assert.equal(f.config.allowResidentFaceOperations, true);
+  assert.equal(f.config.residentFaceProtocol, 'profile-v1');
+  assert.equal(f.config.allowLockCredentialOperations, false);
+  assert.equal(f.config.checkinFaceTestEntry, false);
+  assert.equal(f.config.testPropertyPreset, false);
+  assert.equal(f.realApi.residentFaceEnabled(), true);
+  assert.equal(f.realApi.lockCredentialEnabled(), false);
+
+  const gate = { deviceId: 'synthetic-face-gate', name: '合成人脸门禁', location: '合成南门', platform: 'hikvision',
+    type: 'main', houseId: 'public', canEnrollFace: true, supportRemote: true, status: 'online' };
+  const door = { deviceId: 'synthetic-credential-door', name: '合成房门', location: '合成1203', platform: 'ttlock',
+    type: 'unit', houseId: 'synthetic-house', canManagePassword: true, supportRemote: true, status: 'online' };
+  f.state.devices = [gate, door];
+  await f.login();
+
+  const overview = await f.realApi.getAccessOverview();
+  const byId = id => overview.locks.find(lock => lock.deviceId === id);
+  assert.equal(byId('synthetic-face-gate').canEnrollFace, true, 'face eligibility is not withdrawn by the credential switch');
+  assert.equal(byId('synthetic-face-gate').supportRemote, true);
+  assert.equal(byId('synthetic-credential-door').canManagePassword, false, 'the live runtime hides the credential capability');
+  assert.equal(byId('synthetic-credential-door').supportRemote, true);
+
+  f.state.locks = overview.locks;
+  await f.page.onShow();
+  assert.deepEqual(Array.from(f.page.data.faceGates, lock => lock.deviceId), ['synthetic-face-gate']);
+  assert.deepEqual(f.page.data.passwordDoors, [], 'the unlock page shows no credential entry');
+  assert.equal(f.page.data.accessCards.some(card => card.canOpen), true);
+
+  const cloudBefore = f.calls.cloud.length;
+  await assert.rejects(f.realApi.listLockCredentials('synthetic-credential-door'), /暂未开放/);
+  await assert.rejects(f.realApi.getLockCredentialStatus('synthetic-command'), /暂未开放/);
+  await assert.rejects(f.realApi.changeLockCredential({ action: 'change', deviceId: 'synthetic-credential-door',
+    credentialId: 'synthetic-credential', revision: 1, requestId: 'synthetic-request', pin: '123456' }), /暂未开放/);
+  assert.equal(f.calls.cloud.length, cloudBefore, 'credential calls must not dispatch while the switch is off');
+
+  await f.page.manageLockPassword({ currentTarget: { dataset: { id: 'synthetic-credential-door' } } });
+  assert.equal(f.calls.toasts.at(-1).title, '房门改密暂未开放');
+  assert.equal(f.calls.cloud.length, cloudBefore);
 });
 
 test('onLoad and onShow reapply the real shared preference without adding authorized locks', async () => {

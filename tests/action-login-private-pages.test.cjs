@@ -20,7 +20,8 @@ function fixture(name, overrides = {}, { afterGate } = {}) {
     getMessages: async () => { count('getMessages'); return { data: [{ _id: 'message-1', content: 'synthetic private message', createdAt: 1 }], hasMore: true }; },
     sendMessage: async () => { count('sendMessage'); return { data: { _id: 'message-2', content: 'synthetic sent message' } }; },
     getProperty: async () => { count('getProperty'); return { id: 'property-1', address: 'synthetic-private-address' }; },
-    listMeters: async () => { count('listMeters'); return [{ id: 'meter-1', usage: 1 }]; },
+    getAccessOverview: async () => { count('getAccessOverview'); return { locks: [{ id: 'lock-1', deviceId: 'lock-1', name: 'synthetic lock', address: 'synthetic-private-address', status: 'online' }] }; },
+    listMeters: async () => { count('listMeters'); throw Error('Meter API must stay unused'); },
     listLocks: async () => { count('listLocks'); return [{ id: 'lock-1', deviceId: 'lock-1', name: 'synthetic lock', address: 'synthetic-private-address' }]; },
     listUnlockRecords: async () => { count('listUnlockRecords'); return [{ id: 'record-1', status: '成功' }]; },
     listFamily: async () => { count('listFamily'); return [{ id: 'member-1' }]; },
@@ -84,7 +85,7 @@ test('guest onShow立即清除四页旧私密数据，并在真实API前拒绝',
     const pending = f.page.onShow();
     if (name === 'messages') assert.deepEqual(f.page.data.conversations, []);
     if (name === 'chat') { assert.deepEqual(f.page.data.messages, []); assert.equal(f.page.data.text, ''); }
-    if (name === 'property') { assert.equal(f.page.data.property, null); assert.equal(f.page.data.noteDraft, ''); }
+    if (name === 'property') { assert.equal(f.page.data.property, null); assert.equal(f.page.data.noteDraft, ''); assert.deepEqual(f.page.data.locks, []); }
     if (name === 'unlock') { assert.deepEqual(f.page.data.locks, []); assert.deepEqual(f.page.data.family, []); assert.equal(f.page.data.address, ''); }
     await pending;
     assert.equal(total(f.calls), 0, name + ': guest不得调用私有业务API');
@@ -109,7 +110,7 @@ test('guest私有入口、标记、发送、备注和家庭动作均零副作用
   const cases = {
     messages: ['markAllRead', 'openConversation', 'openCategory', 'selectCommunity'],
     chat: ['send', 'more'],
-    property: ['toggleNote', 'saveNoteDraft', 'openAction', 'explainUnavailable'],
+    property: ['toggleNote', 'saveNoteDraft', 'openAction', 'openLock', 'explainUnavailable'],
     unlock: ['showRecords', 'primaryUnlock', 'onUnlock', 'requestUnlock', 'openFamily', 'addFamily'],
   };
   for (const [name, methods] of Object.entries(cases)) {
@@ -149,7 +150,8 @@ test('明确登录后真实handler可读消息/标记/导航、读备注并保�
   const property = fixture('property'); property.state.authenticated = true;
   await property.page.onShow();
   assert.equal(property.calls.private.getProperty, 1);
-  assert.equal(property.calls.private.listMeters, 1);
+  assert.equal(property.calls.private.getAccessOverview, 1);
+  assert.equal(property.calls.private.listMeters || 0, 0);
   assert.equal(property.calls.storageRead, 1);
   property.page.editNote({ detail: { value: ' synthetic changed note ' } });
   await property.page.saveNoteDraft();
@@ -257,4 +259,46 @@ test('已知guest触发业务时先清旧内容，不等待登录弹框被关闭
   assert.equal(f.page.data.text, '');
   await pending;
   assert.equal(total(f.calls), 0);
+});
+
+test('property shortcuts clip the artwork before the embedded captions and expose a face entry', () => {
+  const markup = fs.readFileSync(path.join(ROOT, 'miniprogram/pages/property/index.wxml'), 'utf8');
+  assert.match(markup, /class="action-icon"><image class="actions-art icon-{{item.id}}"/);
+  assert.equal(markup.match(/>{{item.label}}<\/text>/g)?.length, 1);
+  assert.match(markup, /bindtap="openResidentFace"/);
+});
+
+test('property face shortcut respects disabled service, login, eligibility and duplicate aliases', async () => {
+  const gate = { id: 'gate-1', deviceId: 'gate-1', platform: 'hikvision', houseId: 'public', canEnrollFace: true };
+  const f = fixture('property', { residentFaceEnabled: () => false });
+  await f.page.openResidentFace();
+  assert.match(f.calls.modals.at(-1).content, /暂未开放/);
+  f.api.residentFaceEnabled = () => true;
+  await f.page.openResidentFace();
+  assert.equal(f.calls.modals.at(-1).title, '请先登录');
+  f.state.authenticated = true;
+  for (const locks of [[], [{ ...gate, canEnrollFace: false }], [{ ...gate, houseId: 'private' }], [gate, gate]]) {
+    f.api.getAccessOverview = async () => ({ locks });
+    await f.page.openResidentFace();
+    assert.match(f.calls.modals.at(-1).content, /暂无可登记/);
+  }
+  assert.deepEqual(f.calls.navigation, []);
+  f.api.getAccessOverview = async () => ({ locks: [gate] });
+  await f.page.openResidentFace();
+  assert.deepEqual(f.calls.navigation, ['/pages/resident-face/index?id=gate-1']);
+  f.api.getAccessOverview = async () => { f.state.epoch++; return { locks: [gate] }; };
+  await f.page.openResidentFace();
+  assert.equal(f.calls.navigation.length, 1);
+});
+
+test('room password link is restricted to a unique permitted TTLock unit',async()=>{
+  const unit={id:'door',deviceId:'door',type:'unit',houseId:'room',platform:'ttlock',canManagePassword:true};
+  const f=fixture('property',{lockCredentialEnabled:()=>true});
+  f.state.authenticated=true;
+  for(const locks of [[],[unit,unit],[{...unit,houseId:'public'}],[{...unit,canManagePassword:false}],[{...unit,type:'main'}]]) {
+    f.api.getAccessOverview=async()=>({locks});await f.page.openRoomPassword();
+    assert.deepEqual(f.calls.navigation,[]);
+  }
+  f.api.getAccessOverview=async()=>({locks:[unit]});await f.page.openRoomPassword();
+  assert.deepEqual(f.calls.navigation,['/pages/lock-password/index?id=door']);
 });

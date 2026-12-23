@@ -31,7 +31,7 @@ test('resident static gates permit only the reviewed identity mask and keep secr
   assert.match(identityInput, /password="\{\{true\}\}"/);
   assert.match(identityInput, /bindinput="idInput"/);
   const runtime = require(path.join(temporary, 'miniprogram/config/runtime.js'));
-  const profile = runtime.allowDeviceOperations === true ? ['--remote-door'] : [];
+  const profile = runtime.allowDeviceOperations === true ? ['--remote-door', ...(runtime.allowResidentFaceOperations === true ? ['--resident-face'] : []), ...(runtime.allowLockCredentialOperations === true ? ['--resident-pin'] : [])] : [];
   const run = () => spawnSync(process.execPath, ['scripts/checkin-face-static-check.mjs', ...profile], {
     cwd: temporary, encoding: 'utf8', env: process.env,
   });

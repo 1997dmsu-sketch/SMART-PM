@@ -3,7 +3,9 @@ module.exports = {
   mode: 'live',
   cloudEnv: 'cloud1-d6gs08jbb8aa7a138',
   allowDeviceOperations: true,
-  allowResidentFaceOperations: false,
+  allowResidentFaceOperations: true,
+  // The deployed function manages one profile per resident, with one task per authorized gate.
+  residentFaceProtocol: 'profile-v1',
   allowLockCredentialOperations: false,
   // Formal-review candidate: hide the experience-only check-in / face entry.
   // This remains a UI flag and never grants or revokes server-side access.

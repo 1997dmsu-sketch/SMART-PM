@@ -222,7 +222,7 @@ test('password page clears PIN on hide and rejects stale pending confirmation',a
   const mutation=[];let answer;
   const api={getLoginEpoch:()=>1,isAuthenticated:()=>true,residentAccessEnabled:()=>true,changeLockCredential:async p=>{mutation.push(p);return safeCommand();}};
   const page=pageFixture('miniprogram/pages/lock-password/index.js',api,{showModal:o=>{answer=o;}});
-  page._version=1;page._hidden=false;page._deviceId='room_lock';Object.assign(page.data,{enabled:true,pin:'123456'});
+  page._version=1;page._hidden=false;page._deviceId='room_lock';Object.assign(page.data,{enabled:true,pin:'123456',selectedIndex:0,credentials:[{credentialId:'own',revision:1,status:'ACTIVE'}]});
   const request=page.submit();await new Promise(r=>setImmediate(r));
   assert.equal(page.data.pin,'');page.onHide();answer.success({confirm:true});await request;
   assert.equal(mutation.length,0);assert.equal(page.data.pin,'');
@@ -285,4 +285,116 @@ test('release availability labels follow independent face and PIN flags without 
     assert.equal(f.calls.length,0);
     assert.equal(f.uploads.length,0);
   }
+});
+
+test('resident page checks consent and revalidates the same task before sending photo bytes', async () => {
+  for (const status of ['INVALIDATED', 'EXPIRED', 'AWAITING_UPLOAD']) {
+    const calls = [];
+    const api = { getLoginEpoch:()=>1, isAuthenticated:()=>true, residentAccessEnabled:()=>true,
+      residentFaceEnabled:()=>true, cancelResidentFacePreparation:()=>{},
+      getAccessOverview:async()=>({locks:[{id:'gate', deviceId:'gate', platform:'hikvision', houseId:'public', canEnrollFace:true}]}),
+      prepareResidentFace:async()=>safeFace(),
+      getResidentFaceTask:async id=>{calls.push(['check', id]);return safeFace({status});},
+      uploadResidentFace:async data=>{calls.push(['upload',data.taskId]);return 'synthetic-file';},
+      createResidentFaceTask:async data=>{calls.push(['create',data.taskId,data.consent]);return safeFace({status:'QUEUED'});}
+    };
+    const page = pageFixture('miniprogram/pages/resident-face/index.js',api,{
+      chooseMedia:o=>{calls.push(['pick']);o.success({tempFiles:[{tempFilePath:'synthetic'}]});},
+      getImageInfo:o=>o.success({type:'jpeg'}),getFileInfo:o=>o.success({size:1024})
+    });
+    await page.onLoad({id:'gate'});
+    await page.upload();
+    assert.deepEqual(calls,[]);
+    page.onConsent({detail:{value:['own-face']}});
+    await page.upload();
+    const expected = [['pick'],['check','face_one']];
+    if(status==='AWAITING_UPLOAD') expected.push(['upload','face_one'],['create','face_one',true]);
+    assert.deepEqual(calls,expected);
+    assert.equal(page.data.consent,false);
+  }
+});
+
+test('resident release denies unconfirmed write providers, add and delete operations',async()=>{
+  const f=await fixture({credentialEnabled:true,respond:async()=>({credentials:[]})});
+  await assert.rejects(f.api.listLockCredentials('door'),/配置/);
+  for(const action of ['add','delete'])await assert.rejects(f.api.changeLockCredential({action}),/仅允许修改/);
+  assert.equal(f.calls.length,1);
+});
+test('change page selects only an owned active record and clears the PIN after confirmation',async()=>{
+  let updates=0;
+  const api={getLoginEpoch:()=>1,isAuthenticated:()=>true,residentAccessEnabled:()=>true,lockCredentialEnabled:()=>true,
+    getAccessOverview:async()=>({locks:[{id:'door',deviceId:'door',type:'unit',houseId:'room',platform:'ttlock',canManagePassword:true}]}),
+    listLockCredentials:async()=>[{credentialId:'old',status:'REVOKED'},{credentialId:'mine',status:'ACTIVE',revision:2}],
+    changeLockCredential:async data=>{assert.equal(data.credentialId,'mine');assert.equal(data.deviceId,'door');assert.equal(data.action,'change');assert.equal(data.revision,2);updates++;return safeCommand();}};
+  const page=pageFixture('miniprogram/pages/lock-password/index.js',api,{showModal:o=>o.success({confirm:true})});
+  await page.onLoad({id:'door'});
+  assert.equal(page.data.enabled,true);
+  page.onPin({detail:{value:'123456'}});
+  await page.submit();
+  assert.equal(updates,1);assert.equal(page.data.pin,'');
+  api.listLockCredentials=async()=>[];
+  await page.load();assert.equal(page.data.enabled,false);
+});
+
+test('face eligibility error identifies the failing request without disclosing raw payloads',async()=>{
+  for (const stage of ['核对门禁授权','申请人脸登记']) {
+    const invalid=async()=>{throw Object.assign(new Error('INVALID_INPUT'),{code:'INVALID_INPUT'});};
+    const api={getLoginEpoch:()=>1,isAuthenticated:()=>true,residentAccessEnabled:()=>true,residentFaceEnabled:()=>true,
+      getAccessOverview:stage==='核对门禁授权'?invalid:async()=>({locks:[{id:'gate',deviceId:'gate',platform:'hikvision',houseId:'public',canEnrollFace:true}]}),
+      prepareResidentFace:invalid};
+    const page=pageFixture('miniprogram/pages/resident-face/index.js',api);
+    await page.onLoad({id:'gate'});
+    assert.ok(page.data.error.startsWith(stage));
+    assert.equal(page.data.canUpload,false);
+  }
+});
+
+function profileReply(extra={}) {
+  const entry = (deviceId,taskId) => {
+    const {cloudPath,storageNamespace,...task} = safeFace({deviceId,taskId});
+    return task;
+  };
+  return {profileId:'pf_synthetic_user',status:'AWAITING_UPLOAD',fileIdUploaded:false,
+    cloudPath:'resident-face/'+'a'.repeat(64)+'/portrait.jpg',storageNamespace:'synthetic-storage',
+    expiresAt:Date.now()+30000,tasks:[entry('gate_b','task_b'),entry('gate_a','task_a')],...extra};
+}
+async function profileClient(respond) {
+  const f=await fixture({faceEnabled:true,respond});
+  f.config.residentFaceProtocol=require('../miniprogram/config/runtime').residentFaceProtocol;
+  assert.equal(f.config.residentFaceProtocol,'profile-v1');
+  return f;
+}
+test('production face profile contract omits device on prepare and keys get/create by profile, not task',async()=>{
+  const f=await profileClient(async p=>{
+    const r=profileReply();
+    if(p.data.action==='create'){
+      r.fileIdUploaded=true;r.status='QUEUED';
+      r.tasks.forEach(row=>{row.status='QUEUED';});
+    }
+    return r;
+  });
+  const task=await f.api.prepareResidentFace({deviceId:'gate_a'});
+  assert.equal(task.taskId,'task_a');assert.equal(task.gateCount,2);
+  const {taskId,profileId}=task;
+  const check=await f.api.getResidentFaceTask(taskId,'gate_a',profileId);
+  assert.equal(check.status,'AWAITING_UPLOAD');
+  const fileId=await f.api.uploadResidentFace({taskId,filePath:'synthetic'});
+  const sent=await f.api.createResidentFaceTask({taskId,fileId,consent:true});
+  assert.equal(sent.status,'QUEUED');
+  assert.deepEqual(f.calls.map(call=>call.data),[{action:'prepare'},{action:'get',profileId},{action:'create',profileId,fileId,consent:true}]);
+});
+test('profile enrollment rejects mismatched owners, unbound or duplicate gates and stale upload paths',async()=>{
+  for (const override of [{profileId:'pf_someone_else'},{tasks:[]},{tasks:[profileReply().tasks[0]]},
+    {tasks:[profileReply().tasks[1],profileReply().tasks[1]]},{cloudPath:safeFace().cloudPath},{fileIdUploaded:true}]){
+    const f=await profileClient(async()=>profileReply(override));
+    await assert.rejects(f.api.prepareResidentFace({deviceId:'gate_a'}));
+    assert.equal(f.uploads.length,0);
+  }
+});
+test('a changed group of gates cancels the profile upload before transmission',async()=>{
+  const f=await profileClient(async p=>p.data.action==='prepare'?profileReply():profileReply({tasks:[profileReply().tasks[1]]}));
+  const {taskId,profileId}=await f.api.prepareResidentFace({deviceId:'gate_a'});
+  await assert.rejects(f.api.getResidentFaceTask(taskId,'gate_a',profileId),/范围/);
+  await assert.rejects(f.api.uploadResidentFace({taskId,filePath:'synthetic'}),/重新确认/);
+  assert.equal(f.uploads.length,0);
 });

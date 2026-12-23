@@ -13,8 +13,12 @@ import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const residentPin = process.argv.includes('--resident-pin');
+const residentFace = process.argv.includes('--resident-face');
 const remoteDoor = process.argv.includes('--remote-door');
-if (process.argv.slice(2).some(argument => argument !== '--remote-door')) throw new Error('Unknown static-check profile');
+if (residentPin && !residentFace) throw new Error('--resident-pin requires --resident-face');
+if (residentFace && !remoteDoor) throw new Error('--resident-face requires --remote-door');
+if (process.argv.slice(2).some(argument => !['--remote-door', '--resident-face','--resident-pin'].includes(argument))) throw new Error('Unknown static-check profile');
 const issues = [];
 let scanned = 0;
 
@@ -277,7 +281,7 @@ for (const file of sourceFiles('cloudfunctions/checkinFaceTest', ['.js', '.json'
 }
 
 // Only the explicit remote-door profile can enable opening. Its runtime has no
-// local imports, and face enrollment, PIN mutation and test data stay disabled.
+// local imports, test data stays disabled. Each resident operation requires explicit opt-in.
 const runtimeFile = join(ROOT, 'miniprogram/config/runtime.js');
 if (remoteDoor) {
   const source = readFileSync(runtimeFile, 'utf8');
@@ -286,7 +290,7 @@ if (remoteDoor) {
     if (/\brequire\s*\(/.test(codeTextOf(runtimeFile))) throw new Error('Local runtime imports');
     runInNewContext(source, { module }, { timeout: 100 });
     const expected = { mode: 'live', allowDeviceOperations: true,
-      allowResidentFaceOperations: false, allowLockCredentialOperations: false,
+      allowResidentFaceOperations: residentFace, allowLockCredentialOperations: residentPin,
       checkinFaceTestEntry: false, testPropertyPreset: false };
     for (const [key, value] of Object.entries(expected)) {
       if (module.exports[key] !== value) issues.push(`miniprogram/config/runtime.js:1: remote-door 配置 ${key} 不符合发布要求`);

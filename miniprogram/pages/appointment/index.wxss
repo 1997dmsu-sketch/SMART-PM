@@ -4,10 +4,15 @@
 .navigation button::after{border:none;}
 .navigation text{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:32rpx;line-height:44px;font-weight:600;color:#111;}
 .house-name{margin:0;padding:16rpx 24rpx 0;font-size:24rpx;line-height:1.7;color:#666;overflow-wrap:anywhere;word-break:break-word;}
+.refresh-row{display:flex;justify-content:flex-end;padding:8rpx 24rpx 0;background:#ffffff;}
+.refresh-row .nav-refresh{margin:0;min-width:96rpx;height:44px;padding:0 20rpx;box-sizing:border-box;font-size:26rpx;line-height:44px;color:#c2183a;background:transparent;border:none;}
+.refresh-row .nav-refresh::after{border:none;}
 .notice{margin:20rpx 24rpx 0;padding:20rpx 24rpx;border-radius:16rpx;background:#fff0f3;color:#c2183a;font-size:26rpx;line-height:1.6;}
 .notice.error{background:#fff4e5;color:#a35b00;}
 .panel{margin:20rpx 24rpx 0;padding:24rpx;border-radius:20rpx;background:#ffffff;}
 .panel-title{display:block;font-size:28rpx;font-weight:600;color:#111;margin-bottom:16rpx;}
+.load-error{display:flex;flex-direction:column;gap:16rpx;font-size:26rpx;color:#a35b00;}
+.load-error button{align-self:flex-start;margin:0;}
 .pin-card{margin:20rpx 24rpx 0;padding:28rpx 24rpx;border-radius:20rpx;background:#111;color:#fff;}
 .pin-head{display:flex;justify-content:space-between;align-items:center;}
 .pin-label{font-size:26rpx;color:#ffd7de;}
@@ -19,6 +24,8 @@
 .slot{width:46%;margin:0;padding:18rpx 0;border-radius:16rpx;background:#fff5f7;border:1rpx solid #ffd0da;display:flex;flex-direction:column;align-items:center;}
 .slot-time{font-size:30rpx;color:#c2183a;font-weight:600;}
 .slot-left{font-size:22rpx;color:#888;}
+.slot-closed{background:#f5f5f5;border-color:#e5e5e5;opacity:0.6;}
+.slot-closed .slot-time,.slot-closed .slot-left{color:#999;}
 .appointment-row{display:flex;justify-content:space-between;gap:16rpx;padding:16rpx 0;border-top:1rpx solid #f0f0f0;}
 .row-main{flex:1;display:flex;flex-direction:column;gap:6rpx;}
 .row-range{font-size:28rpx;color:#111;font-weight:600;}

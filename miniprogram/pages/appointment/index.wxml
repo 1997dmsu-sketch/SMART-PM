@@ -1,6 +1,7 @@
 <view class="appointment-page" style="padding-top:{{statusBarHeight}}px">
   <view class="navigation" style="height:{{navHeight}}px;padding-right:{{navSideWidth}}px;"><button bindtap="back">返回</button><text>{{title}}</text></view>
   <view wx:if="{{title !== '预约看房'}}" class="house-name">房源：<text selectable>{{title}}</text></view>
+  <view class="refresh-row"><button class="nav-refresh" bindtap="refresh">刷新</button></view>
 
   <view wx:if="{{notice}}" class="notice">{{notice}}</view>
   <view wx:if="{{error}}" class="notice error">{{error}}</view>
@@ -27,17 +28,23 @@
   </view>
 
   <view wx:if="{{loading}}" class="panel">正在读取可预约时段…</view>
-  <view wx:elif="{{!groups.length}}" class="panel">暂无开放的可预约时段，请稍后再来或联系物业。</view>
-  <view wx:for="{{groups}}" wx:key="key" class="panel">
-    <text class="panel-title">{{item.label}}</text>
-    <view class="slot-grid">
-      <button wx:for="{{item.slots}}" wx:for-item="slot" wx:key="slotId" class="slot"
-        data-id="{{slot.slotId}}" bindtap="book" loading="{{booking}}" disabled="{{booking || slot.remaining <= 0}}">
-        <text class="slot-time">{{slot.timeText}}</text>
-        <text class="slot-left">{{slot.inProgress ? '当前时段' : (slot.remaining > 0 ? '可预约' : '已约满')}}</text>
-      </button>
-    </view>
+  <view wx:elif="{{loadError}}" class="panel load-error">
+    <text class="load-error-text">{{loadError}}</text>
+    <button bindtap="retry" size="mini">重试</button>
   </view>
+  <view wx:elif="{{!groups.length}}" class="panel">暂无开放的可预约时段，请稍后再来或联系物业。</view>
+  <block wx:else>
+    <view wx:for="{{groups}}" wx:key="key" class="panel">
+      <text class="panel-title">{{item.label}}</text>
+      <view class="slot-grid">
+        <button wx:for="{{item.slots}}" wx:for-item="slot" wx:key="slotId" class="slot {{slot.selectable ? '' : 'slot-closed'}}"
+          data-id="{{slot.slotId}}" bindtap="book" loading="{{booking}}" disabled="{{booking || !slot.selectable}}">
+          <text class="slot-time">{{slot.timeText}}</text>
+          <text class="slot-left">{{slot.statusText}}</text>
+        </button>
+      </view>
+    </view>
+  </block>
 
   <view class="footnote">预约成功后，系统会为该房间生成仅在预约时段内有效的临时密码。请勿转发给他人。</view>
 </view>

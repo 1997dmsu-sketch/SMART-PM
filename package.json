@@ -1,6 +1,6 @@
 {
   "name": "smart-pm",
-  "version": "0.2.9",
+  "version": "0.2.20",
   "private": true,
   "description": "宇宙物业智联小程序",
   "scripts": {
@@ -19,6 +19,8 @@
     "worker:door-command": "node tools/door-command-worker/bin.mjs",
     "release:checkin-face": "python scripts/package-release.py --live --checkin-face",
     "admin:qishanyuan": "node admin-web/qishanyuan-demo.mjs",
+    "release:resident-pin": "python3 -X utf8 scripts/package-release.py --live --remote-door --resident-face --resident-pin",
+    "release:resident-face": "python3 -X utf8 scripts/package-release.py --live --remote-door --resident-face",
     "release:remote-door": "python -X utf8 scripts/package-release.py --live --remote-door"
   },
   "engines": {

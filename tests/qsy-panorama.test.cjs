@@ -5,11 +5,11 @@ const vm = require('node:vm');
 const { canShow } = require('../miniprogram/utils/qsy-panorama');
 const { gesture, move } = require('../miniprogram/pages/panorama/viewer');
 
-test('packaged WebP matches the balcony layout illustration', () => {
+test('packaged WebP matches the white wall and balcony layout illustration', () => {
   const photo = require('../miniprogram/utils/qsy-panorama').source();
   const bytes = Buffer.from(photo, 'base64');
   assert.equal(require('node:crypto').createHash('sha256').update(bytes).digest('hex'),
-    'c791cf91347d8eb2f88f018a632a3c9cffcf4b0038c880f388119fe55d106c89');
+    'd6fc6d26ace10a806dcaa2579ed90cf9219706e11d81c34e253e2f8beac5295c');
   // The illustration uses a lossy VP8 key frame, not the old VP8X container.
   assert.equal(bytes.toString('ascii', 8, 16), 'WEBPVP8 ');
   assert.equal(bytes.toString('hex', 23, 26), '9d012a');
@@ -175,7 +175,7 @@ test('temporary WebP is cleaned on fallback, success and unload, stale errors ar
 test('the compatibility copy is the verified 2048x1024 JPEG', () => {
   const bytes = Buffer.from(require('../miniprogram/assets/qsy-compatible'), 'base64');
   assert.equal(require('node:crypto').createHash('sha256').update(bytes).digest('hex'),
-    'c61b090947add1028f87bd80dee3b002922a197067a8819994ad59abb31895bb');
+    'dbc4a9ab721e91f35890202254ee1920d0718eed89b3ddaa0d0849d202102e31');
 });
 
 test('small textures, stalled WebP and bad dimensions use the same reference in JPEG', async () => {

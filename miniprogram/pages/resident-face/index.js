@@ -25,6 +25,8 @@ const PHOTO_TASK_CHANGED_TEXT = '登记状态已变化，照片未上传，请�
 const PHOTO_SELECTED_TEXT = '照片已选择，尚未上传';
 const PHOTO_UNSENT_TEXT = '照片尚未上传，请重新选择清晰正脸照片并上传。';
 const PHOTO_EXPIRED_TEXT = '所选照片已失效，请重新选择清晰正脸照片。';
+const PHOTO_RESULT_PENDING_TEXT = '照片或任务结果待核，请查询状态或联系物业；不会自动重发。';
+const PHOTO_RESULT_PENDING_STATUS = '上传结果待核，请查询状态或联系物业';
 const PHOTO_ROTATED = { left: true, right: true, 'left-mirrored': true, 'right-mirrored': true };
 const FACE_ERROR_TEXT = Object.freeze({
   PROFILE_NAME_REQUIRED: '账号缺少本人姓名。请先联系物业补录本人真实姓名，补录完成后点击“重新核对资格”。',
@@ -351,6 +353,7 @@ Page({
     this._version = 1; this._hidden = false; this._deviceId = ''; this._taskId = ''; this._profileId = ''; this._uploadRun = 0;
     this._task = null; this._flow = null; this._pendingPhoto = null; this._pendingPhotoTimer = null;
     this._returnNotice = null; this._startingUploads = 0; this._verifying = false; this._unloaded = false;
+    this._resultPending = null; this._consentVersion = 0;
     if (this.blockUnavailable()) return;
     try { this._deviceId = decodeURIComponent(options && options.id || ''); } catch (_) {}
     if (!safeId(this._deviceId)) { this.setData({ error: '请选择已授权的大门' }); return; }
@@ -399,6 +402,27 @@ Page({
   },
   back() { wx.navigateBack({ delta: 1 }); },
   current(stamp) { return !this._hidden && stamp.version === this._version && canActNow(api, stamp.epoch); },
+  pendingResultFor(task) {
+    const pending = this._resultPending;
+    if (!pending || !task) return false;
+    return pending.epoch === api.getLoginEpoch() && pending.deviceId === this._deviceId
+      && pending.taskId === task.taskId && pending.profileId === (task.profileId || '');
+  },
+  resultPendingForScope(taskId, profileId, deviceId) {
+    const pending = this._resultPending;
+    return !!pending && pending.epoch === api.getLoginEpoch() && pending.deviceId === deviceId
+      && pending.taskId === taskId && pending.profileId === (profileId || '');
+  },
+  markResultPending(stamp, taskId, profileId) {
+    // Page-instance memory only: the same account/task/profile/device must stay
+    // pending until a definitive server state arrives. Never persisted.
+    this._resultPending = { epoch: stamp.epoch, taskId, deviceId: this._deviceId, profileId: profileId || '' };
+  },
+  showPendingResult() {
+    this.clearPendingPhoto();
+    this.setData({ canUpload: false, consent: false, photoReady: false, photoHint: '',
+      statusLabel: PHOTO_RESULT_PENDING_STATUS, error: PHOTO_RESULT_PENDING_TEXT });
+  },
   clearPendingPhoto() {
     if (this._pendingPhotoTimer !== null && this._pendingPhotoTimer !== undefined) clearTimeout(this._pendingPhotoTimer);
     this._pendingPhotoTimer = null;
@@ -521,9 +545,18 @@ Page({
     this._task = task;
     this._taskId = task.taskId;
     this._profileId = task.profileId || '';
-    this.setData({ gateCount: task.gateCount || 1, taskId: task.taskId, statusLabel: task.revocationRequested ? '撤权已请求，设备清理结果待核实' : views[task.status] || '结果待核', leaseText: leaseText(task),
-      canUpload: !task.revocationRequested && task.status === 'AWAITING_UPLOAD' && api.residentAccessEnabled(), consent: false,
-      photoReady: false, photoHint: '' });
+    const awaitingUpload = !task.revocationRequested && task.status === 'AWAITING_UPLOAD';
+    const pending = this.pendingResultFor(task);
+    // A definitive server state (queued, rejected, revoked, expired, ...) resolves
+    // the uncertainty; a still-awaiting same task keeps the resend lock.
+    if (pending && !awaitingUpload) this._resultPending = null;
+    const locked = pending && awaitingUpload;
+    this.setData({ gateCount: task.gateCount || 1, taskId: task.taskId,
+      statusLabel: locked ? PHOTO_RESULT_PENDING_STATUS : (task.revocationRequested ? '撤权已请求，设备清理结果待核实' : views[task.status] || '结果待核'),
+      leaseText: leaseText(task),
+      canUpload: !locked && awaitingUpload && api.residentAccessEnabled(), consent: false,
+      photoReady: false, photoHint: '',
+      error: locked ? PHOTO_RESULT_PENDING_TEXT : (pending && !awaitingUpload ? '' : this.data.error) });
     if (this._flow && this._flow.stage === 'choose'
         && (this._flow.taskId !== task.taskId || this._flow.profileId !== this._profileId || this._flow.deviceId !== this._deviceId)) {
       const invalidatedFlow = this._flow;
@@ -558,6 +591,10 @@ Page({
     if (this.blockUnavailable()) return;
     if (this.data.loading || this.data.busy || !safeId(this._deviceId)) return;
     const resumeAfterHide = resume === 'resume';
+    const pendingBeforeLoad = this._taskId
+      ? this.resultPendingForScope(this._taskId, this._profileId, this._deviceId)
+      : !!(this._resultPending && this._resultPending.epoch === api.getLoginEpoch()
+        && this._resultPending.deviceId === this._deviceId);
     if (!resumeAfterHide) {
       this.clearPendingPhoto();
       this._flow = null;
@@ -577,6 +614,7 @@ Page({
         this.setData({ loading: false, error: SESSION_CHANGED_TEXT });
         return;
       }
+      if (this._resultPending && this._resultPending.epoch !== stamp.epoch) this._resultPending = null;
       if (!api.residentAccessEnabled()) {
         this._flow = null; this._returnNotice = null;
         this.resetTask();
@@ -604,8 +642,10 @@ Page({
       } catch (error) {
         if (this.current(stamp)) {
           this._flow = null; this._returnNotice = null;
+          const keepPending = pendingBeforeLoad;
           this.resetTask();
-          this.setData({ error: faceErrorText(error, stage + '失败，请稍后重试或联系物业。'), canUpload: false, enabled: false });
+          this.setData({ error: keepPending ? PHOTO_RESULT_PENDING_TEXT : faceErrorText(error, stage + '失败，请稍后重试或联系物业。'),
+            canUpload: false, enabled: false, ...(keepPending ? { statusLabel: PHOTO_RESULT_PENDING_STATUS } : {}) });
         }
       }
     } finally {
@@ -618,9 +658,14 @@ Page({
       }
     }
   },
-  onConsent(event) { this.setData({ consent: Array.isArray(event.detail.value) && event.detail.value.includes('own-face') }); },
+  onConsent(event) {
+    this._consentVersion = (this._consentVersion || 0) + 1;
+    this.setData({ consent: Array.isArray(event.detail.value) && event.detail.value.includes('own-face') });
+  },
   async upload() {
     if (this.data.busy || !this.data.canUpload || !this.data.consent || !this.data.enabled) return;
+    if (this.pendingResultFor(this._task)) return;
+    const consentVersion = this._consentVersion || 0;
     this._startingUploads = (this._startingUploads || 0) + 1;
     let stamp = null;
     try { stamp = await this.session('上传本人照片'); }
@@ -632,7 +677,8 @@ Page({
       }
       return;
     }
-    if (!stamp || !this.current(stamp) || this.data.busy || !this.data.canUpload) return;
+    if (!stamp || !this.current(stamp) || this.data.busy || !this.data.canUpload
+        || this._consentVersion !== consentVersion || !this.data.consent) return;
     const pending = this._pendingPhoto;
     if (pending && (pending.epoch !== stamp.epoch || Date.now() >= pending.expiresAt
         || pending.taskId !== this._taskId || pending.deviceId !== this._deviceId || pending.profileId !== this._profileId)) {
@@ -687,11 +733,13 @@ Page({
       generated = photo.generated === true;
       if (!this.current(stamp)) return;
       this.setData({ photoBusy: false });
-      if (!this.data.consent || !api.residentAccessEnabled() || !residentFaceAllowed()) return;
+      if (this._consentVersion !== consentVersion || !this.data.consent
+          || !api.residentAccessEnabled() || !residentFaceAllowed()) return;
       // 选图和本机处理都可能耗时：发送照片字节前重查同一任务及授权。
       flow.stage = 'checking';
       const currentTask = await api.getResidentFaceTask(taskId, deviceId, profileId);
-      if (!this.current(stamp) || !this.data.consent || !api.residentAccessEnabled() || !residentFaceAllowed()) return;
+      if (!this.current(stamp) || this._consentVersion !== consentVersion || !this.data.consent
+          || !api.residentAccessEnabled() || !residentFaceAllowed()) return;
       if (!currentTask || currentTask.taskId !== taskId || currentTask.status !== 'AWAITING_UPLOAD' || currentTask.revocationRequested) {
         if (currentTask) this.setTask(currentTask);
         api.cancelResidentFacePreparation(taskId);
@@ -700,8 +748,14 @@ Page({
       }
       flow.stage = 'uploading'; flow.attempted = true;
       attempted = true;
+      this.markResultPending(stamp, taskId, profileId);
       const fileId = await api.uploadResidentFace({ taskId, filePath: uploadPath });
-      if (!this.current(stamp) || !this.data.consent) return;
+      if (!this.current(stamp) || this._consentVersion !== consentVersion || !this.data.consent) {
+        // Once the bytes are sent, a withdrawn consent (even if re-checked
+        // before the receipt) cannot authorize create; the result is pending.
+        if (this.current(stamp)) this.showPendingResult();
+        return;
+      }
       flow.stage = 'creating';
       const task = await api.createResidentFaceTask({ taskId, fileId, consent: true });
       if (!this.current(stamp)) return;
@@ -711,7 +765,7 @@ Page({
         if (error && error.photoCode === 'PHOTO_CANCELLED') {
           // 页面状态已变化，本次不再上传，也不展示本地细节。
         } else if (attempted) {
-          this.setData({ error: '照片或任务结果待核，请查询状态或联系物业；不会自动重发。', canUpload: false });
+          this.showPendingResult();
         } else if (error && error.photoCode) {
           this.setData({ error: PHOTO_FAILED_TEXT, canUpload: this.data.canUpload });
         } else {
@@ -766,13 +820,15 @@ Page({
       this.setData({ busy: false, error: SESSION_CHANGED_TEXT });
       return;
     }
+    if (this._resultPending && this._resultPending.epoch !== stamp.epoch) this._resultPending = null;
     this.setData({ busy: true });
     try {
       const task = await api.getResidentFaceTask(this._taskId, this._deviceId, this._profileId);
       if (this.current(stamp)) {
         this.setTask(task);
+        const locked = this.pendingResultFor(task) && task.status === 'AWAITING_UPLOAD' && !task.revocationRequested;
         // A status read cannot recreate a cancelled or consumed upload capability.
-        this.setData({ canUpload: false, error: '' });
+        this.setData({ canUpload: false, error: locked ? PHOTO_RESULT_PENDING_TEXT : '' });
       } else if (!this._hidden && stamp.version === this._version) {
         // The session changed while the read was in flight: drop the old
         // confirmed state and upload capability instead of leaving them visible.
@@ -781,10 +837,12 @@ Page({
       }
     } catch (error) {
       if (this.current(stamp)) {
+        const keepPending = this.resultPendingForScope(this._taskId, this._profileId, this._deviceId);
         // A failed refresh cannot keep showing an old "confirmed" state or
         // retain an upload capability from the previous task generation.
         this.resetTask();
-        this.setData({ error: faceErrorText(error, '状态暂未确认，请联系物业；不会重发登记任务。'), canUpload: false });
+        this.setData({ error: keepPending ? PHOTO_RESULT_PENDING_TEXT : faceErrorText(error, '状态暂未确认，请联系物业；不会重发登记任务。'),
+          canUpload: false, ...(keepPending ? { statusLabel: PHOTO_RESULT_PENDING_STATUS } : {}) });
       } else if (!this._hidden && stamp.version === this._version) {
         this.resetTask();
         this.setData({ error: SESSION_CHANGED_TEXT, canUpload: false });

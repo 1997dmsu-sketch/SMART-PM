@@ -24,7 +24,8 @@ const STATIC_CHECK = path.join(ROOT, 'scripts', 'checkin-face-static-check.mjs')
 const SOURCE_VERIFY = path.join(ROOT, 'scripts', 'verify-checkin-face-sources.mjs');
 const GUARD = path.join(ROOT, 'tests', 'support', 'd-network-guard.cjs');
 const WORKER_RUNTIME = path.join(ROOT, 'tools', 'checkin-face-worker', 'worker-runtime.mjs');
-const STATIC_PROFILE = require('../miniprogram/config/runtime').allowDeviceOperations === true ? ['--remote-door'] : [];
+const runtime = require('../miniprogram/config/runtime');
+const STATIC_PROFILE = runtime.allowDeviceOperations === true ? ['--remote-door', ...(runtime.allowResidentFaceOperations === true ? ['--resident-face'] : []), ...(runtime.allowLockCredentialOperations === true ? ['--resident-pin'] : [])] : [];
 
 const MODE_MSG = 'worker 请求构造必须显式 mode=device（缺失即失败）';
 const VALIDITY_MSG = 'worker 请求构造必须显式 validityMode=fixed（缺失即失败）';
@@ -544,4 +545,34 @@ test('C1：源码漂移但不更新清单，专用校验与正式共享树用例
   assert.match(formal.stdout, /not ok .*C1：共享树冻结清单/);
   assert.match(formal.stdout, /# fail 1\b/);
   assert.deepEqual(fs.readFileSync(manifestFile), beforeManifest);
+});
+
+test('resident enrollment requires explicit opt-in and rejects PIN or test access', () => {
+  const dir = buildStaticTree('resident-face-profile');
+  const checker = path.join(dir, 'scripts/checkin-face-static-check.mjs');
+  const write = flags => fs.writeFileSync(path.join(dir, 'miniprogram/config/runtime.js'),
+    'module.exports = ' + JSON.stringify({ ...remoteRuntime, allowResidentFaceOperations: true, ...flags }));
+  write({});
+  assert.notEqual(runNode([checker,'--remote-door'], dir).status, 0);
+  assert.notEqual(runNode([checker,'--resident-face'], dir).status, 0);
+  const run = () => runNode([checker,'--remote-door','--resident-face'], dir);
+  assert.equal(run().status, 0);
+  for (const key of ['allowLockCredentialOperations', 'checkinFaceTestEntry', 'testPropertyPreset']) {
+    write({ [key]: true });
+    assert.notEqual(run().status, 0);
+  }
+});
+
+test('resident PIN release requires explicit change profile and excludes demo and test flags', () => {
+  const dir = buildStaticTree('resident-pin-profile');
+  const checker = path.join(dir, 'scripts/checkin-face-static-check.mjs');
+  const run = flags => {
+    fs.writeFileSync(path.join(dir, 'miniprogram/config/runtime.js'), 'module.exports = ' + JSON.stringify({
+      ...remoteRuntime, allowResidentFaceOperations:true, allowLockCredentialOperations:true, ...flags }));
+    return runNode([checker,'--remote-door','--resident-face','--resident-pin'], dir);
+  };
+  assert.equal(run({}).status,0);
+  assert.notEqual(run({testPropertyPreset:true}).status,0);
+  assert.notEqual(run({checkinFaceTestEntry:true}).status,0);
+  assert.notEqual(run({allowLockCredentialOperations:false}).status,0);
 });

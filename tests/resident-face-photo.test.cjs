@@ -1751,3 +1751,184 @@ test('checking consent after return does not survive a late picker success for t
   assert.equal(w.state.uploads[0].filePath, w.state.selectionPath);
   assert.equal(w.state.creates.length, 1);
 });
+
+test('revoking consent while the upload is in flight never creates and shows a pending result even when consent is rechecked before the receipt', async () => {
+  for (const recheck of [false, true]) {
+    const w = createWorld();
+    w.addFile(w.state.selectionPath, { type: 'jpeg', size: 1024, width: 1000, height: 1500 });
+    const started = deferred(), release = deferred();
+    w.state.hooks.upload = async () => {
+      started.resolve();
+      await release.promise;
+      return 'cloud://synthetic-bucket/resident-face/portrait.jpg';
+    };
+    await w.ready();
+    const running = w.page.upload();
+    await started.promise;
+    assert.equal(w.state.uploads.length, 1, 'the photo bytes were already sent');
+    w.page.onConsent({ detail: { value: [] } });
+    if (recheck) w.page.onConsent({ detail: { value: ['own-face'] } });
+    release.resolve();
+    await running;
+    assert.equal(w.state.uploads.length, 1, `recheck=${recheck}`);
+    assert.equal(w.state.creates.length, 0, `a withdrawn consent can never create (recheck=${recheck})`);
+    assert.equal(w.page.data.error, UNKNOWN_TEXT, `recheck=${recheck}`);
+    assert.match(w.page.data.error, /待核/, `recheck=${recheck}`);
+    assert.match(w.page.data.error, /查询|联系物业/, `recheck=${recheck}`);
+    assert.doesNotMatch(w.page.data.error, /未上传/, `recheck=${recheck}`);
+    assert.match(w.page.data.statusLabel, /待核/, `recheck=${recheck}`);
+    assert.equal(w.page.data.canUpload, false, `recheck=${recheck}`);
+    assert.equal(w.page.data.consent, false, `recheck=${recheck}`);
+    assert.equal(w.page.data.photoReady, false, `recheck=${recheck}`);
+    assert.equal(w.page._pendingPhoto, null, `recheck=${recheck}`);
+    assert.equal(w.page.data.busy, false, `recheck=${recheck}`);
+    w.page.onConsent({ detail: { value: ['own-face'] } });
+    await w.page.upload();
+    assert.equal(w.state.uploads.length, 1, `recheck=${recheck}: no repeat upload after the receipt`);
+    assert.equal(w.state.creates.length, 0, `recheck=${recheck}: no registration after the receipt`);
+  }
+});
+
+test('withdrawing consent before the upload is sent still prevents sending even if consent is rechecked while processing', async () => {
+  const w = createWorld();
+  w.addFile(w.state.selectionPath, { type: 'jpeg', size: 1024, width: 1000, height: 1500 });
+  const started = deferred(), release = deferred();
+  w.state.hooks.getImageInfo = arg => {
+    started.resolve();
+    release.promise.then(() => arg.success({ type: 'jpeg', width: 1000, height: 1500, orientation: 'up' }));
+  };
+  await w.ready();
+  const running = w.page.upload();
+  await started.promise;
+  w.page.onConsent({ detail: { value: [] } });
+  w.page.onConsent({ detail: { value: ['own-face'] } });
+  release.resolve();
+  await running;
+  assert.equal(w.state.checks.length, 0);
+  assert.equal(w.state.uploads.length, 0);
+  assert.equal(w.state.creates.length, 0);
+  assert.notEqual(w.page.data.error, UNKNOWN_TEXT);
+  assert.equal(w.page.data.canUpload, true, 'an unsent pick stays retryable with a fresh explicit consent');
+  assert.equal(w.page.data.consent, false);
+  assert.equal(w.page.data.busy, false);
+});
+
+test('an unknown upload result stays pending across hide/show, manual recheck and refresh for the same awaiting task', async () => {
+  for (const cause of ['upload', 'create']) {
+    const w = createWorld();
+    w.addFile(w.state.selectionPath, { type: 'jpeg', size: 1024, width: 1000, height: 1500 });
+    if (cause === 'upload') w.state.uploadError = new Error('SYNTHETIC_RAW_ERROR /private/path 999999 bytes');
+    else w.state.hooks.create = async () => { throw new Error('SYNTHETIC_CREATE_FAILURE'); };
+    await w.ready();
+    await w.page.upload();
+    assert.equal(w.state.uploads.length, 1, cause);
+    assert.equal(w.state.creates.length, cause === 'create' ? 1 : 0, cause);
+    assert.equal(w.page.data.error, UNKNOWN_TEXT, cause);
+    assert.equal(w.page.data.canUpload, false, cause);
+    for (let cycle = 0; cycle < 3; cycle += 1) {
+      w.page.onHide();
+      await w.page.onShow();
+      assert.equal(w.page.data.error, UNKNOWN_TEXT, `${cause}: hide/show ${cycle}`);
+      assert.match(w.page.data.statusLabel, /待核/, `${cause}: hide/show ${cycle}`);
+      assert.equal(w.page.data.canUpload, false, `${cause}: hide/show ${cycle}`);
+    }
+    await w.page.load();
+    assert.equal(w.page.data.error, UNKNOWN_TEXT, `${cause}: manual recheck`);
+    assert.equal(w.page.data.canUpload, false, `${cause}: manual recheck`);
+    await w.page.refresh();
+    assert.equal(w.page.data.error, UNKNOWN_TEXT, `${cause}: status refresh`);
+    assert.equal(w.page.data.canUpload, false, `${cause}: status refresh`);
+    const checks = w.state.checks.length;
+    w.page.onConsent({ detail: { value: ['own-face'] } });
+    await w.page.upload();
+    assert.equal(w.state.checks.length, checks, `${cause}: no new verification`);
+    assert.equal(w.state.uploads.length, 1, `${cause}: no duplicate upload`);
+    assert.equal(w.state.creates.length, cause === 'create' ? 1 : 0, `${cause}: no duplicate create`);
+    assert.doesNotMatch(w.page.data.error, /SYNTHETIC|private|999999/);
+  }
+});
+
+test('a pending result from hiding a sent upload is not cleared by the one-time return notice or later hide/show cycles', async () => {
+  const w = createWorld();
+  w.addFile(w.state.selectionPath, { type: 'jpeg', size: 1024, width: 1000, height: 1500 });
+  const started = deferred(), release = deferred();
+  w.state.hooks.upload = async () => {
+    started.resolve();
+    await release.promise;
+    return 'cloud://synthetic-bucket/resident-face/portrait.jpg';
+  };
+  await w.ready();
+  const running = w.page.upload();
+  await started.promise;
+  w.page.onHide();
+  release.resolve();
+  await running;
+  assert.equal(w.state.uploads.length, 1);
+  assert.equal(w.state.creates.length, 0);
+  await w.page.onShow();
+  assert.equal(w.page.data.error, UNKNOWN_TEXT);
+  assert.equal(w.page.data.canUpload, false);
+  for (let cycle = 0; cycle < 3; cycle += 1) {
+    w.page.onHide();
+    await w.page.onShow();
+    assert.equal(w.page.data.error, UNKNOWN_TEXT, `hide/show ${cycle}`);
+    assert.match(w.page.data.statusLabel, /待核/, `hide/show ${cycle}`);
+    assert.equal(w.page.data.canUpload, false, `hide/show ${cycle}`);
+  }
+  await w.page.refresh();
+  assert.equal(w.page.data.error, UNKNOWN_TEXT);
+  assert.equal(w.page.data.canUpload, false);
+  w.page.onConsent({ detail: { value: ['own-face'] } });
+  await w.page.upload();
+  assert.equal(w.state.uploads.length, 1);
+  assert.equal(w.state.creates.length, 0);
+});
+
+test('definitive server states resolve a pending result while new tasks and new accounts never inherit it', async () => {
+  for (const [label, task, statusLabel] of [
+    ['queued', safeFace({ status: 'QUEUED' }), '登记任务已入队'],
+    ['rejected', safeFace({ status: 'INVALIDATED' }), '资格或绑定已变化，任务已失效'],
+    ['revoked', safeFace({ revocationRequested: true }), '撤权已请求，设备清理结果待核实'],
+    ['expired', safeFace({ status: 'EXPIRED' }), '租期或任务已过期']
+  ]) {
+    const w = createWorld();
+    w.addFile(w.state.selectionPath, { type: 'jpeg', size: 1024, width: 1000, height: 1500 });
+    w.state.uploadError = new Error('SYNTHETIC_RAW_ERROR');
+    await w.ready();
+    await w.page.upload();
+    assert.equal(w.page.data.error, UNKNOWN_TEXT, label);
+    w.state.hooks.getTask = async () => task;
+    await w.page.refresh();
+    assert.equal(w.page.data.statusLabel, statusLabel, label);
+    assert.equal(w.page.data.error, '', label);
+    assert.equal(w.page.data.canUpload, false, label);
+  }
+  {
+    const w = createWorld();
+    w.addFile(w.state.selectionPath, { type: 'jpeg', size: 1024, width: 1000, height: 1500 });
+    w.state.uploadError = new Error('SYNTHETIC_RAW_ERROR');
+    await w.ready();
+    await w.page.upload();
+    w.state.task = safeFace({ taskId: 'face_new' });
+    await w.page.load();
+    assert.equal(w.page.data.taskId, 'face_new');
+    assert.equal(w.page.data.statusLabel, '尚未上传照片');
+    assert.equal(w.page.data.error, '');
+    assert.equal(w.page.data.canUpload, true);
+    assert.equal(JSON.stringify(w.page.data).includes(UNKNOWN_TEXT), false);
+  }
+  {
+    const w = createWorld();
+    w.addFile(w.state.selectionPath, { type: 'jpeg', size: 1024, width: 1000, height: 1500 });
+    w.state.uploadError = new Error('SYNTHETIC_RAW_ERROR');
+    await w.ready();
+    await w.page.upload();
+    w.state.epoch += 1;
+    await w.page.load();
+    assert.equal(w.page.data.taskId, 'face_one');
+    assert.equal(w.page.data.statusLabel, '尚未上传照片');
+    assert.equal(w.page.data.error, '');
+    assert.equal(w.page.data.canUpload, true);
+    assert.equal(JSON.stringify(w.page.data).includes(UNKNOWN_TEXT), false);
+  }
+});

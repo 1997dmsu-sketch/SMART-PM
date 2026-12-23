@@ -45,6 +45,7 @@
       </view>
       <view class="tags"><text wx:for="{{house.tags}}" wx:key="*this" class="tag">{{item}}</text></view>
       <view class="community-card" data-section="community" bindtap="jumpTo">
+        <image class="community-map" src="/assets/rental-map.png" mode="aspectFill" aria-hidden="true" />
         <text class="community-name">{{house.community}} <text class="circle-arrow">›</text></text>
         <text class="community-address">{{house.nearby}}</text>
         <view class="community-bottom"><text>了解小区与周边配套</text><text class="green">查看详情 ›</text></view>

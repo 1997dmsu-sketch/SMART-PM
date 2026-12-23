@@ -229,3 +229,10 @@ test('both public pages include safe-bottom padding, flexible columns and bounde
     assert.match(styles, /max-width:1280px/);
   }
 });
+
+test('rental community card renders its local map with a WeChat image component', () => {
+  const template = read('miniprogram/pages/rental/index.wxml');
+  const styles = read('miniprogram/pages/rental/index.wxss');
+  assert.match(template, /<view class="community-card"[^>]*bindtap="jumpTo"[^>]*>\s*<image [^>]*src="\/assets\/rental-map\.png"[^>]*mode="aspectFill"/);
+  assert.doesNotMatch(styles, /url\([^)]*rental-map\.png/);
+});

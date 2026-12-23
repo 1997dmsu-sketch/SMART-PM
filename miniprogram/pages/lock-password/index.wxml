@@ -7,14 +7,12 @@
   <view wx:if="{{error}}" class="panel error">{{error}}</view>
   <view wx:if="{{notice}}" class="panel">{{notice}}</view>
   <view class="panel">
-    <view class="actions"><button data-action="add" bindtap="onAction">新增</button><button data-action="change" bindtap="onAction">修改</button><button data-action="delete" bindtap="onAction">删除</button></view>
-    <text class="hint">当前操作：{{action === 'add' ? '新增' : action === 'change' ? '修改' : '删除'}}</text>
-    <picker wx:if="{{action !== 'add'}}" range="{{credentials}}" range-key="credentialId" value="{{selectedIndex}}" bindchange="selectCredential"><view class="field">{{selectedIndex >= 0 ? credentials[selectedIndex].credentialId : '选择本人已有的密码记录'}}</view></picker>
-    <input wx:if="{{action !== 'delete'}}" class="field" type="number" password maxlength="10" value="{{pin}}" bindinput="onPin" placeholder="输入6–10位数字门锁密码" disabled="{{busy || !enabled || unresolved}}" />
-    <button class="primary" bindtap="submit" loading="{{busy}}" disabled="{{!enabled || busy || loading || unresolved}}">确认{{action === 'add' ? '新增' : action === 'change' ? '修改' : '删除'}}</button>
+    <picker wx:if="{{credentials.length > 1}}" disabled="{{busy || loading || unresolved}}" range="{{credentials}}" range-key="credentialId" value="{{selectedIndex}}" bindchange="selectCredential"><view class="field">{{selectedIndex >= 0 ? credentials[selectedIndex].credentialId : '选择本人已有的密码记录'}}</view></picker>
+    <input wx:if="{{enabled}}" class="field" type="number" password maxlength="10" value="{{pin}}" bindinput="onPin" placeholder="输入6–10位数字新密码" disabled="{{busy || loading || unresolved}}" />
+    <button wx:if="{{enabled}}" class="primary" bindtap="submit" loading="{{busy}}" disabled="{{selectedIndex < 0 || busy || loading || unresolved}}">确认修改</button>
     <button wx:if="{{commandId}}" bindtap="refreshCommand" disabled="{{busy}}">查询最近请求状态</button>
     <button bindtap="load" disabled="{{busy || loading}}">重新读取资格与记录</button>
-    <text wx:if="{{!enabled}}" class="hint">当前设备操作未开放，不会发送密码修改指令。</text>
+    <text wx:if="{{!enabled && !loading && !error}}" class="hint">当前设备操作未开放，不会发送密码修改指令。</text>
     <text class="hint">页面不显示旧密码，不保存新密码；结果未知时不自动重试。实际设备效果仍需现场核实。</text>
   </view>
   </block>

@@ -45,6 +45,34 @@ const EXTRA_CAPSULES = [
   { ...DEVICES[3], label: '430 tall capsule', capsule: { left: 335, right: 423, width: 88, top: 67, height: 40 } },
 ];
 
+// 0.2.20 live-preview regression: rpx grows with the landscape/fullscreen width
+// while the measured bar stays 44-50px tall. These fixtures include the exact
+// 844x390 forced-landscape rectangle and an explicit zero-status-bar 44px bar.
+const RESPONSIVE_NAV_DEVICES = [
+  { label: '844x390 forced landscape', width: 844, status: 0,
+    capsule: { left: 733, right: 820, width: 87, top: 8, height: 32 }, navHeight: 48, navSideWidth: 119 },
+  { label: '844 no-status 44px nav', width: 844, status: 0,
+    capsule: { left: 733, right: 820, width: 87, top: 6, height: 32 }, navHeight: 44, navSideWidth: 119 },
+  { label: '768 wide boundary', width: 768, status: 0,
+    capsule: { left: 657, right: 744, width: 87, top: 8, height: 32 }, navHeight: 48, navSideWidth: 119 },
+  { label: '1024 wide', width: 1024, status: 0,
+    capsule: { left: 913, right: 1000, width: 87, top: 8, height: 32 }, navHeight: 48, navSideWidth: 119 },
+  { label: '1366 wide', width: 1366, status: 0,
+    capsule: { left: 1255, right: 1342, width: 87, top: 8, height: 32 }, navHeight: 48, navSideWidth: 119 },
+  { label: '320 portrait', width: 320, status: 20,
+    capsule: { left: 225, right: 312, width: 87, top: 28, height: 32 }, navHeight: 48, navSideWidth: 103 },
+  { label: '375 portrait', width: 375, status: 44,
+    capsule: { left: 280, right: 368, width: 88, top: 48, height: 32 }, navHeight: 44, navSideWidth: 103 },
+  { label: '390 portrait', width: 390, status: 44,
+    capsule: { left: 295, right: 383, width: 88, top: 48, height: 32 }, navHeight: 44, navSideWidth: 103 },
+  { label: '393 portrait', width: 393, status: 54,
+    capsule: { left: 270, right: 386, width: 116, top: 63, height: 32 }, navHeight: 50, navSideWidth: 131 },
+  { label: '430 portrait', width: 430, status: 59,
+    capsule: { left: 335, right: 423, width: 88, top: 67, height: 32 }, navHeight: 48, navSideWidth: 103 },
+  { label: '320 no-status 44px nav', width: 320, status: 0,
+    capsule: { left: 225, right: 312, width: 87, top: 6, height: 32 }, navHeight: 44, navSideWidth: 103 },
+];
+
 const NAV_CONFIG = {
   appointment: { container: '.navigation', title: '.navigation text', back: '.navigation button', backLabel: '返回' },
   'lock-password': { container: '.navigation', title: '.navigation text', back: '.navigation button', backLabel: '返回', outer: '.access-page' },
@@ -192,13 +220,58 @@ function parseDeclarations(body) {
   return declarations;
 }
 
-function cssRule(css, selector) {
-  let found = null;
-  for (const match of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    const selectors = match[1].split(',').map(item => item.trim());
-    if (selectors.includes(selector)) found = parseDeclarations(match[2]);
+function mediaBlocks(css) {
+  const blocks = [];
+  const opener = /@media\s*\(\s*min-width\s*:\s*([\d.]+)px\s*\)\s*\{/g;
+  let match;
+  while ((match = opener.exec(css))) {
+    let depth = 1;
+    let at = opener.lastIndex;
+    while (at < css.length && depth > 0) {
+      if (css[at] === '{') depth += 1;
+      else if (css[at] === '}') depth -= 1;
+      at += 1;
+    }
+    assert.equal(depth, 0, 'unterminated @media block');
+    blocks.push({ minWidth: Number(match[1]), start: match.index, end: at,
+      body: css.slice(opener.lastIndex, at - 1) });
+    opener.lastIndex = at;
   }
+  return blocks;
+}
+
+function cssWithoutMedia(css) {
+  let outside = '';
+  let cursor = 0;
+  for (const block of mediaBlocks(css)) {
+    outside += css.slice(cursor, block.start) + ' ';
+    cursor = block.end;
+  }
+  return outside + css.slice(cursor);
+}
+
+function declarationsIn(cssText, selector) {
+  let found = null;
+  for (const match of cssText.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const selectors = match[1].split(',').map(item => item.trim());
+    if (selectors.includes(selector)) found = Object.assign(found || {}, parseDeclarations(match[2]));
+  }
+  return found;
+}
+
+function cssRule(css, selector) {
+  const found = declarationsIn(cssWithoutMedia(css), selector);
   assert.ok(found, `missing actual WXSS rule: ${selector}`);
+  return found;
+}
+
+function cssRuleForWidth(css, selector, width) {
+  let found = declarationsIn(cssWithoutMedia(css), selector);
+  for (const block of mediaBlocks(css)) {
+    if (width < block.minWidth) continue;
+    const matched = declarationsIn(block.body, selector);
+    if (matched) found = Object.assign(found || {}, matched);
+  }
   return found;
 }
 
@@ -207,6 +280,70 @@ function pxLength(token, width) {
   assert.ok(match, `unsupported CSS length: ${token}`);
   const value = Number(match[1]);
   return match[2] === 'rpx' ? value * width / 750 : value;
+}
+
+function lineHeightPx(declarations, width, fontSize) {
+  const value = String(declarations['line-height'] || '').trim();
+  assert.ok(value, 'missing line-height');
+  if (/^\d+(?:\.\d+)?$/.test(value)) return Number(value) * fontSize;
+  return pxLength(value, width);
+}
+
+function assertResponsiveTitleInsideNav(name, fixture, label) {
+  const page = fixture.page;
+  const width = page.data.windowWidth;
+  const css = read(`miniprogram/pages/${name}/index.wxss`);
+  const selector = name === 'property' ? '.page-title' : '.navigation-title';
+  const title = cssRuleForWidth(css, selector, width);
+  assert.ok(title, `${name} ${label}: missing responsive title rule`);
+  if (width < 516) {
+    assert.deepEqual(title, cssRule(css, selector),
+      `${name} ${label}: portrait title declarations must stay unchanged`);
+  }
+  assertEllipsisContract(title, `${name} ${label}: responsive title`);
+  const fontSize = pxLength(title['font-size'], width);
+  const lineHeight = lineHeightPx(title, width, fontSize);
+  const navHeight = page.data.navHeight;
+  assert.ok(fontSize <= lineHeight + 0.001,
+    `${name} ${label}: font-size ${fontSize.toFixed(2)}px must fit line-height ${lineHeight.toFixed(2)}px`);
+  assert.ok(lineHeight <= navHeight + 0.001,
+    `${name} ${label}: title line-height ${lineHeight.toFixed(2)}px exceeds ${navHeight}px nav`);
+  const top = (navHeight - lineHeight) / 2;
+  assert.ok(top >= -0.001, `${name} ${label}: title top ${top.toFixed(2)}px is above its nav`);
+  assert.ok(top + lineHeight <= navHeight + 0.001,
+    `${name} ${label}: title bottom ${(top + lineHeight).toFixed(2)}px exceeds ${navHeight}px nav`);
+}
+
+function assertResponsivePropertyBackInsideNav(fixture, label) {
+  const page = fixture.page;
+  const width = page.data.windowWidth;
+  const css = read('miniprogram/pages/property/index.wxss');
+  const base = cssRuleForWidth(css, '.icon-button', width);
+  assert.ok(base && base.width && base.height, `${label}: missing property icon-button size`);
+  const scoped = cssRuleForWidth(css, '.navigation .icon-button.back', width) || {};
+  const originalWidth = pxLength(base.width, width);
+  const originalHeight = pxLength(base.height, width);
+  const backWidth = scoped.width ? pxLength(scoped.width, width) : originalWidth;
+  let backHeight = scoped.height ? pxLength(scoped.height, width) : originalHeight;
+  if (scoped['max-height']) {
+    const maxHeight = scoped['max-height'] === '100%'
+      ? page.data.navHeight : pxLength(scoped['max-height'], width);
+    backHeight = Math.min(backHeight, maxHeight);
+  }
+  assert.ok(backWidth >= originalWidth - 0.001,
+    `${label}: back hit width ${backWidth.toFixed(2)}px must not shrink from ${originalWidth.toFixed(2)}px`);
+  assert.ok(backHeight >= Math.min(44, originalHeight) - 0.001,
+    `${label}: back hit height ${backHeight.toFixed(2)}px must keep at least 44px or its original size`);
+  if (originalHeight <= page.data.navHeight + 0.001) {
+    assert.ok(backHeight >= originalHeight - 0.001,
+      `${label}: a back control that already fits must keep its original height`);
+  }
+  assert.ok(backHeight <= page.data.navHeight + 0.001,
+    `${label}: back height ${backHeight.toFixed(2)}px exceeds ${page.data.navHeight}px nav`);
+  const top = (page.data.navHeight - backHeight) / 2;
+  assert.ok(top >= -0.001, `property ${label}: back top ${top.toFixed(2)}px is above its nav`);
+  assert.ok(top + backHeight <= page.data.navHeight + 0.001,
+    `property ${label}: back bottom ${(top + backHeight).toFixed(2)}px exceeds ${page.data.navHeight}px nav`);
 }
 
 function paddingOf(declarations, side, width) {
@@ -331,6 +468,41 @@ function invalidCapsules() {
     ['string garbage', { left: 'nope', right: 'nope', width: 'nope', height: 'nope', top: 'nope' }],
   ];
 }
+
+test('property back and title fit 844 landscape, wide and portrait measured bars, including a zero-status 44px bar', async () => {
+  const propertyCss = read('miniprogram/pages/property/index.wxss');
+  const sharedIcon = cssRule(propertyCss, '.icon-button');
+  assert.equal(sharedIcon.width, '60rpx', 'shared icon-button width stays unchanged');
+  assert.equal(sharedIcon.height, '64rpx', 'shared icon-button height stays unchanged');
+  const sectionAction = cssRule(propertyCss, '.section-tabs .icon-button');
+  assert.equal(sectionAction.width, '48rpx', 'section tab action sizing stays unchanged');
+  assert.equal(sectionAction.height, '48rpx', 'section tab action sizing stays unchanged');
+
+  for (const device of RESPONSIVE_NAV_DEVICES) {
+    const state = makeState(device);
+    const fixture = await enterFocusPage('property', state);
+    fixture.__state = state;
+    assert.equal(fixture.page.data.windowWidth, device.width, device.label);
+    assert.equal(fixture.page.data.statusBarHeight, device.status, device.label);
+    assert.equal(fixture.page.data.navHeight, device.navHeight, device.label);
+    assert.equal(fixture.page.data.navSideWidth, device.navSideWidth, device.label);
+    assertResponsivePropertyBackInsideNav(fixture, device.label);
+    assertResponsiveTitleInsideNav('property', fixture, device.label);
+  }
+});
+
+test('unlock title line box fits 844 landscape, wide and portrait measured bars, including a zero-status 44px bar', async () => {
+  for (const device of RESPONSIVE_NAV_DEVICES) {
+    const state = makeState(device);
+    const fixture = await enterFocusPage('unlock', state);
+    fixture.__state = state;
+    assert.equal(fixture.page.data.windowWidth, device.width, device.label);
+    assert.equal(fixture.page.data.statusBarHeight, device.status, device.label);
+    assert.equal(fixture.page.data.navHeight, device.navHeight, device.label);
+    assert.equal(fixture.page.data.navSideWidth, device.navSideWidth, device.label);
+    assertResponsiveTitleInsideNav('unlock', fixture, device.label);
+  }
+});
 
 test('layout keeps the five published fields and clears the capsule at 320/375/393/430', () => {
   for (const device of DEVICES) {
@@ -574,7 +746,7 @@ for (const name of FOCUS_PAGES) {
   });
 }
 
-test('appointment keeps the full house-name access path and both existing entries', () => {
+test('appointment keeps the full house-name path, one refresh row and its original entries', () => {
   const page = read('miniprogram/pages/appointment/index.wxml');
   const js = read('miniprogram/pages/appointment/index.js');
   const css = read('miniprogram/pages/appointment/index.wxss');
@@ -586,8 +758,26 @@ test('appointment keeps the full house-name access path and both existing entrie
   assert.match(page, /data-id="\{\{slot\.slotId\}\}"[^>]*bindtap="book"/);
   assert.match(page, /bindtap="reissue"/);
   assert.match(page, /bindtap="cancel"/);
-  assert.doesNotMatch(page, /刷新|refresh/i, 'the baseline page has no refresh control');
-  assert.equal(/refresh(?:Command|Nav|Layout)?\s*\(/.test(js), false, 'no refresh branch was added');
+
+  const navClose = page.indexOf('</view>', page.indexOf('<view class="navigation"'));
+  assert.ok(navClose > 0, 'appointment navigation closing tag');
+  const refreshIndex = page.indexOf('class="refresh-row"');
+  const houseIndex = page.indexOf('class="house-name"');
+  const refreshRow = /<view class="refresh-row">[\s\S]*?<\/view>/.exec(page);
+  assert.ok(refreshRow, '0.2.20 appointment page has an actual independent refresh row');
+  assert.ok(refreshIndex > navClose, 'refresh sits below the navigation title');
+  assert.ok(refreshIndex > houseIndex && houseIndex > navClose,
+    'refresh follows the restored full house-name line below the title');
+  assert.equal((page.match(/class="refresh-row"/g) || []).length, 1, 'one separate refresh row');
+  assert.equal((page.match(/bindtap="refresh"/g) || []).length, 1, 'one refresh binding');
+  assert.match(refreshRow[0], /<button[^>]*class="nav-refresh"[^>]*bindtap="refresh"[^>]*>刷新<\/button>/);
+  assert.equal((js.match(/\brefresh\s*\(/g) || []).length, 1, 'one refresh handler definition');
+  assert.match(js, /\brefresh\(\)\s*\{\s*return this\.load\(\);\s*\}/,
+    '0.2.20 refresh reuses the original slot-loading path');
+  const refreshRowRule = cssRule(css, '.refresh-row');
+  assert.match(String(refreshRowRule.display), /flex/);
+  assert.doesNotMatch(String(refreshRowRule.position || ''), /fixed|absolute/,
+    'refresh row stays in normal flow below the title');
 
   const life = read('miniprogram/pages/life/index.js') + read('miniprogram/pages/life/index.wxml');
   const rental = read('miniprogram/pages/rental/index.js') + read('miniprogram/pages/rental/index.wxml');
@@ -662,8 +852,12 @@ test('focus nav bars stay in normal flow and property tabs/buttons follow the me
     assert.doesNotMatch(String(cssRule(propertyCss, selector).position || ''), /fixed|absolute/,
       `property: ${selector} must remain below the measured navigation`);
   }
-  assert.match(String(cssRule(propertyCss, '.property-page')['padding-bottom']), /148rpx/,
-    'property bottom action keeps the original body clearance');
+  assert.equal(cssRule(propertyCss, '.property-page')['padding-bottom'], 'env(safe-area-inset-bottom)',
+    '0.2.19 property page keeps its original safe-area bottom padding');
+  assert.doesNotMatch(propertyWxml, /bottom-action|add-device/,
+    '0.2.19 property template has no legacy bottom action');
+  assert.doesNotMatch(propertyCss, /bottom-action|add-device/,
+    '0.2.19 property style has no legacy bottom action');
 });
 
 test('the original 809 resident-face capsule protection remains intact', () => {

@@ -337,3 +337,12 @@ test('cleanup has separate disabled-by-default dispatch gate and needs durable e
   await rejectsCode(() => f.service.handle({ ...f.cleanup, outboxId: 'missing' }, adminContext), 'CLEANUP_SOURCE_REQUIRED');
   assert.equal(f.sends.length, 1);
 });
+
+test('list advertises resident changes only with configured dispatch and provider, never writes', async () => {
+  for(const options of [{}, {key:null}, {providers:{}}, {mutateSeed:s=>{s.resident_access_config[0].passwordDispatchEnabled=false;}}]) {
+    const f=fixture(options);
+    const result=await f.service.handle({action:'list',deviceId:'door1'},context);
+    assert.equal(result.residentChangeReady,Object.keys(options).length===0);
+    assert.equal(f.sends.length,0);
+  }
+});

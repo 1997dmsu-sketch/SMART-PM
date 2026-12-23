@@ -106,6 +106,7 @@ function assertCheckinFaceInput(name, input, allowedFields) {
 }
 
 async function callCheckinFace(data) {
+  if (config.checkinFaceTestEntry === false) throw new Error('测试入住入口暂未开放');
   const stamp = requireAuthenticated();
   const result = await privateCall('checkinFaceTest', data);
   assertSameLogin(stamp);
@@ -119,14 +120,14 @@ async function getCheckinFaceConfig(input) {
 
 async function applyTestCheckin(input) {
   const payload = assertCheckinFaceInput('applyTestCheckin', input, ['applicationVersion']);
-  if (config.allowResidentFaceOperations === false) throw new Error('人脸登记暂未开放，请联系物业');
+  if (config.checkinFaceTestEntry === false || config.allowResidentFaceOperations === false) throw new Error('测试人脸登记暂未开放，请联系物业');
   if (!payload.applicationVersion) throw new Error('[applyTestCheckin] 缺少服务端配置版本');
   return callCheckinFace({ action: 'applyCheckin', applicationVersion: payload.applicationVersion });
 }
 
 async function uploadTestFace(input) {
   assertCheckinFaceInput('uploadTestFace', input, ['applicationId', 'cloudPath', 'filePath']);
-  if (config.allowResidentFaceOperations === false) throw new Error('人脸登记暂未开放，请联系物业');
+  if (config.checkinFaceTestEntry === false || config.allowResidentFaceOperations === false) throw new Error('测试人脸登记暂未开放，请联系物业');
   if (isDemo()) throw new Error('演示模式不会上传真实人脸照片');
   const authStamp = requireAuthenticated();
   const payload = input || {};
@@ -149,7 +150,7 @@ async function uploadTestFace(input) {
 
 async function createFaceTask(input) {
   const payload = assertCheckinFaceInput('createFaceTask', input, ['applicationId', 'fileId', 'consent']);
-  if (config.allowResidentFaceOperations === false) throw new Error('人脸登记暂未开放，请联系物业');
+  if (config.checkinFaceTestEntry === false || config.allowResidentFaceOperations === false) throw new Error('测试人脸登记暂未开放，请联系物业');
   if (!payload.applicationId) throw new Error('[createFaceTask] 缺少入住申请标识');
   if (!payload.fileId) throw new Error('[createFaceTask] 缺少上传文件标识');
   if (payload.consent !== true) throw new Error('[createFaceTask] 需要本人确认照片用途');
@@ -569,9 +570,12 @@ function credentialView(data) {
   return view;
 }
 async function listLockCredentials(deviceId) {
+  if (!lockCredentialEnabled()) throw new Error('房门改密暂未开放，请联系物业');
   if (!residentId(deviceId)) throw new Error('请选择已授权的房门');
   if (isDemo()) throw new Error('演示模式不会读取真实门锁密码');
   const result = await privateCall('lockCredentials', { action: 'list', deviceId });
+  if (config.allowLockCredentialOperations === true && result.data?.residentChangeReady !== true)
+    throw new Error('物业尚未确认房门改密服务配置，请联系物业。');
   const rows = result.data && result.data.credentials;
   if (!Array.isArray(rows) || rows.length > 100) throw new Error('门锁密码列表格式异常');
   return rows.map(row => {
@@ -586,6 +590,7 @@ async function changeLockCredential(input) {
   const stamp = residentMutationGate('allowLockCredentialOperations');
   const action = input && Object.getOwnPropertyDescriptor(input, 'action');
   const kind = action && Object.hasOwn(action, 'value') ? action.value : null;
+  if (config.allowLockCredentialOperations === true && kind !== 'change') throw new Error('本版仅允许修改本人已有的房门密码');
   const fields = { add: ['action','deviceId','requestId','pin'],
     change: ['action','deviceId','credentialId','revision','requestId','pin'],
     delete: ['action','deviceId','credentialId','revision','requestId'] };
@@ -606,6 +611,7 @@ async function changeLockCredential(input) {
   } finally { payload.pin = ''; pendingCredentialChanges.delete(payload.deviceId); }
 }
 async function getLockCredentialStatus(commandId) {
+  if (!lockCredentialEnabled()) throw new Error('房门改密暂未开放，请联系物业');
   if (!residentId(commandId) || isDemo()) throw new Error('门锁密码请求标识无效');
   const result = await privateCall('lockCredentials', { action: 'getStatus', commandId });
   const view = credentialView(result.data);
@@ -625,20 +631,49 @@ function residentFaceView(data) {
     dailyHours: '24x7', siteVerification: 'PENDING', biometricIdentityVerified: false, retryAllowed: false,
     revocationRequested: data.revocationRequested === true };
 }
+// A profile is shared across authorized gates. Never infer the selected gate from array order.
+function usesFaceProfiles() { return config.residentFaceProtocol === 'profile-v1'; }
+function faceGateView(data, deviceId, taskId, profileId) {
+  if (!usesFaceProfiles()) return residentFaceView(data);
+  if (!data || !residentId(data.profileId) || data.profileId !== 'pf_' + profile._id
+      || (profileId && data.profileId !== profileId) || !Array.isArray(data.tasks)
+      || !['AWAITING_UPLOAD','QUEUED'].includes(data.status) || typeof data.fileIdUploaded !== 'boolean')
+    throw new Error('本人登记档案与当前账号不一致，请重新核对资格');
+  const gates = new Set(), ids = new Set();
+  for (const row of data.tasks) {
+    if (!row || !residentId(row.deviceId) || !residentId(row.taskId) || gates.has(row.deviceId) || ids.has(row.taskId))
+      throw new Error('门禁登记记录不完整或重复，请联系物业核对');
+    gates.add(row.deviceId);
+    ids.add(row.taskId);
+  }
+  const selected = data.tasks.find(row => row.deviceId === deviceId);
+  if (!selected || (taskId && selected.taskId !== taskId)) throw new Error('当前大门的登记记录已变化，请重新核对资格');
+  const view = residentFaceView(selected);
+  if (view.status === 'AWAITING_UPLOAD' && (data.status !== 'AWAITING_UPLOAD' || data.fileIdUploaded
+      || data.tasks.some(row => row.revocationRequested || row.status !== 'AWAITING_UPLOAD')))
+    throw new Error('已有登记记录或设备状态变化，照片不会重复上传，请联系物业核对');
+  return { ...view, profileId: data.profileId, gateCount: gates.size };
+}
 async function prepareResidentFace(input) {
   const stamp = residentMutationGate('allowResidentFaceOperations');
   const payload = residentInput(input, ['deviceId']);
   if (!residentId(payload.deviceId)) throw new Error('请选择已授权的大门');
-  const result = await privateCall('residentFaceAccess', { action: 'prepare', deviceId: payload.deviceId });
+  const request = usesFaceProfiles() ? { action: 'prepare' } : { action: 'prepare', deviceId: payload.deviceId };
+  const result = await privateCall('residentFaceAccess', request);
   assertSameLogin(stamp);
-  const view = residentFaceView(result.data);
-  if (view.status === 'AWAITING_UPLOAD') {
-    const data = result.data;
-    if (typeof data.cloudPath !== 'string' || !/^resident-face\/[a-f0-9]{64}\/[A-Za-z0-9_-]{1,128}\/portrait\.jpg$/.test(data.cloudPath)
-        || data.cloudPath.split('/')[2] !== view.taskId || typeof data.storageNamespace !== 'string'
+  const data = result.data;
+  const view = faceGateView(data, payload.deviceId);
+  if (view.status === 'AWAITING_UPLOAD' && !view.revocationRequested) {
+    const validPath = typeof data.cloudPath === 'string' && (usesFaceProfiles()
+      ? /^resident-face\/[a-f0-9]{64}\/portrait\.jpg$/.test(data.cloudPath)
+      : /^resident-face\/[a-f0-9]{64}\/[A-Za-z0-9_-]{1,128}\/portrait\.jpg$/.test(data.cloudPath)
+        && data.cloudPath.split('/')[2] === view.taskId);
+    if (!validPath || typeof data.storageNamespace !== 'string' || !Number.isSafeInteger(data.expiresAt)
         || !/^[A-Za-z0-9._-]{1,200}$/.test(data.storageNamespace)) throw new Error('人脸上传配置无效');
     residentFacePreparations.set(view.taskId, { stamp, cloudEnv: config.cloudEnv, cloudPath: data.cloudPath,
-      storageNamespace: data.storageNamespace, validTo: Math.min(view.expiresAt, view.validTo), fileId: '' });
+      deviceId: payload.deviceId, profileId: view.profileId,
+      taskIds: usesFaceProfiles() ? data.tasks.map(row => row.taskId).sort() : [],
+      storageNamespace: data.storageNamespace, validTo: Math.min(data.expiresAt, view.expiresAt, view.validTo), fileId: '' });
     view.cloudPath = data.cloudPath;
   } else residentFacePreparations.delete(view.taskId);
   return view;
@@ -672,24 +707,49 @@ async function createResidentFaceTask(input) {
   const payload = residentInput(input, ['taskId','fileId','consent']);
   const prepared = residentFacePreparation(payload.taskId, stamp);
   if (payload.consent !== true || !prepared.fileId || payload.fileId !== prepared.fileId) throw new Error('请确认本人照片用途并完成本次照片上传');
-  const result = await privateCall('residentFaceAccess', { action: 'create', taskId: payload.taskId, fileId: payload.fileId, consent: true });
+  const target = usesFaceProfiles() ? { profileId: prepared.profileId } : { taskId: payload.taskId };
+  const result = await privateCall('residentFaceAccess', { action: 'create', ...target, fileId: payload.fileId, consent: true });
   assertSameLogin(stamp);
-  const view = residentFaceView(result.data);
+  const view = faceGateView(result.data, prepared.deviceId, payload.taskId, prepared.profileId);
   if (view.taskId !== payload.taskId) throw new Error('人脸登记结果与请求不一致');
   residentFacePreparations.delete(payload.taskId);
   return view;
 }
-async function getResidentFaceTask(taskId) {
+async function getResidentFaceTask(taskId, deviceId, profileId) {
   if (!residentId(taskId) || isDemo()) throw new Error('人脸任务标识无效');
-  const result = await privateCall('residentFaceAccess', { action: 'get', taskId });
-  const view = residentFaceView(result.data);
+  if (usesFaceProfiles() && (!residentId(profileId) || !residentId(deviceId))) throw new Error('请重新核对本人登记档案');
+  const result = await privateCall('residentFaceAccess', usesFaceProfiles() ? { action: 'get', profileId } : { action: 'get', taskId });
+  const view = faceGateView(result.data, deviceId, taskId, profileId);
+  const prepared = residentFacePreparations.get(taskId);
+  if (usesFaceProfiles() && prepared) {
+    const data = result.data;
+    const currentIds = data.tasks.map(row => row.taskId).sort();
+    if (prepared.cloudPath !== data.cloudPath || prepared.storageNamespace !== data.storageNamespace
+        || JSON.stringify(prepared.taskIds) !== JSON.stringify(currentIds)) {
+      cancelResidentFacePreparation(taskId);
+      throw new Error('门禁范围或上传路径已变化，请重新核对资格');
+    }
+  }
   if (view.taskId !== taskId) throw new Error('人脸登记结果与请求不一致');
   return view;
 }
 async function listViewingSlots(houseId) {
-  if (!houseId) throw new Error('缺少房源标识');
+  if (typeof houseId !== 'string' || !houseId) throw new Error('缺少房源标识');
   const result = await call('viewingAppointment', { action: 'listSlots', houseId });
-  return result && result.data ? result.data : { slots: [] };
+  const data = result && result.data;
+  if (!data || typeof data !== 'object' || Array.isArray(data) || !Array.isArray(data.slots)) {
+    throw new Error('时段数据异常，请稍后重试');
+  }
+  const valid = data.slots.every(slot => slot && typeof slot === 'object'
+    && typeof slot.slotId === 'string' && slot.slotId.length > 0
+    && typeof slot.roomId === 'string' && typeof slot.houseId === 'string'
+    && Number.isSafeInteger(slot.startAt) && slot.startAt > 0
+    && Number.isSafeInteger(slot.endAt) && slot.endAt > slot.startAt
+    && Number.isSafeInteger(slot.capacity) && slot.capacity >= 0
+    && Number.isSafeInteger(slot.booked) && slot.booked >= 0
+    && Number.isSafeInteger(slot.remaining) && slot.remaining >= 0);
+  if (!valid) throw new Error('时段数据异常，请稍后重试');
+  return { slots: data.slots };
 }
 async function bookViewing(slotId) {
   const stamp = requireAuthenticated();

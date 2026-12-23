@@ -127,9 +127,18 @@ function createViewingService({ store, ttlock, now = Date.now, randomPin } = {})
   async function listSlots(event) {
     if (!id(event.houseId)) fail('INVALID_INPUT');
     const houseId = await resolveSlotHouseId(event.houseId);
-    const rows = await store.find(COLLECTIONS.slots, { houseId }, 200);
-    const slots = rows.filter(slot => slot && slot.enabled === true && slot.endAt > clock())
-      .sort((a, b) => a.startAt - b.startAt).map(sanitizeSlot);
+    const now = clock();
+    if (typeof store.findSlots !== 'function') fail('SLOT_QUERY_UNAVAILABLE');
+    const rows = await store.findSlots(COLLECTIONS.slots, houseId, now, 200);
+    if (!Array.isArray(rows)) fail('SLOTS_RESULT_INVALID');
+    // The store applies the houseId/enabled/endAt filters and startAt ordering
+    // in the database query before limiting; re-check so a bad adapter cannot
+    // leak stale or foreign rows into the response.
+    const slots = rows.filter(slot => slot && slot.houseId === houseId && slot.enabled === true
+      && typeof slot.endAt === 'number' && slot.endAt > now)
+      .sort((a, b) => (a.startAt - b.startAt)
+        || (String(a._id) < String(b._id) ? -1 : (String(a._id) > String(b._id) ? 1 : 0)))
+      .slice(0, 200).map(sanitizeSlot);
     return { slots };
   }
   async function book(event, user) {

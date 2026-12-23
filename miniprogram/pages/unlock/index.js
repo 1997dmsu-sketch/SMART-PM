@@ -122,10 +122,12 @@ Page({
         const accessCards = buildAccessCards({ locks, residences, ownHouseIds: ownProfile.ownHouseIds,
           defaultGate: this.data.defaultGate });
         const valid = lock => lock && resolveAuthorizedLock(locks, lock.deviceId) === lock;
-        const passwordDoors = locks.filter(lock => valid(lock) && lock.platform === 'ttlock'
-          && lock.houseId !== 'public' && lock.canManagePassword === true);
-        const faceGates = locks.filter(lock => valid(lock) && lock.platform === 'hikvision'
-          && lock.houseId === 'public' && lock.canEnrollFace === true);
+        const faceEnabled = typeof api.residentFaceEnabled !== 'function' || api.residentFaceEnabled() !== false;
+        const credentialEnabled = typeof api.lockCredentialEnabled !== 'function' || api.lockCredentialEnabled() !== false;
+        const passwordDoors = credentialEnabled ? locks.filter(lock => valid(lock) && lock.platform === 'ttlock'
+          && lock.houseId !== 'public' && lock.canManagePassword === true) : [];
+        const faceGates = faceEnabled ? locks.filter(lock => valid(lock) && lock.platform === 'hikvision'
+          && lock.houseId === 'public' && lock.canEnrollFace === true) : [];
         this.setData({ locks, passwordDoors, faceGates, residences, ownHouseIds: ownProfile.ownHouseIds, accessCards,
           address: accessCards[0].address, residenceSummary: getResidenceSummary(residences) });
       }).catch(() => {
@@ -173,6 +175,9 @@ Page({
     wx.showToast({ title: unlockFailed, icon: 'none' });
   },
   async manageLockPassword(event) {
+    if (typeof api.lockCredentialEnabled === 'function' && api.lockCredentialEnabled() !== true) {
+      wx.showToast({ title: '房门改密暂未开放', icon: 'none' }); return;
+    }
     if (!await this.requirePrivate('管理房门开锁密码') || !this.canUsePrivate()) return;
     const id = event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.id;
     const lock = resolveAuthorizedLock(this.data.locks, id);

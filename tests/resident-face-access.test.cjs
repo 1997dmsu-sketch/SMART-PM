@@ -446,3 +446,47 @@ test('concurrent guarded requests each use a fresh Agent and denied send has zer
   assert.equal(checks, 2); assert.equal(state.connections, 2);
   assert.deepEqual(state.serialized.map(value => value.body.toString()), ['one']);
 });
+
+test('a signed lease alone cannot authorize a disabled or cross-community gate', async () => {
+  for (const patch of [{ enabled: false }, { communityId: 'elsewhere' }]) {
+    const f = fixture();
+    await f.update('resident_device_bindings', 'd_1', patch);
+    await assert.rejects(f.prepare());
+    assert.deepEqual(await f.store.find('resident_face_tasks', {}), []);
+  }
+});
+
+test('removing gate access after preparation prevents enrollment even with consent', async () => {
+  const f = fixture();
+  const prepared = await f.prepare();
+  await f.update('resident_device_bindings', 'd_1', { enabled: false });
+  const fileId = 'cloud://' + prepared.storageNamespace + '/' + prepared.cloudPath;
+  await assert.rejects(f.handle({ action: 'create', taskId: prepared.taskId, fileId, consent: true }));
+  assert.notEqual((await f.store.get('resident_face_tasks', prepared.taskId)).status, 'QUEUED');
+});
+
+test('legacy task client and local function agree on the prepare request and session-derived identity', async () => {
+  const f = fixture();
+  const handler = createMain({ store: f.store, now: () => f.state.now, cloud: { getWXContext: () => wx } });
+  const source = require('node:fs').readFileSync(path.resolve(__dirname,'../miniprogram/services/api.js'),'utf8');
+  const client = { exports: {} };
+  const platform = { cloud: { async callFunction({name,data}) {
+    if (name === 'phoneLogin') return { result: { code:0,userInfo:{_id:'u_1',role:'user',houses:[],points:0} } };
+    assert.equal(name,'residentFaceAccess');
+    assert.deepEqual(JSON.parse(JSON.stringify(data)),{action:'prepare',deviceId:'gate_1'});
+    return {result:await handler({...data,userInfo:{openId:'not-authoritative'},tcbContext:{}})};
+  } } };
+  const runtime = { mode:'live',cloudEnv:'synthetic-env',allowDeviceOperations:true,allowResidentFaceOperations:true };
+  const load = require('node:vm').runInThisContext('(function(module, wx, require){\n'+source+'\n})');
+  load(client,platform,id=>{
+    if (id === '../config/runtime') return runtime;
+    if (id === './demo') return {conversations:[],profile:{},houses:[],locks:[]};
+    throw new Error('unexpected dependency');
+  });
+  const api=client.exports;
+  await api.loginWithPhone('synthetic-authorized-code');
+  const prepared=await api.prepareResidentFace({deviceId:'gate_1'});
+  assert.equal(prepared.status,'AWAITING_UPLOAD');
+  assert.equal(prepared.validTo,f.lease.validTo);
+  assert.equal((await f.store.get('resident_face_tasks',prepared.taskId)).userId,'u_1');
+});

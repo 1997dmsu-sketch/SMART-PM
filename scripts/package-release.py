@@ -51,13 +51,13 @@ def validate_archive(archive, destination):
                or p.casefold().startswith('.env.') for p in parts):
             raise SystemExit(f'Forbidden delivery file: {name}')
 
-def validation_commands(checkout, checkin_face=False, remote_door=False):
+def validation_commands(checkout, checkin_face=False, remote_door=False, resident_face=False, resident_pin=False):
     node = shutil.which('node')
     if not node:
         raise SystemExit('Node.js is required to validate the extracted archive.')
     # Every release profile verifies source provenance before running its tests.
     commands = [
-        [node, 'scripts/checkin-face-static-check.mjs', *(['--remote-door'] if remote_door else [])],
+        [node, 'scripts/checkin-face-static-check.mjs', *(['--remote-door'] if remote_door else []), *(['--resident-face'] if resident_face else []), *(['--resident-pin'] if resident_pin else [])],
         [node, 'scripts/verify-checkin-face-sources.mjs'],
     ]
     if checkin_face:
@@ -116,7 +116,13 @@ def main():
                         help='Explicit guarded offline check-in/face validation profile; no HTTP or device tests')
     parser.add_argument('--remote-door', action='store_true',
                         help='Explicit live remote-opening release with face and PIN changes disabled')
+    parser.add_argument('--resident-face', action='store_true', help='Enable lease-authorized resident enrollment in the client only')
+    parser.add_argument('--resident-pin', action='store_true', help='Enable resident room PIN changes')
     args = parser.parse_args()
+    if args.resident_pin and not args.resident_face:
+        parser.error('--resident-pin requires the resident-face profile')
+    if args.resident_face and not args.remote_door:
+        parser.error('--resident-face requires --live --remote-door')
     if args.remote_door and (not args.live or args.checkin_face):
         parser.error('--remote-door requires --live and cannot be combined with --checkin-face')
     if git('status', '--porcelain', '--untracked-files=normal'):
@@ -143,13 +149,13 @@ def main():
         if args.remote_door:
             remote_flags = {
                 'allowDeviceOperations': True,
-                'allowResidentFaceOperations': False,
-                'allowLockCredentialOperations': False,
+                'allowResidentFaceOperations': args.resident_face,
+                'allowLockCredentialOperations': args.resident_pin,
                 'checkinFaceTestEntry': False,
                 'testPropertyPreset': False,
             }
             if any(runtime.get(key) is not value for key, value in remote_flags.items()):
-                raise SystemExit('Remote-door release requires opening enabled and face, PIN and test features explicitly disabled.')
+                raise SystemExit('Remote-door release requires opening enabled, face and PIN matching the selected profile, test features disabled.')
         elif runtime.get('allowDeviceOperations') is not False:
             raise SystemExit('Device operations require the explicit --live --remote-door profile.')
         if args.live:
@@ -163,7 +169,7 @@ def main():
             environment['NODE_OPTIONS'] = (
                 environment.get('NODE_OPTIONS', '') + ' --require ' + json.dumps(str(guard))
             ).strip()
-        for command in validation_commands(checkout, args.checkin_face, args.remote_door):
+        for command in validation_commands(checkout, args.checkin_face, args.remote_door, args.resident_face, args.resident_pin):
             result = subprocess.run(command, cwd=checkout, env=environment,
                                     text=True, encoding='utf-8', errors='replace',
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -180,9 +186,9 @@ def main():
     (output / 'test-report.txt').write_text(f'Version: {version}\nCommit: {commit}\nValidation: extracted source archive, mocked WeChat APIs\n\n' + '\n'.join(report))
     (output / 'release-manifest.json').write_text(json.dumps({
         'version': version, 'tag': None if args.checkin_face else 'v' + version, 'commit': commit,
-        'validation_profile': ('remote-door' if args.remote_door else
+        'validation_profile': 'resident-pin' if args.resident_pin else 'remote-door-resident-face' if args.resident_face else ('remote-door' if args.remote_door else
                                ('checkin-face-offline' if args.checkin_face else 'full-legacy')),
-        'channel': ('checkin-face-experience-source' if args.checkin_face else
+        'channel': 'resident-pin-live' if args.resident_pin else 'resident-face-live' if args.resident_face else ('checkin-face-experience-source' if args.checkin_face else
                     ('remote-door-live' if args.remote_door else
                      ('backend-integration' if args.live else 'interaction-test'))), 'mode': expected_mode,
         'appid': project.get('appid'), 'cloudEnv': runtime.get('cloudEnv'),

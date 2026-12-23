@@ -1,6 +1,6 @@
 <view class="property-page">
   <view class="page-header" style="padding-top: {{statusBarHeight}}px;">
-    <view class="navigation">
+    <view class="navigation" style="height:{{navHeight}}px;padding-right:{{navSideWidth}}px;">
       <button class="icon-button back" aria-label="返回" bindtap="back"><view class="back-chevron"></view></button>
       <text class="page-title">{{property.name || '房源信息'}}</text>
 

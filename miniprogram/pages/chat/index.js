@@ -1,15 +1,17 @@
 const api = require('../../services/api');
 const { requireLogin, hasLogin, canActNow } = require('../../utils/require-login');
+const { getNavigationLayout } = require('../../utils/layout');
 
 Page({
-  data: { statusBarHeight: 20, title: '在线咨询', demo: false, loading: false, error: '', messages: [], text: '', sending: false, hasMore: false, loadMoreError: '' },
+  data: { statusBarHeight: 20, navHeight: 44, navSideWidth: 104, title: '在线咨询', demo: false, loading: false, error: '', messages: [], text: '', sending: false, hasMore: false, loadMoreError: '' },
   onLoad(options) {
     this.id = options.id || '';
     this._title = options.name || '在线咨询';
     this._destroyed = false;
-    this.setData({ statusBarHeight: getApp().globalData.statusBarHeight || 20, demo: api.isDemo() });
+    this.setData({ ...getNavigationLayout(), demo: api.isDemo() });
     return this.load();
   },
+  onResize() { this.setData(getNavigationLayout()); },
   onShow() { this._destroyed = false; this.clearPrivate(); return this.load(); },
   onHide() { this._viewVersion = (this._viewVersion || 0) + 1; },
   onUnload() { this._destroyed = true; this._viewVersion = (this._viewVersion || 0) + 1; },

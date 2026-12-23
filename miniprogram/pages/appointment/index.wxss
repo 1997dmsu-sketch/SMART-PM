@@ -1,7 +1,9 @@
 .appointment-page{min-height:100vh;background:#f7f7f7;padding-bottom:40rpx;box-sizing:border-box;}
-.navigation{display:flex;align-items:center;gap:16rpx;padding:16rpx 24rpx;background:#ffffff;}
-.navigation button{font-size:28rpx;color:#333;background:transparent;border:none;padding:0;line-height:1.4;}
-.navigation text{font-size:32rpx;font-weight:600;color:#111;}
+.navigation{display:flex;align-items:center;gap:16rpx;padding:0 24rpx;min-width:0;overflow:hidden;box-sizing:border-box;background:#ffffff;}
+.navigation button{flex:0 0 auto;margin:0;width:auto;min-width:96rpx;max-width:none;height:44px;padding:0 20rpx;display:flex;align-items:center;justify-content:center;box-sizing:border-box;font-size:26rpx;line-height:44px;color:#333;background:transparent;border:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.navigation button::after{border:none;}
+.navigation text{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:32rpx;line-height:44px;font-weight:600;color:#111;}
+.house-name{margin:0;padding:16rpx 24rpx 0;font-size:24rpx;line-height:1.7;color:#666;overflow-wrap:anywhere;word-break:break-word;}
 .notice{margin:20rpx 24rpx 0;padding:20rpx 24rpx;border-radius:16rpx;background:#fff0f3;color:#c2183a;font-size:26rpx;line-height:1.6;}
 .notice.error{background:#fff4e5;color:#a35b00;}
 .panel{margin:20rpx 24rpx 0;padding:24rpx;border-radius:20rpx;background:#ffffff;}

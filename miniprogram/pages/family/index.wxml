@@ -1,5 +1,5 @@
 <view class="family-page" style="padding-top:{{statusBarHeight}}px;">
-  <view class="family-nav" style="height:{{navHeight}}px;"><button class="nav-back" bindtap="back" aria-label="返回">‹</button><text>家庭成员</text></view>
+  <view class="family-nav" style="height:{{navHeight}}px;padding-right:{{navSideWidth}}px;"><button class="nav-back" bindtap="back" aria-label="返回">‹</button><text>家庭成员</text></view>
   <view class="family-content">
     <view class="intro"><text class="title">添加家庭成员</text><text class="muted">提交成员身份证正反面，核对姓名、证号及有效期后审核。资料审核与门禁授权分别办理。</text></view>
     <view wx:if="{{loading}}" class="notice">正在加载…</view>

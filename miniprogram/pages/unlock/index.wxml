@@ -1,6 +1,6 @@
 <view class="unlock-page">
   <view class="page-top" style="padding-top: {{statusBarHeight}}px;">
-    <view class="navigation">
+    <view class="navigation" style="height:{{navHeight}}px;padding-right:{{navSideWidth}}px;">
       <text class="navigation-title">一键开门</text>
     </view>
     <view class="residence" bindtap="openFamily" role="button" aria-label="查看家庭成员">

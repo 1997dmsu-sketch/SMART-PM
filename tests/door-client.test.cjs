@@ -182,7 +182,9 @@ function pageFixture() {
   const login = load('miniprogram/utils/require-login.js', {}, { wx });
   let definition;
   load('miniprogram/pages/unlock/index.js', { '../../services/api': api, '../../utils/require-login': login,
-    '../../utils/access-cards': helper }, { wx, Page: value => { definition = value; },
+    '../../utils/access-cards': helper,
+    '../../utils/layout': { getNavigationLayout: () => ({ statusBarHeight: 20, navHeight: 44, navSideWidth: 104 }) } },
+  { wx, Page: value => { definition = value; },
     getApp: () => ({ globalData: { statusBarHeight: 20 } }), setTimeout: clock.set, clearTimeout: clock.clear });
   const page = { ...definition, data: clone(definition.data), setData(values) { Object.assign(this.data, values); },
     getTabBar: () => ({ setData() {} }) };

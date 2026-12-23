@@ -1,5 +1,6 @@
 const api = require('../../services/api');
 const { requireLogin, hasLogin, canActNow } = require('../../utils/require-login');
+const { getNavigationLayout } = require('../../utils/layout');
 const { buildAccessCards, resolveAuthorizedLock, canOpenRemotely, getResidenceSummary, getProfileResidences } = require('../../utils/access-cards');
 
 const unlockFailed = '开门失败';
@@ -19,6 +20,8 @@ function displayRecord({ id, name, time, status, success }) {
 Page({
   data: {
     statusBarHeight: 20,
+    navHeight: 44,
+    navSideWidth: 104,
     demo: true,
     loading: false,
     defaultGate: null,
@@ -45,9 +48,8 @@ Page({
   onLoad(options) {
     this._destroyed = false;
     this.configureDefaultGate();
-    const app = getApp();
     this.setData({
-      statusBarHeight: app.globalData.statusBarHeight || 20,
+      ...getNavigationLayout(),
       demo: api.isDemo(),
       community: '栖山苑',
     });
@@ -55,6 +57,7 @@ Page({
     if (options && options.family === '1') this.openFamily();
     return loading;
   },
+  onResize() { this.setData(getNavigationLayout()); },
   onShow() {
     this._destroyed = false;
     this.clearPrivate();

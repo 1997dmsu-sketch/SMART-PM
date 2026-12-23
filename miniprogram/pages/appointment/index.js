@@ -13,7 +13,7 @@ function rangeText(startAt, endAt) { return `${dayLabel(startAt)} ${timeLabel(st
 
 Page({
   data: {
-    statusBarHeight: 20, navHeight: 64, houseId: '', title: '预约看房',
+    statusBarHeight: 20, navHeight: 44, navSideWidth: 104, houseId: '', title: '预约看房',
     loading: true, error: '', notice: '', groups: [], booking: false,
     appointment: null, pin: '', pinVisible: false, pinValidText: '', pinStatusText: '',
     myAppointments: [],
@@ -30,6 +30,7 @@ Page({
       ...getNavigationLayout() });
     this.load();
   },
+  onResize() { this.setData(getNavigationLayout()); },
   async load() {
     this.setData({ loading: true, error: '' });
     try {

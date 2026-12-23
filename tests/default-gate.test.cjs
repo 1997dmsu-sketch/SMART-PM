@@ -98,6 +98,7 @@ function fixture({ runtime = {}, locks = [] } = {}) {
     '../../services/api': api,
     '../../utils/require-login': loginGate,
     '../../utils/access-cards': load('miniprogram/utils/access-cards.js'),
+    '../../utils/layout': { getNavigationLayout: () => ({ statusBarHeight: 20, navHeight: 44, navSideWidth: 104 }) },
   }, { wx, Page(value) { definition = value; }, getApp: () => app });
   const page = {
     ...definition, data: copy(definition.data),

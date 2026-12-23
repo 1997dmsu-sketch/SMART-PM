@@ -815,7 +815,7 @@
       "path": "miniprogram/pages/chat/index.js",
       "purpose": "统一业务登录门、8位密码规则及独立离线回归。",
       "baselineSha256": null,
-      "sha256": "df9aebf838f5d2a984ae794d1d2ac4766fa62e41373a5f7dcbcfdfa25d36a907"
+      "sha256": "8412323dfd34100fe1d0f1ce65822a363f71919b6ab2f0832c85984aceeb53ef"
     },
     {
       "path": "miniprogram/pages/checkin/index.js",
@@ -879,13 +879,13 @@
     },
     {
       "path": "miniprogram/pages/family/index.wxml",
-      "sha256": "e5e2fc7b38a0e8f3297b16556b0a322312b35742c2ebae430e324cd0c1274394",
+      "sha256": "d75d1b3e76850335b2509c36211853a1b19cb07e41cdaabe9db508b39898f8a3",
       "purpose": "2026-12-02 七项需求草稿及限定修复：已核对固定基础提交和原始草稿，审阅执行源、接口、测试或说明；仅离线来源登记，非部署放行。",
       "baselineSha256": null
     },
     {
       "path": "miniprogram/pages/family/index.wxss",
-      "sha256": "e965debb76ffb7c61d8099f8c02962755d7f78d72ace3ca9bf1d83df46ee8e58",
+      "sha256": "b2a39dd98233dd697c5ff171b4c68a0151e739173ba778b68babd52d1a9a1afc",
       "purpose": "2026-12-02 七项需求草稿及限定修复：已核对固定基础提交和原始草稿，审阅执行源、接口、测试或说明；仅离线来源登记，非部署放行。",
       "baselineSha256": null
     },
@@ -953,7 +953,7 @@
       "path": "miniprogram/pages/property/index.js",
       "purpose": "统一业务登录门、8位密码规则及独立离线回归。 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only.",
       "baselineSha256": null,
-      "sha256": "4ad842aa7296391b0397f01279bb54ee13f58dc92860da383e1fc1442fb8e3eb"
+      "sha256": "df34a12c964ee8f1a590fcbc9dde9f57a6e2c4ba1e616efe251631d49ed9a097"
     },
     {
       "path": "miniprogram/pages/rental/index.js",
@@ -971,17 +971,17 @@
       "path": "miniprogram/pages/unlock/index.js",
       "purpose": "统一业务登录门、8位密码规则及独立离线回归。 2026-12-02 isolated door relay offline integration; default execution lock retained. 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate. 2026-12-14 Primary account pilot candidate. Trusted server-side single request scope, stopped read-only history checks and guarded offline regression. No production activation. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only.",
       "baselineSha256": null,
-      "sha256": "4c118f14744fdfe2c020d81872765480bcdd15569a6833515a2189f9758ee9a2"
+      "sha256": "42695ae54b0cd5c8c27b7000f75a68a4e30272fb2e1d3a4919a025b709762821"
     },
     {
       "path": "miniprogram/pages/unlock/index.wxml",
       "purpose": "所有账号默认门禁的展示与选中状态；不把展示偏好加入授权门锁列表。 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate.",
       "baselineSha256": null,
-      "sha256": "33086fa79e33aa1bd8872e73bc46d3be368e16ec0698e0a8ca478cb955523a80"
+      "sha256": "61eba03dbef575ecd9464b8ed4c65627222af48cf7475619e2adf7bc1356edf7"
     },
     {
       "path": "miniprogram/pages/unlock/index.wxss",
-      "sha256": "01fd2d8365aa477992de649c9b1dde7dfbc40deef4dffde9cf4f422e54260c02",
+      "sha256": "715f1f433a5a8ab17736fb52080677bfac366ecc49b822881af31122dc03113a",
       "purpose": "2026-12-02 七项需求草稿及限定修复：已核对固定基础提交和原始草稿，审阅执行源、接口、测试或说明；仅离线来源登记，非部署放行。 2026-12-08: resident lease/device/PIN/face lifecycle integration, offline-only candidate.",
       "baselineSha256": null
     },
@@ -1011,7 +1011,7 @@
     },
     {
       "path": "miniprogram/utils/layout.js",
-      "sha256": "246ba9c7c03eba15474a03ac37378519cc698f3dc3b1a9d114ef0ed18896e579",
+      "sha256": "53363a445e650845761c301295240a97bc3dd6eb486ee7e12b94dd89c514ebab",
       "purpose": "2026-12-02 七项需求草稿及限定修复：已核对固定基础提交和原始草稿，审阅执行源、接口、测试或说明；仅离线来源登记，非部署放行。",
       "baselineSha256": null
     },
@@ -1137,7 +1137,7 @@
     },
     {
       "path": "tests/customer-door-cards.test.cjs",
-      "sha256": "9808f346457852f3a0ed86d0fc3ab0ab6765222883412841c88207e7d9440836",
+      "sha256": "0a67bdf2bab1cf476b98cdcb72cd0ccf9ac3e2eeee737536112e080270769c96",
       "purpose": "Synthetic customer access-card, identity binding, permission, duplicate-ID and customer-copy regressions; independent offline network guard required. 2026-12-14 Primary account pilot candidate. Trusted server-side single request scope, stopped read-only history checks and guarded offline regression. No production activation. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation. 2026-12-14 Remote door 0.2.2. Original-account restriction, list permissions, observed gateway completion and read-only history after retirement. Offline candidate only.",
       "baselineSha256": null
     },
@@ -1145,7 +1145,7 @@
       "path": "tests/default-gate.test.cjs",
       "purpose": "默认门禁覆盖既有与新账号、展示与通行授权分离、精确授权匹配及原登录/确认门禁的合成回归。",
       "baselineSha256": null,
-      "sha256": "564a059c45f7b80117095ca11412692ede2d6c015a3b9e2e364cfc06f997c074"
+      "sha256": "d5cda7f6aea78002052356c4d07720c2b243d3a8f221d9d7a08c712eefbf244d"
     },
     {
       "path": "tests/device-route.test.cjs",
@@ -1155,7 +1155,7 @@
     },
     {
       "path": "tests/door-client.test.cjs",
-      "sha256": "9fc19363caaa5fa96dcaeb59e7b0d3d8e9c172b7bb4a988b72ada0f319723596",
+      "sha256": "c87b8367feafef784bf854965d246f5bd004146871b218c75c04fd827bb58a35",
       "baselineSha256": null,
       "purpose": "2026-12-02 independent door command service/worker/client integration or synthetic verification; not deployed or enabled. 2026-12-14 BUG-007. Atomic retirement of matching terminal slots, separate evidence for inactive history, uniform failure text, offline regressions. No live activation."
     },
@@ -1239,7 +1239,7 @@
     },
     {
       "path": "tests/resident-access.test.cjs",
-      "sha256": "9a212493b937764415af50dba25655640664c57a29a7c7c9c1a2e07f439e8dbd",
+      "sha256": "ea3548a3da1cbe86df8dfacad719a579667797f8f50e64c917ce621ff5f81005",
       "purpose": "2026-12-02 七项需求草稿及限定修复：已核对固定基础提交和原始草稿，审阅执行源、接口、测试或说明；仅离线来源登记，非部署放行。",
       "baselineSha256": null
     },
@@ -1611,7 +1611,7 @@
     },
     {
       "path": "miniprogram/pages/lock-password/index.js",
-      "sha256": "dc9daab30f6e85c39bc3de6dd210841544069eb3daf51dbf1e24c82d596f3347",
+      "sha256": "aef1d00e33a81ddacb18e96fe527620f91fbf730cf555640df3580701e983716",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
     },
@@ -1623,13 +1623,13 @@
     },
     {
       "path": "miniprogram/pages/lock-password/index.wxml",
-      "sha256": "3c277392fa1557263665780812855302206ae67c2beb3828a2195f45bd07b0d3",
+      "sha256": "d0b44b6a24b3d6148a768b25cc535cd4823053913952429d22764d74eb714a62",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
     },
     {
       "path": "miniprogram/pages/lock-password/index.wxss",
-      "sha256": "1eef695b7ebcd48f1b2527ef12ebd26f3bf949151eca3caac16ea9762bf56810",
+      "sha256": "b3bf0b1735cecec611cd8d99255fa2383269956334ff5bcc8f3b55f6adefce34",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
     },
@@ -1665,7 +1665,7 @@
     },
     {
       "path": "tests/resident-access-client.test.cjs",
-      "sha256": "eddf1701f0f2df2855d5f9bb22bbff78673e4f31fcea0827d77c0cbf6ab1f744",
+      "sha256": "2e60637f495be11c45d7e6214c88002a9afb7b2b907532c80c5aaa764fbd563c",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
     },
@@ -1749,19 +1749,19 @@
     },
     {
       "path": "miniprogram/pages/appointment/index.js",
-      "sha256": "3b946a14d21d114822239bae97139c8998e1bed992faeb8ff7d2f6f7bea71e62",
+      "sha256": "24ea6c215e3900808fe151e9421bc6dda63fd6971e12bb8b90284bfc32a3c81a",
       "purpose": "预约看房页面：时段加载、预约、临时密码展示、重发与取消。",
       "baselineSha256": null
     },
     {
       "path": "miniprogram/pages/appointment/index.wxml",
-      "sha256": "e7b6dd8021d5f8fbb72b8ddd5069c687ba7ad4e22d1ca7843c6448cf78c74721",
+      "sha256": "6cf32d25cb9641c0b02b2a31dd34f7dfdea0733da37a5acc758aed2e0510cd76",
       "purpose": "预约看房页面模板。",
       "baselineSha256": null
     },
     {
       "path": "miniprogram/pages/appointment/index.wxss",
-      "sha256": "2b2b8beed1abf2a559c2001199237ba8a97a73ec3cc7ad69d8633bb2431db9c4",
+      "sha256": "54e6797d8633a4bcaeca14c5d1a798f9cff87f5e36b1d9265d3d047db9c9087f",
       "purpose": "预约看房页面样式。",
       "baselineSha256": null
     },

@@ -1,9 +1,12 @@
 const api = require('../../services/api');
 const { requireLogin, hasLogin, canActNow } = require('../../utils/require-login');
+const { getNavigationLayout } = require('../../utils/layout');
 
 Page({
   data: {
     statusBarHeight: 20,
+    navHeight: 44,
+    navSideWidth: 104,
     demo: false,
     section: 'basic',
     deviceType: 'electricity',
@@ -32,10 +35,10 @@ Page({
   },
   onLoad() {
     this._destroyed = false;
-    const app = getApp();
-    this.setData({ statusBarHeight: (app.globalData || {}).statusBarHeight || 20, demo: api.isDemo() });
+    this.setData({ ...getNavigationLayout(), demo: api.isDemo() });
     return this.loadAll();
   },
+  onResize() { this.setData(getNavigationLayout()); },
   onShow() { this._destroyed = false; this.clearPrivate(); return this.loadAll(); },
   onHide() { this._viewVersion = (this._viewVersion || 0) + 1; },
   onUnload() { this._deviceRequest = (this._deviceRequest || 0) + 1; this._viewVersion = (this._viewVersion || 0) + 1; this._destroyed = true; },

@@ -164,7 +164,9 @@ function pageFixture(overrides = {}) {
     unlockDevice: async lock => { calls.commands.push(lock); return { msg: '合成指令已接受，物理状态未验证' }; },
   };
   const login = load('miniprogram/utils/require-login.js', {}, { wx }); let definition;
-  load('miniprogram/pages/unlock/index.js', { '../../services/api': api, '../../utils/require-login': login, '../../utils/access-cards': helper }, { wx, Page: value => { definition = value; }, getApp: () => ({ globalData: { statusBarHeight: 20, openFamily: false } }) });
+  load('miniprogram/pages/unlock/index.js', { '../../services/api': api, '../../utils/require-login': login, '../../utils/access-cards': helper,
+    '../../utils/layout': { getNavigationLayout: () => ({ statusBarHeight: 20, navHeight: 44, navSideWidth: 104 }) } },
+  { wx, Page: value => { definition = value; }, getApp: () => ({ globalData: { statusBarHeight: 20, openFamily: false } }) });
   const page = { ...definition, data: clone(definition.data), setData(values) { Object.assign(this.data, values); }, getTabBar: () => ({ setData() {} }) };
   const confirmations = () => calls.modals.filter(m => m.title === '确认开门');
   return { page, state, api, calls, confirmations };

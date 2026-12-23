@@ -251,7 +251,8 @@ test('unlock management navigation requires unique actual server capability and 
   let definition;
   moduleAt('miniprogram/pages/unlock/index.js',{'../../services/api':api,
     '../../utils/require-login':{requireLogin:async()=>true,hasLogin:async()=>true,canActNow:()=>true},
-    '../../utils/access-cards':require('../miniprogram/utils/access-cards')},
+    '../../utils/access-cards':require('../miniprogram/utils/access-cards'),
+    '../../utils/layout':{getNavigationLayout:()=>({statusBarHeight:20,navHeight:44,navSideWidth:104})}},
     {Page:d=>{definition=d;},wx:{navigateTo:o=>navigations.push(o.url),showToast:()=>{}}});
   const page={...definition,data:structuredClone(definition.data),setData(p){Object.assign(this.data,p);}};
   const row={id:'room_lock',deviceId:'room_lock',houseId:'h_1',platform:'ttlock',type:'unit',canManagePassword:false};

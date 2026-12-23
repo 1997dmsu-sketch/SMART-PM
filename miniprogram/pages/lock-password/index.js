@@ -26,6 +26,7 @@ Page({
     if (!safeId(this._deviceId)) { this.setData({ error: '请选择服务端已授权的房门' }); return; }
     return this.load();
   },
+  onResize() { this.setData(getNavigationLayout()); },
   onShow() { if (this._hidden) { this._hidden = false; return this.load(); } },
   onHide() { this._hidden = true; this._version += 1; this.setData({ pin: '', credentials: [], selectedIndex: -1,
     commandId: '', notice: '', unresolved: false, enabled: false, busy: false, loading: false }); },

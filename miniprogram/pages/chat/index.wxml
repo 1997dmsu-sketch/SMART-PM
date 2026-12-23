@@ -1,5 +1,5 @@
 <view class="chat" style="padding-top:{{statusBarHeight}}px">
- <view class="nav"><button bindtap="back" aria-label="返回">‹</button><text>{{title}}</text></view>
+ <view class="nav" style="height:{{navHeight}}px;padding-right:{{navSideWidth}}px;"><button bindtap="back" aria-label="返回">‹</button><text>{{title}}</text></view>
  <view wx:if="{{demo}}" class="demo-notice">设计演示 · 不会发送真实消息</view>
  <view wx:if="{{error}}" class="error-state">{{error}}<button bindtap="load">重新加载</button></view>
  <view wx:if="{{loading}}" class="empty-state">正在加载消息…</view>

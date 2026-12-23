@@ -1,5 +1,5 @@
 <view class="access-page" style="padding-top:{{statusBarHeight}}px">
-  <view class="navigation"><button bindtap="back">返回</button><text>房门开锁密码</text></view>
+  <view class="navigation" style="height:{{navHeight}}px;padding-right:{{navSideWidth}}px;"><button bindtap="back">返回</button><text>房门开锁密码</text></view>
   <view wx:if="{{featureUnavailable}}" class="feature-unavailable"><text class="title">房门开锁密码 · 未开发</text><text class="hint">该功能尚未开发完成，本版暂不可使用。</text></view>
   <block wx:else>
   <view class="panel"><text class="title">{{deviceName}}</text><text class="hint">此处管理门锁数字密码，与账号登录密码不同。权限和有效期由服务端入住、房屋与租期记录决定。</text></view>

@@ -1,5 +1,5 @@
 <view class="access-page" style="padding-top:{{statusBarHeight}}px">
-  <view class="navigation"><button bindtap="back">返回</button><text>本人刷脸通行</text></view>
+  <view class="navigation" style="height:{{navHeight}}px;padding-right:{{navSideWidth}}px;"><button bindtap="back">返回</button><text>本人刷脸通行</text></view>
   <view wx:if="{{featureUnavailable}}" class="feature-unavailable"><text class="title">本人刷脸通行 · 未开发</text><text class="hint">该功能尚未开发完成，本版暂不可使用。</text></view>
   <block wx:else>
   <view class="panel"><text class="title">{{deviceName}}</text><text class="hint">人脸上传不影响有效租期内已具备的远程开门资格。刷脸资格与当前签约住户、房屋和租期关联。</text><text class="hint">有效期：{{leaseText}}</text><text class="hint">租期有效时，每天24小时通行。</text></view>
@@ -7,12 +7,17 @@
   <view wx:if="{{error}}" class="panel error">{{error}}</view>
   <view class="panel"><text class="title">{{statusLabel}}</text><text class="hint">照片收件、设备登记和现场刷脸是不同结果。设备登记确认后，仍待本人到现场验证；本页不证明照片身份或现场识别成功。</text></view>
   <view wx:if="{{canUpload}}" class="panel">
-    <checkbox-group bindchange="onConsent"><label><checkbox value="own-face" checked="{{consent}}" /><text>本人确认上传的是本人照片，仅用于当前有效租期的门禁人脸登记。</text></label></checkbox-group>
-    <text class="hint">请选择不超过200KiB的JPEG照片。页面不会保存或记录照片路径。</text>
-    <button class="primary" bindtap="upload" loading="{{busy}}" disabled="{{!consent || busy || !enabled}}">选择本人照片并上传</button>
+    <checkbox-group bindchange="onConsent"><label><checkbox value="own-face" checked="{{consent}}" /><text>本人确认上传的是本人照片，用于当前租约下已授权的 {{gateCount}} 个大门。每个大门的登记结果单独确认。</text></label></checkbox-group>
+    <text wx:if="{{photoReady}}" class="hint photo-ready">照片已选择，尚未上传。请重新勾选本人同意后点击“上传所选照片”；也可以重新选择照片。</text>
+    <text class="hint">请选择清晰正脸照片，系统会自动在本机处理；页面不会保存或记录照片路径。</text>
+    <button wx:if="{{photoReady}}" class="primary" bindtap="upload" loading="{{busy}}" disabled="{{!consent || busy || !enabled}}">上传所选照片</button>
+    <button wx:if="{{photoReady}}" bindtap="reselectPhoto" disabled="{{busy || loading}}">重新选择照片</button>
+    <button wx:else class="primary" bindtap="upload" loading="{{busy}}" disabled="{{!consent || busy || !enabled}}">选择本人照片并上传</button>
+    <text wx:if="{{photoBusy}}" class="hint">正在本机自动处理照片，请稍候…</text>
   </view>
   <button wx:if="{{taskId}}" bindtap="refresh" disabled="{{busy || loading}}">查询登记状态</button>
   <button bindtap="load" disabled="{{busy || loading}}">重新核对资格</button>
   <text class="hint">失败、未知或已失效时不会自动重发。到期或撤权后，服务端停止新授权；设备侧清理结果另行核实。</text>
+  <canvas type="2d" id="photoCanvas" class="photo-canvas"></canvas>
   </block>
 </view>

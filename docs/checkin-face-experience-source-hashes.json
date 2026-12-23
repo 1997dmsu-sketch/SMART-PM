@@ -1635,7 +1635,7 @@
     },
     {
       "path": "miniprogram/pages/resident-face/index.js",
-      "sha256": "d20fd4a2e3f4e42d21d61230b483db7348422d9de13d5064da8f0a4d7fe9d853",
+      "sha256": "ea0a48b3211654ac7af99c1b318d5b6cce1459984d4570351b6c63ed7e2ea5e2",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
     },
@@ -1647,13 +1647,13 @@
     },
     {
       "path": "miniprogram/pages/resident-face/index.wxml",
-      "sha256": "d436bfa534ac2a29931be07a928f6ff3c8f8877df765ff659bdc7ffab9fa9e4a",
+      "sha256": "298e66c5c579f302c8c99466dd096e7c04a5cd4715d43d51dc75c359f16a3d52",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
     },
     {
       "path": "miniprogram/pages/resident-face/index.wxss",
-      "sha256": "ba0b40a50d0aa55c2335b8e2bf4ea561821c14fc2f46c703fd6e0413ac769878",
+      "sha256": "16480d574b5aac74fd58731dd2ce2e0c213372d0e1e149e8aaf5215a90cb37cd",
       "baselineSha256": null,
       "purpose": "2026-12-08: reviewed resident lease/device/PIN/face implementation, local deployment closure or guarded regression; no live validation."
     },
